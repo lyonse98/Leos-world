@@ -12,11 +12,17 @@
 // the corpus manifest is the input.
 //
 //   node scripts/library/ingest.mjs [--dry-run]
+//
+// FINAL STEP (composer v3.1, commit E): after a real (non-dry-run)
+// ingest, this script regenerates the app repo's bundled route
+// tags via lib.mjs's regenRouteTags() — see the rule in lib.mjs's
+// header. The regenerated src/data/routeTags.ts lands in the repo
+// working tree; commit it alongside the content work.
 
 import { readFileSync, existsSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
-import { loadKeys } from './lib.mjs';
+import { loadKeys, regenRouteTags } from './lib.mjs';
 
 const corpusDir = process.env.LEO_CORPUS_DIR || path.join(homedir(), 'workspace/leos-world/library-corpus');
 const manifestPath = path.join(corpusDir, 'manifest.json');
@@ -111,3 +117,11 @@ for (const e of ready) {
   rows++;
 }
 console.log(`[ingest] done: ${uploaded} audio uploads (${ready.length - uploaded} already present), ${rows} row upserts attempted`);
+
+// FINAL STEP (composer v3.1, commit E): regenerate the app's
+// bundled route tags from story-tags.csv, so the rows just
+// ingested are visible to route mode's thread/climax/portal
+// logic on the next publish. Skipped on --dry-run (a dry run
+// has no side effects).
+if (!dryRun) regenRouteTags();
+else console.log('[ingest] dry run — route-tag regeneration skipped');

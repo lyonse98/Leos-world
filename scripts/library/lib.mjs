@@ -5,8 +5,23 @@
 // bundle by design; they are extracted from it the same way bundle
 // verification does, cached in /tmp with 0600 permissions, and NEVER
 // printed or committed.
+//
+// ROUTE TAGS — THE INGEST FINAL STEP (composer v3.1, commit E):
+// route mode reads BUNDLED tone/topic tags (the app repo's
+// src/data/routeTags.ts, generated from
+// ~/workspace/leos-world/story-tags.csv). Rows ingested after the
+// last regeneration are INVISIBLE to route's thread/climax/portal
+// logic until the file is regenerated and a publish rides. So:
+// every script in this tooling that ingests story_library rows
+// MUST end with regenRouteTags() (below) as its final step —
+// ingest.mjs does; wave/tranche builders that ingest inline must
+// call it too. The regenerated file lands in the app repo's
+// working tree, ready to commit alongside the content work.
 
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
 
 export const TTS_MODEL = 'gemini-3.8-flash-tts'; // mirror of src/services/geminiAudio.ts
@@ -546,4 +561,20 @@ export function bumpLiveTtsCount() {
   const count = liveTtsCount() + 1;
   writeFileSync(COUNTER_PATH, JSON.stringify({ date: pacificDate(), count }), { mode: 0o600 });
   return count;
+}
+
+// ── Route-tag regeneration: THE ingest final step ─────────────
+// Runs the app repo's deterministic generator
+// (scripts/route-mode/build-route-tags.mjs), which rebuilds
+// src/data/routeTags.ts from ~/workspace/leos-world/story-tags.csv
+// — same CSV in, byte-identical file out (stable ordering, the
+// only variable content is the row count). Call ONCE at the end
+// of any run that ingested story_library rows; see this file's
+// header for the rule. Throws if the generator fails, so a
+// broken regen can never pass silently as a completed ingest.
+export function regenRouteTags() {
+  const repoRoot = path.join(homedir(), 'workspace/leos-world/repo');
+  const generator = path.join(repoRoot, 'scripts/route-mode/build-route-tags.mjs');
+  const out = execFileSync(process.execPath, [generator], { encoding: 'utf8' });
+  console.log(`[lib] route-tag regeneration (ingest final step): ${out.trim()}`);
 }
