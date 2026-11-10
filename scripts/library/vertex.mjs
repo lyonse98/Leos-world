@@ -196,13 +196,18 @@ export function vertexClientFromEnv(env = process.env) {
 // Mirrors lib.mjs generateText's contract: prompt + system
 // instruction in, trimmed text out, same 4-attempt backoff shape.
 
-export async function vertexGenerateText(client, { model, prompt, systemInstruction }, { attempts = 4 } = {}) {
+export async function vertexGenerateText(client, { model, prompt, systemInstruction, thinkingLevel }, { attempts = 4 } = {}) {
   let lastErr = null;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     try {
       const json = await client.generateContent(model, {
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         ...(systemInstruction ? { systemInstruction: { parts: [{ text: systemInstruction }] } } : {}),
+        // Thinking cap (Vertex fill plan, Phase 0, Nov 10, 2026):
+        // gemini-3.x takes thinkingConfig.thinkingLevel; the
+        // uncapped pilot smoke burned ~400 thinking tokens on a
+        // 16-token prompt, so bulk text work caps thinking LOW.
+        ...(thinkingLevel ? { generationConfig: { thinkingConfig: { thinkingLevel } } } : {}),
       });
       const parts = json.candidates?.[0]?.content?.parts || [];
       const text = parts.map(p => p.text || '').join('').trim();

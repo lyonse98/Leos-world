@@ -345,6 +345,9 @@ export async function generateText(ai, app, prompt) {
       model: app.LEO_MODEL_ID,
       prompt,
       systemInstruction: app.LEO_SYSTEM_INSTRUCTION,
+      // Vertex fill plan Phase 0 default (Nov 10, 2026): bulk
+      // story generation on Vertex runs with thinking capped LOW.
+      thinkingLevel: 'low',
     });
     return r.text;
   }
@@ -391,7 +394,9 @@ export async function liveTts(geminiKey, spokenText, shape = 'prebuilt') {
   if (builderBackend() === 'vertex') {
     const { client } = vertexClientFromEnv();
     const r = await vertexTts(client, spokenText, { voice: TTS_VOICE });
-    return { mimeType: r.mimeType, bytes: r.bytes };
+    // usageMetadata rides along (additive, Nov 10, 2026) so Vertex
+    // runs can meter ACTUAL spend per render against a run cap.
+    return { mimeType: r.mimeType, bytes: r.bytes, usageMetadata: r.usageMetadata || null };
   }
   const res = await fetchText(
     `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent?key=${geminiKey}`,
