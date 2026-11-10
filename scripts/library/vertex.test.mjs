@@ -87,7 +87,7 @@ test('tts: request shape (Puck voiceConfig, AUDIO modality, global TTS endpoint)
     responseModalities: ['AUDIO'],
     speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: 'Puck' } } },
   });
-  assert.deepEqual(call.body.contents, [{ parts: [{ text: 'Hello San Diego.' }] }]);
+  assert.deepEqual(call.body.contents, [{ role: 'user', parts: [{ text: 'Hello San Diego.' }] }]);
 });
 
 test('jwt: RS256 header, service-account claims, signed with the SA key', () => {

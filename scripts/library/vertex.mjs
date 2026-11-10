@@ -231,7 +231,7 @@ export async function vertexGenerateText(client, { model, prompt, systemInstruct
 export async function vertexTts(client, spokenText, { model = VERTEX_TTS_MODEL, voice } = {}) {
   if (!voice) throw new Error('Vertex TTS: voice is required (pass lib.mjs TTS_VOICE)');
   const json = await client.generateContent(model, {
-    contents: [{ parts: [{ text: spokenText }] }],
+    contents: [{ role: 'user', parts: [{ text: spokenText }] }],
     generationConfig: {
       responseModalities: ['AUDIO'],
       speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } } },
