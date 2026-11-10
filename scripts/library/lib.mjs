@@ -23,6 +23,7 @@ import { execFileSync } from 'node:child_process';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { GoogleGenAI } from '@google/genai';
+import { builderBackend, vertexClientFromEnv, vertexGenerateText, vertexTts } from './vertex.mjs';
 
 export const TTS_MODEL = 'gemini-3.8-flash-tts'; // mirror of src/services/geminiAudio.ts
 export const TTS_VOICE = 'Puck'; // VOICE_NAME in geminiAudio.ts
@@ -334,6 +335,19 @@ export function buildPrompt(app, seed, coords, facts, angle, coveredAngles) {
 // ---------------------------------------------------------------- text gen
 
 export async function generateText(ai, app, prompt) {
+  // Builder transport seam (Nov 10, 2026): LEO_BUILDER_BACKEND=vertex
+  // routes builder text generation through Vertex AI (builders only —
+  // the live app never uses this path). Unset/'aistudio' keeps the
+  // AI Studio behavior below exactly as before.
+  if (builderBackend() === 'vertex') {
+    const { client } = vertexClientFromEnv();
+    const r = await vertexGenerateText(client, {
+      model: app.LEO_MODEL_ID,
+      prompt,
+      systemInstruction: app.LEO_SYSTEM_INSTRUCTION,
+    });
+    return r.text;
+  }
   let lastErr = null;
   for (let attempt = 1; attempt <= 4; attempt++) {
     try {
@@ -369,6 +383,16 @@ function voiceConfigRest(shape) {
 
 // One live synthesis over REST. Returns { mimeType, bytes }.
 export async function liveTts(geminiKey, spokenText, shape = 'prebuilt') {
+  // Builder transport seam (Nov 10, 2026): with
+  // LEO_BUILDER_BACKEND=vertex this renders through Vertex AI
+  // instead (geminiKey unused). Vertex has NO batch TTS path —
+  // submitTtsBatch/pollTtsBatch below stay AI Studio-only, and a
+  // Vertex build must use live renders. Default path unchanged.
+  if (builderBackend() === 'vertex') {
+    const { client } = vertexClientFromEnv();
+    const r = await vertexTts(client, spokenText, { voice: TTS_VOICE });
+    return { mimeType: r.mimeType, bytes: r.bytes };
+  }
   const res = await fetchText(
     `https://generativelanguage.googleapis.com/v1beta/models/${TTS_MODEL}:generateContent?key=${geminiKey}`,
     {
