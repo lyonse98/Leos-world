@@ -296,7 +296,7 @@ export async function assembleFacts(app, records, seed, coords) {
 // edit. Pre-TTS, every batch must clear style-gate.mjs (see
 // STYLE-GATE.md).
 
-export function buildPrompt(app, seed, coords, facts, angle, coveredAngles) {
+export function buildPrompt(app, seed, coords, facts, angle, coveredAngles, brief = null) {
   const parts = [];
   const head = [
     'MODE: highway',
@@ -328,8 +328,35 @@ export function buildPrompt(app, seed, coords, facts, angle, coveredAngles) {
       );
     }
   }
-  parts.push('THIS STORY: Tell the best story about what is here now.');
+  if (brief) {
+    // C8 (Production Standard §8-C8 / §5 Gate 0): the assignment's
+    // fact-sheet brief rides INSIDE the prompt as the specific-story
+    // directive. The Phase 0 probe measured why: the generic place
+    // prompt alone failed the judgment audit ~50% (the Balboa
+    // wrong-story failure — the assignment's story never entered the
+    // prompt); brief-appended regeneration recovered 5/5. The
+    // wording matches the probe-regen directive verbatim.
+    parts.push(
+      `THIS STORY (the specific assignment — tell THIS story, not a general tour of the subject and not a different episode from its past): ${brief}\n` +
+        'Use these verified facts. Do not invent dates, names, votes, or figures beyond them.'
+    );
+  } else {
+    parts.push('THIS STORY: Tell the best story about what is here now.');
+  }
   return parts.join('\n\n');
+}
+
+// Story-specific generation entry point (Production Standard §5,
+// Gate 0): a fact-sheet brief is a REQUIRED input — a story-specific
+// unit without a brief does not enter generation. Generic texture
+// work (fillers, corridor texture) keeps using buildPrompt directly.
+export function buildStoryPrompt(app, seed, coords, facts, angle, coveredAngles, brief) {
+  if (!brief || !String(brief).trim()) {
+    throw new Error(
+      'buildStoryPrompt: a §5.2 fact-sheet brief is REQUIRED for story-specific generation (Gate 0) — no brief, no generation'
+    );
+  }
+  return buildPrompt(app, seed, coords, facts, angle, coveredAngles, brief);
 }
 
 // ---------------------------------------------------------------- text gen

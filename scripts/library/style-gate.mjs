@@ -26,6 +26,14 @@
 //     identified by local name or description ("El Cap"). The
 //     name-token check is an advisory flag, nothing more.
 //
+// Nov 10, 2026 (Vertex Phase 2 Step 0): the PROP-I3 scriptable
+// I3-T checks and the §Q quote-span sweep joined this gate via
+// sweeps.mjs — P9 raw route labels (hard), I3-DIGIT digit load,
+// I3-INIT same-initial runs, Q-SPAN unmapped quotation spans
+// (FALSE-VERBATIM review). Manifest entries may carry `quotable`
+// (brief element-10 verbatim strings) and `term_spans` for the
+// quote sweep's mapping.
+//
 // Usage:
 //   node style-gate.mjs <manifest.json> [--manifest <more.json> ...]
 //                       [--filler] [--out <report.md>]
@@ -35,6 +43,7 @@
 // Exit code: 0 = no flags, 1 = flags present (adjudicate before TTS).
 
 import { readFileSync, writeFileSync } from 'node:fs';
+import { quoteSpanSweep, spokenFormSweep, digitLoad, initialRuns } from './sweeps.mjs';
 
 // ---------------------------------------------------------------- text utils
 
@@ -241,6 +250,39 @@ function gateStory(entry, opts) {
   if (!opts.filler && (!hasShort || !hasLong)) {
     advise('A13', `sentence-variance missing: ${!hasShort ? 'no ≤6-word sentence' : ''}${!hasShort && !hasLong ? ' and ' : ''}${!hasLong ? 'no ≥20-word sentence' : ''}`);
   }
+
+  // P9 / I3-T spoken-form sweep (Production Standard §11.6 PROP-I3,
+  // SETTLED Nov 10: script the scriptable) — frozen library texts
+  // never pass through the app's spokenFormText, so raw route
+  // labels in the text reach the TTS read as labels. Hard flag:
+  // fix the text (do not adjudicate frozen defects into the shelf).
+  for (const hit of spokenFormSweep(text)) {
+    flag('P9', `raw route label in frozen text: "${hit.match}" (${hit.label}) — write the spoken form (U.S. / Interstate / State Route / P C F)`);
+  }
+
+  // I3-T digit-token sweep — raw digit load garbles the read.
+  // Calibration (legacy remediation audit, Nov 10): healthy texts
+  // sit ≤ ~12 digit tokens; the flagged legacy fails carried
+  // 32–51. >24 = hard flag; 13–24 = advisory for the judgment read.
+  const dl = digitLoad(text);
+  if (dl.count > 24) flag('I3-DIGIT', `${dl.count} digit-bearing tokens — digit load garbles the TTS read; spell quantities as words or cut them`);
+  else if (dl.count > 12) advise('I3-DIGIT', `${dl.count} digit-bearing tokens — judgment: every digit must survive being heard once`);
+
+  // I3-T consecutive-same-initial runs (§3.4 ear-candy rule).
+  const ir = initialRuns(sentences);
+  if (ir.run >= 3) flag('I3-INIT', `${ir.run} consecutive sentences open with "${ir.word}" — monotone openings (§3.4)`);
+  else if (ir.run === 2) advise('I3-INIT', `2 consecutive sentences open with "${ir.word}" — persona: never start consecutive sentences with the same word/shape`);
+
+  // §Q quote-span sweep (§6 Quotes wiring; §Q.7 Step 0 line 2) —
+  // every quotation span must map to a brief element-10 quotable
+  // item (entry.quotable: array of verbatim strings or {text}) or
+  // to the term/nickname class (entry.term_spans or the nickname
+  // shape). Unmapped spans flag for FALSE-VERBATIM review (§Q.4).
+  const qs = quoteSpanSweep(text, { quotable: entry.quotable || [], termSpans: entry.term_spans || [] });
+  for (const s of qs.unmapped) {
+    flag('Q-SPAN', `quotation span maps to NO brief quotable element: "${s.span.slice(0, 80)}" — FALSE-VERBATIM review (§Q.4): verify against the document or strip the marks`);
+  }
+  if (qs.mapped.length) notes.push(`Q: ${qs.mapped.length} quotation span(s) mapped (brief element / term class) ✓`);
 
   // A9 first-person presence (advisory — adopted criterion, Erik's
   // ruling Oct 28, 2026). Zero first-person tokens = the story never
