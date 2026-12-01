@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -10094,6 +10094,343 @@ export async function runScenarios(Tour, extras) {
       JSON.stringify(audio.log.slice(logBase).map(e => e.cls)));
     check('the stall phrase never sounded at all', audio.log.slice(logBase).every(e => e.cls !== 'stall'),
       JSON.stringify(audio.log.slice(logBase).map(e => e.cls)));
+    tour.endTour();
+  }
+
+  // ---------------------------------------------------------- TF: the tail-fix batch (Dec 1, 2026)
+  // Erik's ruling after the Dec 1 drive diagnosis: the densest
+  // drive yet still lost its tail — the commute's final freeway
+  // segment starved (the device index held ~20% of the shelf),
+  // welcomes converted instead of arriving (they queue
+  // full-length behind 110–140 s stories), and the post-exit
+  // neighborhoods (Sherman Heights, Barrio Logan) produced
+  // zero welcome events because obligations live in a single
+  // slot written only at the area-change instant. TF-1 replays
+  // the index truncation against the pagination; TF-2a the
+  // obligation loss against the post-settle re-evaluation;
+  // TF-2b the Bay Park queue wait against the offer-time form
+  // fit; TF-3 the Downtown denial against the softened pass-by
+  // gate (3a) and the inside rescue (3b).
+
+  suite('TF-1a index pagination: a 1,000-capped server still delivers the whole shelf');
+  {
+    const PAGE = backend.LIBRARY_INDEX_PAGE_SIZE;
+    check('the page size is the server cap (1,000)', PAGE === 1000, `PAGE=${PAGE}`);
+    // A synthetic shelf in the Dec 1 shape: 4,936 rows, with a
+    // corridor family banked for every banked segment.
+    const shelf = [];
+    for (const s of CORRIDOR_SEGMENTS) {
+      shelf.push({
+        place_key: s.displayName.toLowerCase().trim(),
+        place_name: s.displayName,
+        angle: 'corridor',
+        lat: 32.8,
+        lng: -117.1,
+      });
+    }
+    for (let i = shelf.length; i < 4936; i++) {
+      shelf.push({ place_key: `place ${i}`, place_name: `Place ${i}`, angle: 'story', lat: 32.8, lng: -117.1 });
+    }
+    // The capped server (PostgREST max-rows): whatever range
+    // is asked for, at most PAGE rows come back.
+    let pageCalls = 0;
+    const capped = async (from, to) => {
+      pageCalls += 1;
+      return shelf.slice(from, Math.min(to + 1, from + PAGE));
+    };
+    const rows = await backend.collectLibraryIndexPages(capped);
+    check('all 4,936 rows arrive through the cap', rows.length === 4936, `rows=${rows.length}`);
+    check('the walk took 5 pages (4 full + 1 short)', pageCalls === 5, `pages=${pageCalls}`);
+    const arrived = new Set(rows.map(r => r.place_key));
+    const segKeys = [...new Set(CORRIDOR_SEGMENTS.map(s => s.displayName.toLowerCase().trim()))];
+    check('every corridor segment family arrived',
+      segKeys.every(k => arrived.has(k)),
+      `${segKeys.filter(k => !arrived.has(k)).length} missing`);
+    // A page error fails the fetch whole — no partial shelf.
+    const flaky = async from => (from >= PAGE ? null : shelf.slice(from, from + PAGE));
+    const partial = await backend.collectLibraryIndexPages(flaky);
+    check('a mid-walk page error returns no partial index', partial.length === 0, `rows=${partial.length}`);
+  }
+
+  suite('TF-1b index integrity telemetry: the tour files what the index actually holds');
+  {
+    resetLocalStorage();
+    const seg = CORRIDOR_SEGMENTS[0];
+    const world = makeWorld(Tour, {
+      candidates: [],
+      library: [{ name: seg.displayName, angles: ['corridor'] }],
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    const ev = world.eventsOf('library_index_loaded');
+    check('library_index_loaded filed once', ev.length === 1,
+      JSON.stringify(ev.map(e => e.payload)));
+    check('rows = the banked index size (1)', ev.length === 1 && ev[0].payload.rows === 1,
+      JSON.stringify(ev.map(e => e.payload)));
+    check('segment_families counts the banked segment',
+      ev.length === 1 &&
+        ev[0].payload.segment_families ===
+          CORRIDOR_SEGMENTS.filter(s => s.displayName === seg.displayName).length,
+      JSON.stringify(ev.map(e => e.payload)));
+    check('segments_total is the banked segment count',
+      ev.length === 1 && ev[0].payload.segments_total === CORRIDOR_SEGMENTS.length,
+      JSON.stringify(ev.map(e => e.payload)));
+    tour.endTour();
+  }
+
+  suite('TF-2a post-settle re-evaluation: Barrio Logan, entered during Downtown’s occupation, is welcomed after the conversion settles (Dec 1 replay)');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [],
+      library: [{ name: 'Balboa Park', lat: wf2Path.lat, lng: -117.128 }],
+      intros: [
+        { name: 'Downtown San Diego', lat: wf2Path.lat, lng: -117.115 },
+        { name: 'Barrio Logan', lat: wf2Path.lat, lng: -117.090 },
+      ],
+      area: { neighborhood: 'Kearny Mesa', city: 'San Diego' },
+    });
+    // Balboa is the 131 s story the Downtown welcome queues
+    // behind (the field's Pilot Boat shape).
+    const audio = new FakeAudio(world.clock, ({ cls, src }) => ({
+      action: 'ok',
+      durationMs: typeof src === 'string' && src.includes('balboa-park') ? 131_000 : (DUR[cls] ?? 5000),
+    }));
+    const { tour } = await healthyOpening(world, audio, { lat: wf2Path.lat, lng: -117.131 }, 28);
+    world.candidates = [makeCandidate('Balboa Park', { lat: wf2Path.lat, lng: -117.128 })];
+    await wf2Drive(world, tour, -117.131, -117.128, 28);
+    for (let i = 0; i < 24 && tour.view().nowPlaying?.label !== 'Balboa Park'; i++) {
+      await world.clock.advance(5_000);
+    }
+    check('the long story is playing', tour.view().nowPlaying?.label === 'Balboa Park',
+      tour.view().nowPlaying?.label ?? 'none');
+    world.candidates = [];
+    // Enter Downtown: its welcome registers owed and waits
+    // behind Balboa.
+    world.area = { neighborhood: 'Downtown San Diego', city: 'San Diego' };
+    tour.onPosition({ lat: wf2Path.lat, lng: -117.1197, speedMps: 28, headingDeg: 90 });
+    await world.clock.advance(3_000);
+    check('the Downtown welcome waits behind the long story',
+      tour.view().upNext === 'Welcome to Downtown San Diego', `upNext=${tour.view().upNext}`);
+    // Cross Downtown and exit into Barrio Logan WHILE the
+    // Downtown welcome still waits: Barrio Logan's entry
+    // writes the single obligation slot, and Downtown's stale
+    // settle is about to write it again (outcome (a) nulls
+    // it). Under the old law Barrio Logan's obligation died
+    // there — zero welcome events, the field's silence.
+    tour.onPosition({ lat: wf2Path.lat, lng: -117.100, speedMps: 28, headingDeg: 90 });
+    await world.clock.advance(10_000);
+    world.area = { neighborhood: 'Barrio Logan', city: 'San Diego' };
+    tour.onPosition({ lat: wf2Path.lat, lng: -117.092, speedMps: 28, headingDeg: 90 });
+    await world.clock.advance(10_000);
+    // Balboa ends: the Downtown greet is judged exited-stale
+    // (2,220 m from its pin, area resolved onward) and the
+    // settle converts it. The conversion sounds; ITS settle
+    // re-evaluates — the driver sits in Barrio Logan,
+    // unwelcomed — and Barrio Logan's obligation is created
+    // at the settle rather than never.
+    await world.clock.advance(300_000);
+    const stale = world.eventsOf('welcome_stale_dropped').filter(e => e.payload.subject === 'welcome:downtown san diego');
+    check('the Downtown stale judgment filed (×1)', stale.length === 1,
+      JSON.stringify(world.eventsOf('welcome_stale_dropped').map(e => e.payload)));
+    const conv = world.eventsOf('welcome_converted_passby').filter(e => e.payload.subject === 'welcome:downtown san diego');
+    check('the Downtown welcome converted to a pass-by (×1)', conv.length === 1,
+      JSON.stringify(world.eventsOf('welcome_converted_passby').map(e => e.payload)));
+    const pb = playbacksFor(world, 'welcome:barrio logan');
+    check('the Barrio Logan welcome SOUNDED (the obligation the old law lost)',
+      pb.some(p => p.payload.sounded), JSON.stringify(pb.map(p => p.payload)));
+    check('the heard ledger filed the Barrio Logan welcome',
+      world.heard.includes('Welcome to Barrio Logan'), world.heard.join(' | '));
+    tour.endTour();
+  }
+
+  suite('TF-2b form fit: a welcome queued behind a 135 s story swaps to its entry variant at offer (Dec 1 Bay Park replay)');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [],
+      library: [{ name: 'Balboa Park', lat: wf2Path.lat, lng: -117.128 }],
+      intros: [{ name: 'Bay Park', lat: wf2Path.lat, lng: -117.100 }],
+      entryIntros: [{ name: 'Bay Park', lat: wf2Path.lat, lng: -117.100 }],
+      area: { neighborhood: 'Kearny Mesa', city: 'San Diego' },
+    });
+    // The Stough-Beckett shape: one 135 s story ahead of the
+    // welcome — longer than Bay Park's whole freeway crossing
+    // (~86 s of footprint at 28 m/s).
+    const audio = new FakeAudio(world.clock, ({ cls, src }) => ({
+      action: 'ok',
+      durationMs: typeof src === 'string' && src.includes('balboa-park') ? 135_000 : (DUR[cls] ?? 5000),
+    }));
+    const { tour } = await healthyOpening(world, audio, { lat: wf2Path.lat, lng: -117.131 }, 28);
+    world.candidates = [makeCandidate('Balboa Park', { lat: wf2Path.lat, lng: -117.128 })];
+    await wf2Drive(world, tour, -117.131, -117.128, 28);
+    for (let i = 0; i < 24 && tour.view().nowPlaying?.label !== 'Balboa Park'; i++) {
+      await world.clock.advance(5_000);
+    }
+    check('the long story is playing', tour.view().nowPlaying?.label === 'Balboa Park',
+      tour.view().nowPlaying?.label ?? 'none');
+    world.candidates = [];
+    // Enter Bay Park at its edge: the obligation serves at
+    // once — and the fit reads the queue (a ~130 s wait
+    // against an ~86 s window) and offers the ENTRY variant
+    // instead of the arrival form.
+    world.area = { neighborhood: 'Bay Park', city: 'San Diego' };
+    tour.onPosition({ lat: wf2Path.lat, lng: -117.1107, speedMps: 28, headingDeg: 90 });
+    await world.clock.advance(3_000);
+    const played = world.eventsOf('story_played').filter(e => e.payload.subject === 'welcome:bay park');
+    check('the ENTRY variant was offered (angle neighborhood_intro_entry)',
+      played.length === 1 && played[0].payload.angle === 'neighborhood_intro_entry',
+      JSON.stringify(played.map(e => e.payload)));
+    const fitted = world.eventsOf('welcome_form_fitted').filter(e => e.payload.subject === 'welcome:bay park');
+    check('welcome_form_fitted filed (arrival → entry)', fitted.length === 1 &&
+      fitted[0].payload.from_angle === 'neighborhood_intro' &&
+      fitted[0].payload.to_angle === 'neighborhood_intro_entry',
+      JSON.stringify(world.eventsOf('welcome_form_fitted').map(e => e.payload)));
+    check('the welcome waits behind the long story (its slot untouched)',
+      tour.view().upNext === 'Welcome to Bay Park', `upNext=${tour.view().upNext}`);
+    // Cross the rest of Bay Park while Balboa finishes: the
+    // entry variant, judged from its entry anchor in its own
+    // register, sounds across the crossing.
+    await wf2Drive(world, tour, -117.1107, -117.0715, 28);
+    await world.clock.advance(60_000);
+    check('the entry variant sounded across the crossing',
+      playbacksFor(world, 'welcome:bay park').some(p => p.payload.sounded),
+      JSON.stringify(playbacksFor(world, 'welcome:bay park').map(p => p.payload)));
+    check('no welcome_stale_dropped filed', world.eventsOf('welcome_stale_dropped').length === 0,
+      JSON.stringify(world.eventsOf('welcome_stale_dropped').map(e => e.payload)));
+    check('the arrival audio never played',
+      !audio.log.some(e => typeof e.src === 'string' && e.src.includes('bay-park/neighborhood_intro.wav')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    tour.endTour();
+  }
+
+  suite('TF-3a softened pass-by gate: an exit at surface driving pace still converts (the Dec 1 gate denial, exited half)');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [],
+      library: [{ name: 'Balboa Park', lat: wf2Path.lat, lng: -117.128 }],
+      intros: [wf2Intro],
+      area: { neighborhood: 'Kearny Mesa', city: 'San Diego' },
+    });
+    const audio = new FakeAudio(world.clock, ({ cls, src }) => ({
+      action: 'ok',
+      durationMs: typeof src === 'string' && src.includes('balboa-park') ? 131_000 : (DUR[cls] ?? 5000),
+    }));
+    const { tour } = await healthyOpening(world, audio, { lat: wf2Path.lat, lng: -117.131 }, 28);
+    world.candidates = [makeCandidate('Balboa Park', { lat: wf2Path.lat, lng: -117.128 })];
+    await wf2Drive(world, tour, -117.131, -117.128, 28);
+    for (let i = 0; i < 24 && tour.view().nowPlaying?.label !== 'Balboa Park'; i++) {
+      await world.clock.advance(5_000);
+    }
+    check('the long story is playing', tour.view().nowPlaying?.label === 'Balboa Park',
+      tour.view().nowPlaying?.label ?? 'none');
+    world.candidates = [];
+    world.area = { neighborhood: 'Tierrasanta', city: 'San Diego' };
+    tour.onPosition({ lat: wf2Path.lat, lng: -117.1147, speedMps: 28, headingDeg: 90 });
+    await world.clock.advance(3_000);
+    check('the Tierrasanta welcome waits behind the long story',
+      tour.view().upNext === 'Welcome to Tierrasanta', `upNext=${tour.view().upNext}`);
+    // The exit DECELERATES: the crossing finishes and the
+    // area resolves onward at 10.6 m/s — surface driving, the
+    // exact read the old gate (instantaneous ≥ 15 m/s)
+    // refused. The stale settle must now convert, not watch.
+    for (let i = 0; i < 6; i++) {
+      await world.clock.advance(5_000);
+      tour.onPosition({ lat: wf2Path.lat, lng: -117.1147 + (i + 1) * 0.00055, speedMps: 10.6, headingDeg: 90 });
+    }
+    world.area = { neighborhood: 'Scripps Ranch', city: 'San Diego' };
+    // (The Scripps fix stands >300 m past the last Tierrasanta
+    // fix so the area genuinely re-resolves — a shorter step
+    // would leave the tour's model in Tierrasanta and the
+    // crossing arm, not the exited arm, would judge.)
+    tour.onPosition({ lat: wf2Path.lat, lng: -117.1075, speedMps: 10.6, headingDeg: 90 });
+    await world.clock.advance(240_000);
+    const stale = world.eventsOf('welcome_stale_dropped').filter(e => e.payload.subject === 'welcome:tierrasanta');
+    check('the stale judgment filed (×1)', stale.length === 1,
+      JSON.stringify(world.eventsOf('welcome_stale_dropped').map(e => e.payload)));
+    const conv = world.eventsOf('welcome_converted_passby').filter(e => e.payload.subject === 'welcome:tierrasanta');
+    check('the pass-by conversion fired despite the surface pace (×1)', conv.length === 1,
+      JSON.stringify(world.eventsOf('welcome_converted_passby').map(e => e.payload)));
+    check('a Tierrasanta telling sounded (the conversion)',
+      playbacksFor(world, 'welcome:tierrasanta').some(p => p.payload.sounded),
+      JSON.stringify(playbacksFor(world, 'welcome:tierrasanta').map(p => p.payload)));
+    tour.endTour();
+  }
+
+  suite('TF-3b inside rescue: a welcome judged stale from INSIDE its place re-arms as a live refit (Dec 1 Downtown replay)');
+  {
+    resetLocalStorage();
+    // The greet row's pin is the field shape: the driver
+    // enters Downtown, queues behind a 125 s story (the
+    // field's Pilot Boat), and decelerates THROUGH the pin
+    // to 3,188 m beyond it — still inside Downtown, at
+    // 10.6 m/s, when the judgment lands.
+    const world = makeWorld(Tour, {
+      candidates: [],
+      library: ['Balboa Park'],
+      intros: [{ name: 'Downtown San Diego', lat: UTC.lat, lng: UTC.lng }],
+      greetIntros: [{ name: 'Downtown San Diego' }],
+      area: { neighborhood: 'Mission Hills', city: 'San Diego' },
+    });
+    const audio = new FakeAudio(world.clock, ({ cls, src }) => ({
+      action: 'ok',
+      durationMs: typeof src === 'string' && src.includes('balboa-park') ? 125_000 : (DUR[cls] ?? 5000),
+    }));
+    const { tour } = await healthyOpening(world, audio, { lat: UTC.lat + 0.009, lng: UTC.lng }, 8);
+    world.candidates = [makeCandidate('Balboa Park', { lat: UTC.lat + 0.006, lng: UTC.lng })];
+    tour.onPosition({ lat: UTC.lat + 0.006, lng: UTC.lng, speedMps: 28, headingDeg: 180 });
+    for (let i = 0; i < 24 && tour.view().nowPlaying?.label !== 'Balboa Park'; i++) {
+      await world.clock.advance(5_000);
+    }
+    check('the long story is playing', tour.view().nowPlaying?.label === 'Balboa Park',
+      tour.view().nowPlaying?.label ?? 'none');
+    world.candidates = [];
+    // Enter Downtown north of the pin; the greet offers and
+    // waits behind Balboa. (The entry fix stands >300 m from
+    // the Balboa trigger fix so the entry genuinely resolves.)
+    world.area = { neighborhood: 'Downtown San Diego', city: 'San Diego' };
+    tour.onPosition({ lat: UTC.lat + 0.0025, lng: UTC.lng, speedMps: 28, headingDeg: 180 });
+    await world.clock.advance(3_000);
+    check('the Downtown greet waits behind the long story',
+      tour.view().upNext === 'Welcome to Downtown San Diego', `upNext=${tour.view().upNext}`);
+    // Decelerate through the pin and 3,188 m beyond it,
+    // still inside Downtown (the area never resolves onward).
+    await world.clock.advance(5_000);
+    tour.onPosition({ lat: UTC.lat - 0.010, lng: UTC.lng, speedMps: 20, headingDeg: 180 });
+    for (let i = 0; i < 6; i++) {
+      await world.clock.advance(5_000);
+      tour.onPosition({ lat: UTC.lat - 0.010 - (i + 1) * 0.00312, lng: UTC.lng, speedMps: 10.6, headingDeg: 180 });
+    }
+    // Balboa ends: the greet is judged stale (3,188 m, anchor
+    // astern, reach collapsed with the deceleration). The old
+    // law's arms all dead-ended here — no conversion (he has
+    // not exited), a watch that could never fire below
+    // freeway pace — and Downtown produced no telling at all.
+    await world.clock.advance(120_000);
+    const stale = world.eventsOf('welcome_stale_dropped').filter(e => e.payload.subject === 'welcome:downtown san diego');
+    check('the stale judgment filed (×1)', stale.length === 1,
+      JSON.stringify(world.eventsOf('welcome_stale_dropped').map(e => e.payload)));
+    check('no pass-by conversion (he is INSIDE — a pass-by would be false)',
+      world.eventsOf('welcome_converted_passby').filter(e => e.payload.subject === 'welcome:downtown san diego').length === 0,
+      JSON.stringify(world.eventsOf('welcome_converted_passby').map(e => e.payload)));
+    check('the shelf greet never sounded', !audio.log.some(e => typeof e.src === 'string' && e.src.includes('downtown-san-diego')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    // The (b2) re-arm matures on its cooldown: the serve
+    // skips the shelf (its centroid geometry only worsens)
+    // and generates LIVE, anchored where he is — and that
+    // telling sounds.
+    await world.clock.advance(240_000);
+    const played = world.eventsOf('story_played').filter(e => e.payload.subject === 'welcome:downtown san diego');
+    check('a LIVE Downtown welcome was offered after the cooldown (the refit)',
+      played.some(p => p.payload.source === 'live'),
+      JSON.stringify(played.map(e => e.payload)));
+    check('the refit welcome sounded',
+      playbacksFor(world, 'welcome:downtown san diego').some(p => p.payload.sounded),
+      JSON.stringify(playbacksFor(world, 'welcome:downtown san diego').map(p => p.payload)));
+    check('the heard ledger filed the Downtown welcome',
+      world.heard.some(h => h.toLowerCase() === 'welcome to downtown san diego'),
+      world.heard.join(' | '));
     tour.endTour();
   }
 }

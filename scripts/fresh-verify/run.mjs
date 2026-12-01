@@ -78,6 +78,10 @@ const extras = {
     TESTER_ACCESS_CODE: engine.TESTER_ACCESS_CODE,
   },
   placeMemory: engine.placeMemory,
+  backend: {
+    collectLibraryIndexPages: engine.collectLibraryIndexPages,
+    LIBRARY_INDEX_PAGE_SIZE: engine.LIBRARY_INDEX_PAGE_SIZE,
+  },
   duo: engine.duo,
   duoPersona: engine.duoPersona,
   audioFinish: engine.audioFinish,

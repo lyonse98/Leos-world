@@ -475,6 +475,21 @@ const STORM_BASE_MS = 90_000;
 /** Freeway-speed threshold (the pass-by fix's gate; the ambient bed's road context reads the same constant). */
 export const FREEWAY_MPS = 15;
 /**
+ * Surface driving floor for the pass-by gate (Dec 1, 2026 —
+ * the tail-fix batch): a driver plainly driving onward on
+ * surface streets — at or above this pace — has genuinely
+ * exited a place he crossed, and a pass-by telling is honest
+ * about it. Below it is the Nov 5 doctrine's true concern:
+ * walking-pace boundary noise, where an "exit" may be a
+ * geocoder flap and the arrival welcome stands. The Dec 1
+ * drive exposed the gap between the two: a driver who left
+ * the freeway and decelerated through 15 m/s to 10.6 m/s
+ * inside his destination got neither an arrival telling
+ * (judged stale on freeway-era geometry) nor a pass-by (the
+ * gate demanded freeway pace from a man on surface streets).
+ */
+const PASSBY_SURFACE_FLOOR_MPS = 5;
+/**
  * Welcome reach ceiling (Erik's ruling, Nov 20, 2026 — gate
  * Item 6b): at freeway pace the duration × speed welcome
  * reach is capped at this distance. The merged reach test
@@ -704,6 +719,18 @@ export class Tour {
      * generation-time anchor.
      */
     entryPos?: { lat: number; lng: number };
+    /**
+     * Live-refit re-arm (Dec 1, 2026 — the tail-fix batch): the
+     * shelf telling for this area was judged stale while the
+     * driver was INSIDE the place at surface pace (onStorySettle
+     * outcome (b2)) — its centroid geometry can only worsen as
+     * he crosses, so the re-armed serve skips the shelf and
+     * generates live, anchored where he actually is, the one
+     * arrival form the judge prices fairly from inside. The
+     * flag is spent on that one serve: the record the serve's
+     * own settle writes carries no flag forward.
+     */
+    refitLive?: boolean;
   } | null = null;
   private welcomeServing = false;
   /**
@@ -791,7 +818,7 @@ export class Tour {
    * footprint (anchor astern) but the area had not yet
    * resolved onward below the pass-by gate's terms — the
    * place is NOT spent (see onStorySettle), and when the area
-   * next resolves onward at freeway pace, trackNeighborhood
+   * next resolves onward at driving pace, trackNeighborhood
    * fires the pass-by conversion from this record, the same
    * rescue the live lane's checkpoint 3 performs. Any area
    * change consumes the watch, fired or lapsed. One watch at
@@ -802,6 +829,16 @@ export class Tour {
     name: string;
     entryPos?: { lat: number; lng: number };
   } | null = null;
+  /**
+   * A stale-welcome pass-by conversion is being generated
+   * (Dec 1, 2026): convertStaleWelcome builds asynchronously,
+   * and during the build no welcome is yet offered — the
+   * post-settle re-evaluation (reevaluateCurrentAreaWelcome)
+   * reads this count and stands down, so a conversion in
+   * flight is never raced by a second welcome's serve. The
+   * conversion item's own settle re-evaluates when it lands.
+   */
+  private welcomeConversionInFlight = 0;
 
   // Telling ledger (§3)
   private inflight = new Set<string>();
@@ -1472,6 +1509,32 @@ export class Tour {
   private async initAsync(resume: boolean): Promise<void> {
     const index = await this.seams.fetchLibraryIndex();
     this.libraryIndex = index;
+    // Index integrity (Dec 1, 2026): file what actually reached
+    // the phone — the row count, and how many of the banked
+    // corridor segments hold a family inside it, counted with
+    // serveCorridor's own family filter — so a truncated index
+    // can never again ride silently for two drives. The Nov 27
+    // and Dec 1 starvation was PostgREST's 1,000-row server cap
+    // cutting this fetch to ~20% of the shelf with no event
+    // anywhere to say so; this event is the say-so.
+    const familyKeys = new Set(
+      index
+        .filter(
+          e =>
+            e.angle !== 'filler' &&
+            !INTRO_ANGLES.has(e.angle) &&
+            !isWovenTwinAngle(e.angle) &&
+            !isShortCutAngle(e.angle),
+        )
+        .map(e => e.place_key),
+    );
+    this.emit('library_index_loaded', {
+      rows: index.length,
+      segment_families: CORRIDOR_SEGMENTS.filter(s =>
+        familyKeys.has(backend.placeKeyOf(s.displayName)),
+      ).length,
+      segments_total: CORRIDOR_SEGMENTS.length,
+    });
     void resume;
     // The cross-day heard ledger hydrates in parallel (P4): serve
     // cycles before it lands are governed by in-tour memory alone,
@@ -2319,15 +2382,45 @@ export class Tour {
   }
 
   /**
-   * Pass-by conversion gate (Nov 5): the driver has EXITED the
-   * welcome's area — the resolved neighborhood is now a
-   * different one — at freeway speed, where an arrival telling
-   * would be false by the time it sounds. Below FREEWAY_MPS a
-   * boundary crossing is walking-pace noise and the arrival
-   * welcome stands.
+   * The pass-by gate's pace test (Dec 1, 2026 — the tail-fix
+   * batch): the crossing the gate judges happened at DRIVING
+   * pace when any honest read says so — the instantaneous
+   * speed is at freeway pace, OR the judge's smoothed speed
+   * is (a decelerating exit still shows the freeway it just
+   * left in the trail's window), OR the instantaneous speed
+   * is plainly surface driving (PASSBY_SURFACE_FLOOR_MPS and
+   * above). What the test still excludes is the Nov 5
+   * doctrine's real concern: a sub-5 m/s boundary drift,
+   * where an apparent exit is walking-pace noise and the
+   * arrival welcome stands.
+   */
+  private passbyPaceApplies(): boolean {
+    if (!this.position) return false;
+    return (
+      this.position.speedMps >= FREEWAY_MPS ||
+      this.welcomeJudgeSpeedMps() >= FREEWAY_MPS ||
+      this.position.speedMps >= PASSBY_SURFACE_FLOOR_MPS
+    );
+  }
+
+  /**
+   * Pass-by conversion gate (Nov 5; pace test softened Dec 1,
+   * 2026): the driver has EXITED the welcome's area — the
+   * resolved neighborhood is now a different one — at driving
+   * pace, where an arrival telling would be false by the time
+   * it sounds. The Nov 5 form demanded instantaneous freeway
+   * speed; the Dec 1 drive refuted it — a driver decelerating
+   * off the freeway (28.6 → 10.6 m/s) into his destination
+   * crossed places at plain driving pace and the gate read
+   * every one of those exits as noise, denying him the
+   * pass-by telling each time. DOCTRINE CHANGE, flagged: the
+   * pace clause is now passbyPaceApplies (driving pace, three
+   * honest reads); the exit clause is unchanged, and below
+   * the surface floor a boundary crossing remains noise and
+   * the arrival welcome stands, exactly as Nov 5 ruled.
    */
   private passbyExitApplies(name: string): boolean {
-    if (!this.position || this.position.speedMps < FREEWAY_MPS) return false;
+    if (!this.position || !this.passbyPaceApplies()) return false;
     const current = this.area.neighborhood;
     return !!current && current.toLowerCase() !== name.toLowerCase();
   }
@@ -2350,7 +2443,7 @@ export class Tour {
    * Generate the owed welcome's live item, holding the pass-by
    * conversion's first two checkpoints (Nov 5):
    *  (1) generation start — the area has ALREADY resolved
-   *      onward at freeway speed (the serve was delayed: the
+   *      onward at driving pace (the serve was delayed: the
    *      welcome machinery was busy, or a cooldown matured
    *      across a boundary): the arrival text is never
    *      written; the pass-by text is generated directly, at
@@ -2445,6 +2538,7 @@ export class Tour {
     deferrable = false,
     heardIntro = false,
     entryPos?: { lat: number; lng: number } | null,
+    fitToCrossing = false,
   ): Promise<AudibleItem | null> {
     const rows = await this.seams.fetchIntroRows(name);
     // Entry-variant selection (Nov 28, 2026 — the Half-2
@@ -2464,8 +2558,14 @@ export class Tour {
       !!this.position &&
       calculateDistance(this.position.lat, this.position.lng, entryPos.lat, entryPos.lng) >
         WELCOME_FOOTPRINT_RADIUS_M;
+    // Fit selection (Dec 1, 2026): a caller fitting the welcome
+    // to a closing crossing (fitWelcomeFormToCrossing) takes
+    // the entry variant on the same terms as the deep-inside
+    // rule — the entry telling is the form written to stay
+    // true across the whole crossing, which is exactly the
+    // form a long queue wait calls for.
     const chosen =
-      deepInside && rows.entry
+      (deepInside || fitToCrossing) && rows.entry
         ? rows.entry
         : heardIntro
           ? rows.greet
@@ -2487,7 +2587,22 @@ export class Tour {
       e => e.place_key === chosen.place_key && e.angle === chosen.angle,
     );
     if (baseEntry) {
-      const serveEntry = this.versionedEntry(baseEntry);
+      let serveEntry = this.versionedEntry(baseEntry);
+      // Fit forcing (Dec 1, 2026): when the caller is fitting
+      // the welcome to a closing crossing and the density rule
+      // left the full version standing, an undealt short-cut
+      // twin still serves — the shorter telling is the form
+      // that fits the window the queue leaves behind it.
+      if (fitToCrossing && serveEntry === baseEntry) {
+        const dealt = this.dealtAngles.get(baseEntry.place_key) ?? new Set<string>();
+        const twin = this.libraryIndex.find(
+          e =>
+            e.place_key === baseEntry.place_key &&
+            e.angle === baseEntry.angle + SHORT_CUT_SUFFIX &&
+            !dealt.has(e.angle),
+        );
+        if (twin) serveEntry = twin;
+      }
       if (serveEntry.angle !== chosen.angle) {
         const twinRow = await this.seams.fetchLibraryRow(serveEntry.place_key, serveEntry.angle);
         if (twinRow && twinRow.audio_path) row = twinRow;
@@ -2587,20 +2702,19 @@ export class Tour {
     // Stale-conversion watch (Nov 28, 2026): a shelf welcome
     // judged stale beyond its footprint left a watch behind
     // (see onStorySettle outcome (c)). This area change IS
-    // the exit it waited for: at freeway pace the pass-by
+    // the exit it waited for: at driving pace the pass-by
     // conversion fires now; below it, the moment passes and
     // the watch lapses — either way the change consumes it.
+    // (The pace read is the gate's own — passbyPaceApplies,
+    // softened Dec 1, 2026: a decelerating exit onto surface
+    // streets fires the watch exactly as a freeway exit does.)
     // A change BACK into the watched place is no exit: the
     // watch lapses and the fresh entry's own obligation (the
     // O14 block below) re-owes the full welcome, unspent.
     if (this.staleConversionWatch) {
       const watch = this.staleConversionWatch;
       this.staleConversionWatch = null;
-      if (
-        watch.name.toLowerCase() !== key &&
-        this.position &&
-        this.position.speedMps >= FREEWAY_MPS
-      ) {
+      if (watch.name.toLowerCase() !== key && this.position && this.passbyPaceApplies()) {
         void this.convertStaleWelcome(watch.name, watch.entryPos);
       }
     }
@@ -2685,6 +2799,145 @@ export class Tour {
       entryPos: deferred.entryPos,
     };
     void this.serveOwedWelcome();
+  }
+
+  /**
+   * Post-settle area re-evaluation (Dec 1, 2026 — the tail-fix
+   * batch, Erik's ruling): when a welcome settles — sounded,
+   * stale, or converted — re-ask the question the single-slot
+   * obligation never re-asked: WHERE IS THE DRIVER NOW, and is
+   * that place welcomed? Obligations are born only at the
+   * area-change instant (trackNeighborhood's O14 block), and
+   * only when the lane is idle at that instant; an area entered
+   * while another welcome was serving, offered, or settling
+   * got no obligation at all, and the occupying welcome's
+   * settle then wrote the single slot for its OWN area —
+   * overwriting or never creating the entered area's record.
+   * The Dec 1 drive's tail was exactly that shape: Downtown's
+   * welcome occupied the lane from offer to stale settle while
+   * the driver exited into Sherman Heights and Barrio Logan;
+   * both held complete shelves and produced zero welcome
+   * events. This re-evaluation runs at every welcome settle
+   * (onStorySettle calls it on each of its welcome paths), so
+   * an area entered during another welcome's occupation gets
+   * its obligation created at the settle rather than never.
+   *
+   * Discipline: it raises only for the CURRENT resolved area,
+   * only while no welcome is serving, offered, or converting,
+   * and it never disturbs a record that already names the
+   * current area. A standing record for a DIFFERENT area is
+   * replaced: the driver is not there anymore, that area was
+   * never marked welcomed, and a genuine re-entry re-owes it
+   * through O14 as always. The stale-conversion watch keeps
+   * sole ownership of its place (a watched place's fate is
+   * the conversion, not a fresh obligation), and a standing
+   * O14 deferral for the current area keeps its maturity
+   * path. There is deliberately NO nested-area deferral
+   * here: that doctrine guards the entry INSTANT (a resolver
+   * artifact while a child's welcome sounds), which O14
+   * already owns; at a settle, the occupation that blocked
+   * the entry is itself the dwell the deferral would have
+   * demanded — and a sounded pass-by conversion anchors at
+   * the driver's position in the NEXT area, so a deferral
+   * test here would misread the current area as the
+   * conversion's "parent" and strand it forever (the
+   * TF-2a replay caught exactly that). serveOwedWelcome
+   * re-judges everything it serves (heard discipline,
+   * orientation slot), so raising here can never double-serve.
+   */
+  private reevaluateCurrentAreaWelcome(): void {
+    if (this.phase !== 'active') return;
+    if (this.opening !== 'open' && this.opening !== 'failed') return;
+    if (this.welcomeServing || this.welcomeOffered || this.welcomeConversionInFlight > 0) return;
+    if (!this.position) return;
+    const current = this.area.neighborhood;
+    if (!current) return;
+    const key = current.toLowerCase();
+    if (this.welcomed.has(key)) return;
+    if (this.staleConversionWatch?.name.toLowerCase() === key) return;
+    if (this.deferredWelcome?.name.toLowerCase() === key) return;
+    if (this.owedWelcome?.name.toLowerCase() === key) return;
+    this.owedWelcome = {
+      name: current,
+      retryAt: 0,
+      entry: true,
+      // The entry fix is the settle-time position: the true
+      // entry instant passed unrecorded while the lane was
+      // occupied, and this fix — the driver inside the place,
+      // now — is the honest anchor the record can still carry.
+      entryPos: { lat: this.position.lat, lng: this.position.lng },
+    };
+    void this.serveOwedWelcome();
+  }
+
+  /**
+   * Fit the welcome's FORM to the crossing that remains
+   * (Dec 1, 2026 — the tail-fix batch, Erik's ruling): a
+   * welcome must not queue at full length behind a story
+   * longer than the crossing it belongs to. On the Dec 1
+   * drive, welcomes waited 111–139 s behind single corridor
+   * stories — longer than their whole freeway crossings — so
+   * the arrival framing was no longer true when the channel
+   * freed: the live ones converted in the queue, the shelf
+   * one (Bay Park) was judged stale at dequeue and converted
+   * there. The Nov 28 batch changed a late welcome's FATE;
+   * this changes its form BEFORE the wait is spent.
+   *
+   * The projection, at offer time: the WAIT (the sounding
+   * item's remaining span, plus a waiting story ahead of the
+   * welcome in the slot) against the WINDOW (the crossing
+   * that remains — the footprint's span less the ground
+   * already covered from the entry fix, priced at the
+   * judge's smoothed speed). When the wait overruns the
+   * window, the frozen arrival form is swapped for the form
+   * written to span the whole crossing: the entry-anchored
+   * variant where the shelf holds one, else the chosen
+   * variant's short cut (shelfIntroItem's fit selection).
+   * The story ahead KEEPS its slot throughout — the Nov 28
+   * committed-item doctrine is untouched; only the welcome's
+   * form changes, never the corridor's commitment. Live
+   * welcomes keep their existing rescues (the conversion
+   * checkpoints judge them in the queue); a shelf welcome
+   * already in the entry register, or already a pass-by,
+   * already fits by construction.
+   */
+  private async fitWelcomeFormToCrossing(
+    name: string,
+    item: AudibleItem,
+    entryPos?: { lat: number; lng: number } | null,
+    heardIntro = false,
+  ): Promise<AudibleItem> {
+    if (item.storySource !== 'library') return item;
+    if (item.framing === 'passby' || isEntryWelcomeAngle(item.angleOf)) return item;
+    if (!this.position) return item;
+    let waitSec = 0;
+    const sounding = this.player.current;
+    if (sounding) {
+      const stamp = this.soundStamps.get(sounding.id);
+      waitSec = stamp
+        ? Math.max(0, sounding.durationSec - (this.clock.now() - stamp.at) / 1000)
+        : sounding.durationSec;
+    }
+    const waiting = this.player.waitingStory;
+    if (waiting && waiting !== item) waitSec += waiting.durationSec;
+    if (waitSec <= 0) return item;
+    const judgeSpeed = this.welcomeJudgeSpeedMps();
+    if (judgeSpeed < 1) return item;
+    const traveledM = entryPos
+      ? calculateDistance(entryPos.lat, entryPos.lng, this.position.lat, this.position.lng)
+      : 0;
+    const windowSec = Math.max(0, 2 * WELCOME_FOOTPRINT_RADIUS_M - traveledM) / judgeSpeed;
+    if (waitSec <= windowSec) return item;
+    const fitted = await this.shelfIntroItem(name, true, heardIntro, entryPos, true);
+    if (!fitted || fitted.angleOf === item.angleOf) return item;
+    this.emit('welcome_form_fitted', {
+      subject: `welcome:${name.toLowerCase()}`,
+      from_angle: item.angleOf ?? null,
+      to_angle: fitted.angleOf ?? null,
+      wait_s: Math.round(waitSec),
+      window_s: Math.round(windowSec),
+    });
+    return fitted;
   }
 
   private async serveOwedWelcome(): Promise<void> {
@@ -2784,7 +3037,17 @@ export class Tour {
         // semantics unchanged. Mid-tour welcomes are the
         // deferrable kind (Nov 1): a Tier-1 newcomer may take
         // their waiting slot without dropping them.
-        item = await this.shelfIntroItem(name, true, false, entryPos);
+        // Live refit (Dec 1, 2026): an obligation re-armed
+        // under stale outcome (b2) skips the shelf — its
+        // telling was judged stale from INSIDE this place, and
+        // its centroid geometry only worsens as the driver
+        // crosses. The live generation below anchors at the
+        // driver instead. The fit gate still governs the
+        // refit: a telling projected to land beyond its
+        // ground discharges like any unlandable welcome.
+        item = this.owedWelcome?.refitLive
+          ? null
+          : await this.shelfIntroItem(name, true, false, entryPos);
         if (!item && !this.welcomeWouldLand()) {
           // Fit gate (Nov 2): a live welcome projected to land
           // beyond its ground is not generated at all — the pass
@@ -2837,6 +3100,24 @@ export class Tour {
         this.player.abandon(item);
         return;
       }
+      // Fit the form to the crossing (Dec 1, 2026): if the
+      // channel wait ahead of this welcome would overrun the
+      // crossing it belongs to, the entry-anchored variant (or
+      // the short cut) is offered in the arrival form's place —
+      // see fitWelcomeFormToCrossing. The swap happens here,
+      // once, at offer: the item the judge later sees is the
+      // fitted one, under the same subject and ledger.
+      item = await this.fitWelcomeFormToCrossing(name, item, entryPos, crossday);
+      if (this.phase !== 'active') return;
+      // The fit's read is one more await behind the discharge
+      // check above: if the obligation was discharged while it
+      // ran, the fitted item abandons exactly as the original
+      // would have.
+      if (!this.owedWelcome || this.owedWelcome.name.toLowerCase() !== name.toLowerCase()) {
+        item.silent = true;
+        this.player.abandon(item);
+        return;
+      }
       // The owed record clears only on a SOUNDED settle (O15): an
       // unheard serve re-arms it from onStorySettle. Until that
       // settle, the offered item IS the owed welcome in flight —
@@ -2858,7 +3139,7 @@ export class Tour {
    * Pass-by conversion, checkpoint 3 (Nov 5): the hook
    * trackNeighborhood fires on every area change. When the
    * offered owed welcome is a LIVE item, not yet converted,
-   * and the driver has exited its area at freeway speed, the
+   * and the driver has exited its area at driving pace, the
    * waiting arrival item withdraws silently — the player's
    * existing withdrawWaiting, the Q&A discharge's discipline
    * (never heard, no §8 terminal) — and a pass-by regeneration
@@ -2953,6 +3234,24 @@ export class Tour {
    * stays unspent either way.
    */
   private async convertStaleWelcome(
+    name: string,
+    entryPos?: { lat: number; lng: number } | null,
+    fromItem?: AudibleItem,
+  ): Promise<void> {
+    if (!this.position || this.phase !== 'active') return;
+    // The build below is a welcome in flight from this instant
+    // (Dec 1, 2026): the post-settle re-evaluation stands down
+    // behind it (see welcomeConversionInFlight), exactly as it
+    // stands down behind welcomeServing / welcomeOffered.
+    this.welcomeConversionInFlight += 1;
+    try {
+      await this.convertStaleWelcomeBuild(name, entryPos, fromItem);
+    } finally {
+      this.welcomeConversionInFlight -= 1;
+    }
+  }
+
+  private async convertStaleWelcomeBuild(
     name: string,
     entryPos?: { lat: number; lng: number } | null,
     fromItem?: AudibleItem,
@@ -4485,9 +4784,10 @@ export class Tour {
           // proved unsound (centroid geometry, instantaneous
           // speed), and a burned place got no second chance
           // that drive. A LIBRARY welcome judged stale now
-          // lands in exactly one of three outcomes, none of
-          // which marks the place welcomed:
-          //  (a) the driver has ALREADY exited at freeway pace
+          // lands in exactly one of four outcomes (three since
+          // Nov 28; (b2) joined Dec 1, 2026), none of which
+          // marks the place welcomed:
+          //  (a) the driver has ALREADY exited at driving pace
           //      (the live lane's pass-by gate reads true):
           //      convert now — a short pass-by telling takes
           //      the stale welcome's place, mirroring the live
@@ -4501,12 +4801,28 @@ export class Tour {
           //      that condemned it may clear while the driver
           //      is still inside, and the re-offer is judged
           //      under the boundary law like any other.
+          //  (b2) the area still resolves to the place but the
+          //      anchor IS astern beyond the footprint (Dec 1,
+          //      2026 — the tail-fix batch): the driver is
+          //      INSIDE, deep past the centroid pin, at surface
+          //      pace — the Dec 1 Downtown shape, where the
+          //      pin went astern while he was still inside the
+          //      neighborhood and every other arm dead-ended
+          //      (arrival judged on centroid geometry, pass-by
+          //      gated to an exit that hadn't happened). The
+          //      welcome stays OWED on the cooldown, flagged
+          //      for a LIVE refit: the re-armed serve skips the
+          //      shelf telling — its centroid only gets farther
+          //      as he crosses — and generates live, anchored
+          //      where he is. No place a driver physically
+          //      enters produces zero tellings merely because
+          //      he slowed down inside it.
           //  (c) the driver is beyond the footprint with the
           //      anchor astern, but the area has not resolved
-          //      onward at freeway pace yet: the obligation
+          //      onward at driving pace yet: the obligation
           //      discharges WITHOUT burning, and the
           //      stale-conversion watch arms — when the area
-          //      resolves onward at freeway pace, the pass-by
+          //      resolves onward at driving pace, the pass-by
           //      conversion fires from the watch. A later
           //      genuine re-entry re-owes the full welcome,
           //      because the place was never marked welcomed.
@@ -4532,6 +4848,22 @@ export class Tour {
                 entry: standing?.entry ?? false,
                 entryPos,
               };
+            } else if (
+              // (b2) Inside at surface pace (Dec 1, 2026): the
+              // resolved area still names the place — only the
+              // crossing test's astern clause failed — so the
+              // driver is inside, and the live refit is the
+              // honest rescue (see the outcome note above).
+              !!this.area.neighborhood &&
+              this.area.neighborhood.toLowerCase() === displayName.toLowerCase()
+            ) {
+              this.owedWelcome = {
+                name,
+                retryAt: this.clock.now() + WELCOME_COOLDOWN_MS,
+                entry: standing?.entry ?? false,
+                entryPos,
+                refitLive: true,
+              };
             } else {
               this.owedWelcome = null;
               this.staleConversionWatch = { name: displayName, entryPos };
@@ -4540,6 +4872,14 @@ export class Tour {
             this.soundStamps.delete(item.id);
             if (this.welcomeState === 'handed') this.welcomeState = 'none';
             this.maybeOpenTour();
+            // Post-settle re-evaluation (Dec 1, 2026): the
+            // settle just freed the lane — if the driver
+            // entered a new area during this welcome's
+            // occupation, its obligation is created now. In
+            // outcome (a) a conversion is in flight and the
+            // re-evaluation stands down behind it; the
+            // conversion's own settle re-asks.
+            this.reevaluateCurrentAreaWelcome();
             return;
           }
         }
@@ -4550,6 +4890,8 @@ export class Tour {
         this.soundStamps.delete(item.id);
         if (this.welcomeState === 'handed') this.welcomeState = 'none';
         this.maybeOpenTour();
+        // Post-settle re-evaluation (Dec 1, 2026), as above.
+        this.reevaluateCurrentAreaWelcome();
         return;
       }
       if (!rec.sounded) {
@@ -4936,6 +5278,14 @@ export class Tour {
     // judges. (A story dropped unsounded is an internal
     // queue event, not a seam the listener experienced.)
     if (this.phase === 'active' && rec.sounded) this.evaluateProposalSeam(item);
+    // Post-settle re-evaluation (Dec 1, 2026): the welcome
+    // paths that fall through to here — sounded settles and
+    // the generic O15 re-arm — re-ask where the driver is
+    // now, so an area entered during this welcome's
+    // occupation gets its obligation at the settle. (The
+    // stale and discharge paths return early above and call
+    // it on their own branches.)
+    if (subject.startsWith('welcome:')) this.reevaluateCurrentAreaWelcome();
     this.notify();
   }
 

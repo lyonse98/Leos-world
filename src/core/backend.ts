@@ -180,6 +180,46 @@ export function normalizePlaceKey(name: string): string {
 }
 
 /**
+ * One page of the library index fetch (Dec 1, 2026): PostgREST's
+ * server-side max-rows caps EVERY response at 1,000 rows, no
+ * matter what limit the request asks for — the Nov 28 raise of
+ * the app-side limit (5,000 → 20,000) never touched the binding
+ * cap, so the phone received the same ~1,000-row slice (about
+ * 20% of the library, in physical scan order) on every drive,
+ * and 247 of 410 corridor segments held empty families inside
+ * it (the Dec 1 diagnosis, parent-verified: Content-Range
+ * 0-999/4936). The page size below is that server cap, not a
+ * shelf size: the fetch walks range pages until a short page
+ * lands, so the whole shelf arrives whatever its size.
+ */
+export const LIBRARY_INDEX_PAGE_SIZE = 1000;
+/** Runaway bound: 100 pages = 100,000 rows, far beyond any planned shelf. */
+const LIBRARY_INDEX_MAX_PAGES = 100;
+
+/**
+ * Collect the full library index through a page fetcher (Dec 1,
+ * 2026): pages are requested in scan order and concatenated —
+ * the ordering the single capped fetch used to return, extended
+ * past the cap. A page error fails the whole fetch (the caller
+ * keeps the historical empty-index semantics rather than serving
+ * on a silently partial shelf); a short page (fewer rows than
+ * the page size, including an empty one) ends the walk.
+ */
+export async function collectLibraryIndexPages(
+  fetchPage: (from: number, to: number) => Promise<LibraryIndexEntry[] | null>,
+): Promise<LibraryIndexEntry[]> {
+  const rows: LibraryIndexEntry[] = [];
+  for (let page = 0; page < LIBRARY_INDEX_MAX_PAGES; page++) {
+    const from = page * LIBRARY_INDEX_PAGE_SIZE;
+    const batch = await fetchPage(from, from + LIBRARY_INDEX_PAGE_SIZE - 1);
+    if (!batch) return [];
+    rows.push(...batch);
+    if (batch.length < LIBRARY_INDEX_PAGE_SIZE) break;
+  }
+  return rows;
+}
+
+/**
  * The library index (no story text): one light fetch makes library
  * lookup local for the whole tour — spec S4/S5 place-first serving
  * without a network round-trip per serve. Cached to
@@ -187,18 +227,15 @@ export function normalizePlaceKey(name: string): string {
  */
 export async function fetchLibraryIndex(): Promise<LibraryIndexEntry[]> {
   if (!BACKEND_CONFIGURED) return [];
-  const { data, error } = await db
-    .from('story_library')
-    .select('place_key, place_name, angle, lat, lng')
-    // The cap is a page size, not a shelf size (Nov 28, 2026):
-    // the library passed 5,000 rows as the tranches merged,
-    // and a silent truncation here starves every index-driven
-    // lane (corridor families included) of whichever rows the
-    // unordered scan happened to cut — with no event anywhere
-    // to say so. 20,000 is headroom, not a target.
-    .limit(20000);
-  if (error || !data) return [];
-  const rows = data as LibraryIndexEntry[];
+  const rows = await collectLibraryIndexPages(async (from, to) => {
+    const { data, error } = await db
+      .from('story_library')
+      .select('place_key, place_name, angle, lat, lng')
+      .range(from, to);
+    if (error || !data) return null;
+    return data as LibraryIndexEntry[];
+  });
+  if (rows.length === 0) return [];
   lsJsonSet('libraryPlaceKeys', rows.map(r => r.place_key));
   return rows;
 }
