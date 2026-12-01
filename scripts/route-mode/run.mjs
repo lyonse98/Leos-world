@@ -207,7 +207,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 463;
+const MIN_CHECKS = 465;
 
 let passed = 0;
 let failed = 0;
@@ -4605,6 +4605,18 @@ check('build ui: retry from the failed state walks the stages in order to a clea
   check('readiness: the start button state derives from narrationReady (Erik’s copy)', () => {
     assert.deepEqual(rp.routeStartButtonState({ narrationReady: false }), { label: 'Miles is recording the introductions…', disabled: true });
     assert.deepEqual(rp.routeStartButtonState({ narrationReady: true }), { label: 'Start tour', disabled: false });
+  });
+  // PF-3 (Nov 30, 2026): the transport's pause/resume buttons —
+  // a guard pause the listener did not choose must still offer
+  // a real Pause; the old single toggle offered Resume only,
+  // so a tap to pause resumed (and overrode the guard) instead.
+  check('transport buttons: running offers Pause, a listener pause offers Resume', () => {
+    assert.deepEqual(rp.routeTransportButtons({ userPaused: false, guardPaused: false }), ['pause']);
+    assert.deepEqual(rp.routeTransportButtons({ userPaused: true, guardPaused: false }), ['resume']);
+    assert.deepEqual(rp.routeTransportButtons({ userPaused: true, guardPaused: true }), ['resume']);
+  });
+  check('transport buttons: a guard pause alone offers Pause AND Resume as distinct actions', () => {
+    assert.deepEqual(rp.routeTransportButtons({ userPaused: false, guardPaused: true }), ['pause', 'resume']);
   });
   await checkAsync('readiness: narrationReady is false while a narration render is unsettled, true after it settles', async () => {
     let release;

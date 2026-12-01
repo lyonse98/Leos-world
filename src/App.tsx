@@ -57,6 +57,7 @@ import {
   routeBuildUiState,
   RoutePlanRunner,
   routeStartButtonState,
+  routeTransportButtons,
   ROUTE_BUILD_STAGE_LABELS,
   type RouteBuildFailure,
   type RouteBuildStage,
@@ -1058,14 +1059,33 @@ function MilesApp() {
   }, [view.phase]);
 
   // Interruption: stepping away mid-story arms the resume banner.
+  // Return (Nov 30, 2026): coming back — visibility restore,
+  // pageshow, or focus — reconciles the engine's believed
+  // playback state against the element's actual state, so a
+  // tour that was left without pausing never claims playing in
+  // silence and the banner's Resume tap lands on a live element.
+  // Reconciliation is a no-op when belief and element agree, so
+  // the three triggers may overlap freely.
   useEffect(() => {
     const onVisibility = () => {
       if (document.visibilityState === 'hidden' && view.phase === 'active' && view.nowPlaying) {
         engine.setInterrupted();
       }
+      if (document.visibilityState === 'visible' && view.phase === 'active') {
+        void engine.reconcileOnReturn();
+      }
+    };
+    const onReturn = () => {
+      if (view.phase === 'active') void engine.reconcileOnReturn();
     };
     document.addEventListener('visibilitychange', onVisibility);
-    return () => document.removeEventListener('visibilitychange', onVisibility);
+    window.addEventListener('pageshow', onReturn);
+    window.addEventListener('focus', onReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('pageshow', onReturn);
+      window.removeEventListener('focus', onReturn);
+    };
   }, [engine, view.phase, view.nowPlaying]);
 
   // P2 salvage — document-level hold-retry net (A's hold watch):
@@ -3698,7 +3718,15 @@ function MilesApp() {
     // of the episode records ahead of the listener), then
     // enabled 'Start tour'.
     const startBtn = routeStartButtonState(rView ?? { narrationReady: false });
-    const routeNeedsResume = Boolean(rView?.userPaused || rView?.guardPaused);
+    // Transport buttons (Nov 30, 2026): a guard pause the
+    // listener did not choose offers Pause AND Resume as
+    // distinct actions — Pause stacks a listener pause on the
+    // guard, Resume is the deliberate override. A listener
+    // pause offers Resume alone; a running tour, Pause alone.
+    const routeTransport = routeTransportButtons({
+      userPaused: Boolean(rView?.userPaused),
+      guardPaused: Boolean(rView?.guardPaused),
+    });
     return (
       <div
         className="miles-app-bg relative flex min-h-full flex-col bg-cream text-ink"
@@ -3817,15 +3845,31 @@ function MilesApp() {
             // and the radius softens from full pill to match
             // the two-row shape. Same controls, same actions.
             <div className="flex flex-wrap items-center gap-2 rounded-[1.75rem] bg-white/75 p-2 shadow-xl shadow-ink/15 backdrop-blur">
-              <button
-                type="button"
-                onClick={() => (routeNeedsResume ? routeRunner.resumeByUser() : routeRunner.pauseByUser())}
-                aria-label={routeNeedsResume ? 'Resume route' : 'Pause route'}
-                className="flex min-w-[7rem] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-4 py-3.5 text-base font-bold text-cream shadow-md shadow-ink/20 transition hover:bg-sagedeep active:scale-[0.99]"
-              >
-                {routeNeedsResume ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
-                {routeNeedsResume ? 'Resume' : 'Pause'}
-              </button>
+              {routeTransport.map(action =>
+                action === 'pause' ? (
+                  <button
+                    key="pause"
+                    type="button"
+                    onClick={() => routeRunner.pauseByUser()}
+                    aria-label="Pause route"
+                    className="flex min-w-[7rem] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-4 py-3.5 text-base font-bold text-cream shadow-md shadow-ink/20 transition hover:bg-sagedeep active:scale-[0.99]"
+                  >
+                    <Pause className="h-5 w-5" />
+                    Pause
+                  </button>
+                ) : (
+                  <button
+                    key="resume"
+                    type="button"
+                    onClick={() => routeRunner.resumeByUser()}
+                    aria-label="Resume route"
+                    className="flex min-w-[7rem] flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-full bg-ink px-4 py-3.5 text-base font-bold text-cream shadow-md shadow-ink/20 transition hover:bg-sagedeep active:scale-[0.99]"
+                  >
+                    <Play className="h-5 w-5" />
+                    Resume
+                  </button>
+                ),
+              )}
               {qaOpen && (
                 <button
                   type="button"

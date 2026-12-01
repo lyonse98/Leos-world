@@ -37,6 +37,16 @@ export interface AudioPort {
   timeSec(): number;
   setEndedHandler(cb: (() => void) | null): void;
   setErrorHandler(cb: (() => void) | null): void;
+  /**
+   * The element's ACTUAL state, read fresh at call time
+   * (return-path reconciliation, Nov 30, 2026): whether the
+   * element is paused, whether it has ended, and whether it
+   * still holds a source. The player's believed state is its
+   * own bookkeeping; after the platform has had the page
+   * (backgrounding, screen lock, a discarded media resource)
+   * the two can diverge, and this is the only honest witness.
+   */
+  elementState(): { paused: boolean; ended: boolean; hasSource: boolean };
 }
 
 export type ItemKind =
@@ -159,6 +169,18 @@ export interface AudibleItem {
   // for durationSec and settles sounded on a timer — no audio is
   // loaded, and the stall hook never fires over it.
   silenceSeam?: string;
+}
+
+/**
+ * Return-path reconciliation outcome (Nov 30, 2026): the
+ * divergence found between the player's believed state and the
+ * element's actual state, and the recovery that ran. The engine
+ * files it as playback_reconciled_return telemetry.
+ */
+export interface ReconcileReport {
+  kind: 'element-paused' | 'element-ended' | 'element-no-source';
+  action: 'resumed-in-place' | 'redriven' | 'reprimed' | 'escalated';
+  recovered: boolean;
 }
 
 export type LatchState = 'unearned' | 'earned' | 'lost';
@@ -1073,7 +1095,10 @@ export class Player {
       let stallTimer: unknown = null;
       if (item.kind === 'story' && !this.stallUsedFor.has(item.id)) {
         stallTimer = this.clock.setTimeout(() => {
-          if (stale() || this.stallUsedFor.has(item.id)) return;
+          // A paused tour's correct cover is silence (Nov 30,
+          // 2026): the phrase neither sounds into the pause nor
+          // spends the item's one cover — it simply never fires.
+          if (stale() || this.userPaused || this.stallUsedFor.has(item.id)) return;
           const stall = this.hooks.stallSource();
           if (!stall) return;
           this.stallUsedFor.add(item.id);
@@ -1298,6 +1323,125 @@ export class Player {
     return this.primeCarrier !== null && this.primeCarrier.item === item;
   }
 
+  /**
+   * Return-path reconciliation (Nov 30, 2026 — Erik's field
+   * correction): he does not pause; he leaves the site mid-tour
+   * and comes back to a tour that is paused on paper, or claims
+   * to be playing in silence. While the page was away the
+   * platform may have paused the element, let it end unheard,
+   * or discarded its media resource entirely — none of which
+   * fires an event the player can see. On return, compare the
+   * believed state (a current item that has sounded and not
+   * settled) against the element's ACTUAL state and recover:
+   *
+   *  - element merely paused, resource intact → resume in
+   *    place; the element kept its position, one play()
+   *    restores the sound the app believes is already playing.
+   *  - element ended or source gone → restart the current item
+   *    cleanly through the normal drive.
+   *  - under the interruption guard (opts.interrupted) the
+   *    contract is a tap to resume, so nothing auto-plays:
+   *    a discarded resource is RE-PRIMED (source reloaded,
+   *    element left paused) so the promised Resume tap
+   *    produces sound instead of silence.
+   *
+   * A deliberate listener pause is never touched: belief and
+   * element agree by definition. Returns null when there is
+   * nothing to reconcile — no sounding item, or the element
+   * agrees with the belief.
+   */
+  async reconcileAfterReturn(opts: { interrupted: boolean }): Promise<ReconcileReport | null> {
+    if (this.tornDown) return null;
+    const item = this.current;
+    if (!item || item.settled || item.kind === 'silence') return null;
+    // Not sounding: the drive loop owns the item (resolving,
+    // held, or resting after a carrier failure) and its own
+    // machinery reconciles it. The element's state is not the
+    // item's state yet.
+    if (this.soundStartAt === null) return null;
+    if (this.userPaused && !opts.interrupted) return null;
+    const st = this.audio.elementState();
+    if (!st.paused && !st.ended && st.hasSource) return null;
+    const kind: ReconcileReport['kind'] = !st.hasSource
+      ? 'element-no-source'
+      : st.ended
+        ? 'element-ended'
+        : 'element-paused';
+    if (this.userPaused) {
+      // Interruption guard: repair only, never auto-play. A
+      // merely-paused element is exactly what the banner
+      // expects — the Resume tap's play() will sound it.
+      if (kind === 'element-paused') return null;
+      const ok = await this.reprimeCurrent(item);
+      return { kind, action: ok ? 'reprimed' : 'escalated', recovered: ok };
+    }
+    if (kind === 'element-paused') {
+      try {
+        await this.audio.play();
+      } catch {
+        // Refused even in place: fall through to the clean
+        // restart rather than leaving the tour silent.
+        const ok = this.redriveCurrent(item);
+        return { kind, action: ok ? 'redriven' : 'escalated', recovered: ok };
+      }
+      // Sound is flowing again: re-arm the wedge guards for the
+      // item's remaining telling (their original windows were
+      // measured against a sound start the platform interrupted).
+      this.armProgressWatchdog(item);
+      if (item.playRange?.endSec !== undefined) this.armRangeEnd(item);
+      this.hooks.onState();
+      return { kind, action: 'resumed-in-place', recovered: true };
+    }
+    const ok = this.redriveCurrent(item);
+    return { kind, action: ok ? 'redriven' : 'escalated', recovered: ok };
+  }
+
+  /**
+   * Restart the current item cleanly: free the element and run
+   * the normal drive against it. The item keeps its sounded
+   * bookkeeping — it DID sound; this recovers the rest of its
+   * telling, it is not a new commitment (onCommit is already
+   * marked, so no second story_played files). Returns whether
+   * the drive was launched against the live item.
+   */
+  private redriveCurrent(item: AudibleItem): boolean {
+    if (this.tornDown || this.current !== item || item.settled) return false;
+    this.clearProgressWatchdog();
+    this.clearRangeEnd();
+    this.audio.pause();
+    this.audio.load(null);
+    this.driveCurrent();
+    return this.current === item && !item.settled;
+  }
+
+  /**
+   * Re-prime the current item's source onto the element WITHOUT
+   * playing it (interruption-guard repair): the resource the
+   * platform discarded is reloaded at the item's range start,
+   * so the listener's Resume tap plays a loaded element.
+   * Resolution mirrors driveCurrent's own rule (plain URL
+   * sources resolve synchronously; bridges/fillers and synth
+   * items go through the resolve hook).
+   */
+  private async reprimeCurrent(item: AudibleItem): Promise<boolean> {
+    let url: string;
+    try {
+      if (item.source.kind === 'url' && item.kind !== 'bridge' && item.kind !== 'filler') {
+        url = item.source.url;
+      } else {
+        url = await this.hooks.resolveUrl(item);
+      }
+    } catch {
+      return false;
+    }
+    if (this.tornDown || this.current !== item || item.settled) return false;
+    this.audio.load(url);
+    if (item.playRange && item.playRange.startSec > 0) {
+      this.audio.seekTo(item.playRange.startSec);
+    }
+    return true;
+  }
+
   /** Engine recovery hook: re-drive the current item after a prime-carrier failure or a latch restore. */
   retryDrive(): void {
     if (this.current && !this.current.settled && this.soundStartAt === null) {
@@ -1337,6 +1481,10 @@ export class Player {
   private playClip(url: string, durationSec: number, gen: number): Promise<void> {
     // A short stored clip (stall phrase) on the shared element. Not an
     // item: no attempts, no settle. Resolves when it ends or fails.
+    // A listener pause is authoritative here too (Nov 30, 2026):
+    // checked at entry and again at the play() call, so a pause
+    // landing anywhere in the setup leaves the tour silent.
+    if (this.userPaused) return Promise.resolve();
     return new Promise(resolve => {
       let done = false;
       const finish = () => {
@@ -1347,6 +1495,10 @@ export class Player {
       };
       this.audio.setEndedHandler(finish);
       this.audio.load(url);
+      if (this.userPaused) {
+        finish();
+        return;
+      }
       const timeout = this.clock.setTimeout(finish, (durationSec + 2) * 1000);
       void timeout;
       this.audio.play().then(
@@ -1608,6 +1760,11 @@ export function createBrowserAudio(): AudioPort {
       }
     },
     timeSec: () => el.currentTime,
+    elementState: () => ({
+      paused: el.paused,
+      ended: el.ended,
+      hasSource: !!el.currentSrc,
+    }),
     setEndedHandler(cb) {
       el.onended = cb;
     },

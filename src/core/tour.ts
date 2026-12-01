@@ -6977,6 +6977,35 @@ export class Tour {
     this.notify();
   }
 
+  /**
+   * Return-path reconciliation (Nov 30, 2026): the listener
+   * left the site mid-tour without pausing and came back
+   * (pageshow / visibility return / focus). The player
+   * compares its believed playback state against the audio
+   * element's actual state and recovers any divergence —
+   * resuming sound that silently stopped, restarting an item
+   * whose resource the platform discarded, or re-priming the
+   * element under the interruption banner so the Resume tap
+   * the banner promises actually produces sound. A deliberate
+   * listener pause is left exactly as it is. Every recovery
+   * files playback_reconciled_return, so the next field drive
+   * proves or disproves the fix.
+   */
+  async reconcileOnReturn(): Promise<void> {
+    if (this.phase !== 'active') return;
+    if (this.userPausedFlag) return;
+    const report = await this.player.reconcileAfterReturn({ interrupted: this.interruptedFlag });
+    if (!report) return;
+    this.emit('playback_reconciled_return', {
+      kind: report.kind,
+      action: report.action,
+      recovered: report.recovered,
+      interrupted: this.interruptedFlag,
+      item: this.player.current?.label ?? null,
+    });
+    this.notify();
+  }
+
   /** Like the story now playing (or the one just told). */
   likeCurrent(): void {
     const current = this.player.current;

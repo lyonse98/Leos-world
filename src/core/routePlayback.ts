@@ -271,6 +271,27 @@ export function routeStartButtonState(view: { narrationReady: boolean }): {
     : { label: ROUTE_BUILD_STAGE_LABELS.recording, disabled: true };
 }
 
+/**
+ * The route transport's pause/resume buttons (Nov 30, 2026):
+ * which actions the bar offers, as a pure function of the two
+ * pause flags. The standing rule was one toggle — Resume
+ * whenever userPaused OR guardPaused — which left a driver in
+ * an off-corridor guard pause with no way to pause: the only
+ * button resumed (and overrode the guard). Now a guard pause
+ * that the listener did not choose offers BOTH: Pause stacks
+ * a listener pause on top of the guard (the guard's own
+ * auto-resume already defers to it), and Resume stays the
+ * distinct, deliberate guard override it always was.
+ */
+export function routeTransportButtons(view: {
+  userPaused: boolean;
+  guardPaused: boolean;
+}): Array<'pause' | 'resume'> {
+  if (view.userPaused) return ['resume'];
+  if (view.guardPaused) return ['pause', 'resume'];
+  return ['pause'];
+}
+
 // ------------------------------------------------------------ build staging UI (Nov 4, 2026)
 
 /**

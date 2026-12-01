@@ -9960,4 +9960,140 @@ export async function runScenarios(Tour, extras) {
       JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
     tour.endTour();
   }
+
+  // ---------------------------------------------------------- PF: the pause fix (Nov 30, 2026)
+  // Erik's correction governs the scope: he does not pause —
+  // he LEAVES the site mid-tour and comes back to a tour that
+  // is paused on paper, or claims playing in silence. PF-1
+  // replays the leave-and-return shapes against the return-path
+  // reconciliation; PF-2 pins the stall cover's respect for a
+  // listener pause. (PF-3, the route guard-pause buttons, is a
+  // pure view function — it lives in the route harness.)
+  suite('PF-1a return reconciliation: the platform paused the element mid-story — the return resumes the sound in place');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, { candidates: [], library: ['Bravo Library'] });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 60_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    world.candidates = [makeCandidate('Bravo Library')];
+    tour.onPosition({ lat: UTC.lat + 0.0025, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+    await world.clock.advance(3_000);
+    check('library story sounding before the leave', tour.view().nowPlaying?.label === 'Bravo Library', tour.view().nowPlaying?.label ?? '-');
+    // A return with nothing wrong is a no-op: no event, no replay.
+    await tour.reconcileOnReturn();
+    check('a healthy return reconciles nothing', world.eventsOf('playback_reconciled_return').length === 0,
+      JSON.stringify(world.eventsOf('playback_reconciled_return').map(e => e.payload)));
+    // Leave without pausing: the platform stops the element
+    // and fires nothing — the app still believes it is playing.
+    audio.simulateElementLoss('paused');
+    const playsBefore = audio.log.length;
+    await tour.reconcileOnReturn();
+    const rec = world.eventsOf('playback_reconciled_return');
+    check('reconciliation filed exactly once', rec.length === 1, JSON.stringify(rec.map(e => e.payload)));
+    check('divergence kind is element-paused', rec[0]?.payload.kind === 'element-paused', JSON.stringify(rec[0]?.payload));
+    check('recovered in place', rec[0]?.payload.action === 'resumed-in-place' && rec[0]?.payload.recovered === true, JSON.stringify(rec[0]?.payload));
+    check('the same source plays again (no reload, no restart)', audio.log.length === playsBefore + 1 && audio.log[audio.log.length - 1].cls === 'library',
+      JSON.stringify(audio.log.slice(playsBefore).map(e => e.cls)));
+    check('the story is still the one playing', tour.view().nowPlaying?.label === 'Bravo Library', tour.view().nowPlaying?.label ?? '-');
+    check('the element agrees it is playing', audio.elementState().paused === false);
+    tour.endTour();
+  }
+  suite('PF-1b return reconciliation: the platform discarded the element’s resource — the current item restarts cleanly');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, { candidates: [], library: ['Bravo Library'] });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 60_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    world.candidates = [makeCandidate('Bravo Library')];
+    tour.onPosition({ lat: UTC.lat + 0.0025, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+    await world.clock.advance(3_000);
+    check('library story sounding before the leave', tour.view().nowPlaying?.label === 'Bravo Library', tour.view().nowPlaying?.label ?? '-');
+    audio.simulateElementLoss('discarded');
+    const playsBefore = audio.log.length;
+    await tour.reconcileOnReturn();
+    const rec = world.eventsOf('playback_reconciled_return');
+    check('divergence kind is element-no-source', rec.length === 1 && rec[0]?.payload.kind === 'element-no-source', JSON.stringify(rec.map(e => e.payload)));
+    check('the item was redriven and recovered', rec[0]?.payload.action === 'redriven' && rec[0]?.payload.recovered === true, JSON.stringify(rec[0]?.payload));
+    check('the story source plays again after the loss', audio.log.slice(playsBefore).some(e => e.cls === 'library'),
+      JSON.stringify(audio.log.slice(playsBefore).map(e => e.cls)));
+    check('the element holds the story source again', typeof audio.src === 'string' && audio.src.includes('library/'), String(audio.src));
+    check('no second story_played for the recovered item (one commitment)', world.eventsOf('story_played').filter(e => e.payload.subject === 'bravo library').length === 1,
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
+    tour.endTour();
+  }
+  suite('PF-1c return reconciliation under the interruption banner: a discarded resource is re-primed, and the Resume tap sounds');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, { candidates: [], library: ['Bravo Library'] });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 60_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    world.candidates = [makeCandidate('Bravo Library')];
+    tour.onPosition({ lat: UTC.lat + 0.0025, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+    await world.clock.advance(3_000);
+    // Step away mid-story: the guard arms (banner + pause).
+    tour.setInterrupted();
+    check('the interruption banner is armed', tour.view().banner === 'interrupted', tour.view().banner ?? '-');
+    // While away, the platform discards the media resource.
+    audio.simulateElementLoss('discarded');
+    const playsBefore = audio.log.length;
+    await tour.reconcileOnReturn();
+    const rec = world.eventsOf('playback_reconciled_return');
+    check('the return re-primed the element (no auto-play under the banner)',
+      rec.length === 1 && rec[0]?.payload.action === 'reprimed' && rec[0]?.payload.recovered === true,
+      JSON.stringify(rec.map(e => e.payload)));
+    check('nothing sounded during the repair', audio.log.length === playsBefore, JSON.stringify(audio.log.slice(playsBefore).map(e => e.cls)));
+    check('the element holds the story source again', typeof audio.src === 'string' && audio.src.includes('library/'), String(audio.src));
+    // The tap the banner promises now produces sound.
+    tour.resumeByUser();
+    await world.clock.advance(500);
+    check('Resume sounds the story after the repair', audio.log.slice(playsBefore).some(e => e.cls === 'library'),
+      JSON.stringify(audio.log.slice(playsBefore).map(e => e.cls)));
+    tour.endTour();
+  }
+  suite('PF-1d return reconciliation: a deliberate listener pause is never reconciled');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, { candidates: [], library: ['Bravo Library'] });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 60_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    world.candidates = [makeCandidate('Bravo Library')];
+    tour.onPosition({ lat: UTC.lat + 0.0025, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+    await world.clock.advance(3_000);
+    tour.pauseByUser();
+    audio.simulateElementLoss('discarded');
+    await tour.reconcileOnReturn();
+    check('no reconciliation fires under a deliberate pause', world.eventsOf('playback_reconciled_return').length === 0,
+      JSON.stringify(world.eventsOf('playback_reconciled_return').map(e => e.payload)));
+    check('the tour still reads user-paused', tour.view().userPaused === true);
+    tour.endTour();
+  }
+  suite('PF-2 stall cover respects pause: pausing during a slow resolve silences the cover phrase');
+  {
+    resetLocalStorage();
+    // The place is revealed by the move below (M11's shape): a
+    // candidate present from the start is consumed by the
+    // opening's own serves, leaving nothing in flight to pause.
+    const world = makeWorld(Tour, { candidates: [], library: [] });
+    const audio = new FakeAudio(world.clock, okPolicy({ synth: 8_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    world.synthBehavior = () =>
+      new Promise(res => world.clock.setTimeout(() => res(new Blob(['voice'])), 6_000));
+    world.candidates = [makeCandidate('Slow Place', { lat: UTC.lat + 0.003 })];
+    const logBase = audio.log.length; // opening sounds are not this check's business
+    tour.onPosition({ lat: UTC.lat + 0.003, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+    await world.clock.advance(1_000); // story minted, resolve in flight, stall timer armed
+    tour.pauseByUser();
+    await world.clock.advance(10_000); // the stall point (4 s) and the resolve (6 s) both pass inside the pause
+    check('no stall phrase sounds into the pause', audio.log.slice(logBase).every(e => e.cls !== 'stall'),
+      JSON.stringify(audio.log.slice(logBase).map(e => e.cls)));
+    check('no story attempt sounds into the pause either', audio.log.slice(logBase).every(e => e.cls !== 'synth'),
+      JSON.stringify(audio.log.slice(logBase).map(e => e.cls)));
+    tour.resumeByUser();
+    await world.clock.advance(10_000);
+    check('the story sounds after resume', audio.log.slice(logBase).some(e => e.cls === 'synth'),
+      JSON.stringify(audio.log.slice(logBase).map(e => e.cls)));
+    check('the stall phrase never sounded at all', audio.log.slice(logBase).every(e => e.cls !== 'stall'),
+      JSON.stringify(audio.log.slice(logBase).map(e => e.cls)));
+    tour.endTour();
+  }
 }

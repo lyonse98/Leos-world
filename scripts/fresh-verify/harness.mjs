@@ -85,6 +85,7 @@ export class FakeAudio {
     this.log = []; // {index, src, at, action}
     this.callIndex = 0;
     this.playing = null; // {src, startedAt}
+    this.silentEnded = false; // element ended with no event (return-path fixtures)
     this.endedCb = null;
     this.errorCb = null;
     this.endTimer = null;
@@ -116,9 +117,33 @@ export class FakeAudio {
     this.src = src;
     this.stopTimers();
     this.playing = null;
+    this.silentEnded = false;
+  }
+  /** The element's actual state, as the reconciliation reads it. */
+  elementState() {
+    return {
+      paused: this.playing === null,
+      ended: this.silentEnded,
+      hasSource: this.src !== null,
+    };
+  }
+  /**
+   * Simulate the platform taking the sound while the page was
+   * away (return-path fixtures, Nov 30, 2026): the element
+   * stops with NO ended/error event — the divergence the
+   * player cannot see until it looks. 'paused' keeps the
+   * resource; 'ended' ran out unheard; 'discarded' loses the
+   * resource itself.
+   */
+  simulateElementLoss(mode) {
+    this.stopTimers();
+    this.playing = null;
+    if (mode === 'discarded') this.src = null;
+    if (mode === 'ended') this.silentEnded = true;
   }
   play() {
     const src = this.src;
+    this.silentEnded = false;
     const index = this.callIndex++;
     const behavior = this.policy({ index, src, at: this.clock.now(), cls: this.classify(src) });
     this.log.push({ index, src, at: this.clock.now(), action: behavior.action, cls: this.classify(src) });
@@ -542,7 +567,7 @@ export function check(label, cond, detail = '') {
 // the floor FAILS, whatever its pass rate. run.mjs enforces
 // the floor on the full run (scenarios + Monte Carlo);
 // partial runs (--scenarios / --mc) skip it.
-export const FRESH_VERIFY_MIN_CHECKS = 1219;
+export const FRESH_VERIFY_MIN_CHECKS = 1244;
 export function summarize(minChecks = 0) {
   const failed = results.filter(r => !r.pass);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
