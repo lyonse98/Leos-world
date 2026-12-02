@@ -5835,6 +5835,209 @@ export async function runScenarios(Tour, extras) {
     tour.endTour();
   }
 
+  // ---------------------------------------------------------- CS corridor survival (Dec 2, 2026)
+  // The Dec 2 drive replay: five corridor pendings were
+  // fetched and held behind 83–121 s welcomes/stories, and
+  // every one died 'segment-exit' the moment the car crossed
+  // its segment's boundary — supply in hand, killed by the
+  // wait. The survival grace (Erik's ruling, Dec 2, 2026):
+  // crossing the exit no longer kills the pending while the
+  // road honestly continues — the fix still matches a segment
+  // on the same freeway and direction — and the overshoot
+  // past the pending's own exit stays within the dequeue
+  // judge's 450 m bound. Leaving the highway, or running
+  // past the bound, kills it exactly as before. The fixtures
+  // stage the Dec 2 shape on SR-163 SB Mission Valley →
+  // Hillcrest (3,005 m; its successor Hillcrest → Downtown
+  // continues the same line): a retained pending behind a
+  // LONG welcome (100 s synth) and a committed Tier-1 waiter,
+  // on a segment short enough that the waiter's anchor stays
+  // inside the judge's reach at its dequeue. The successor's
+  // telling is deliberately NOT banked in these worlds: no
+  // fresher claim mints on the successor stretch, so the
+  // survivor is the lane's only claim (when a fresher claim
+  // does land, retainCorridorPending's 'replaced' discipline
+  // — the survivor stands down for it — is the FP-5 path).
+  const csPick = () => {
+    const seg =
+      CORRIDOR_SEGMENTS.find(s => s.id === 'sr-163-sb-mission-valley-hillcrest') ??
+      CORRIDOR_SEGMENTS.find(s => {
+        const L = fpSegLen(s);
+        return L > 1800 && L < 3400 && CORRIDOR_SEGMENTS.some(t => t.id !== s.id && t.freeway === s.freeway && t.direction === s.direction && t.fromName === s.toName);
+      });
+    const succ = CORRIDOR_SEGMENTS.find(
+      t => t.id !== seg.id && t.freeway === seg.freeway && t.direction === seg.direction && t.fromName === seg.toName,
+    );
+    const start = seg.polyline[0];
+    const second = seg.polyline[1];
+    const heading = ((Math.atan2((second.lng - start.lng) * fpMpdLng(start.lat), (second.lat - start.lat) * fpMpdLat) * 180) / Math.PI + 360) % 360;
+    return { seg, succ, start, heading };
+  };
+  const csAlongM = (s, metres) => fpAlong(s, metres / fpSegLen(s));
+  // Shared staging (the FP-5 choreography): the long welcome
+  // sounding, Alpha Park slotted as the committed Tier-1
+  // waiter from off-segment ground, then the at-speed corridor
+  // offer — priority cannot displace the Tier-1 waiter, so
+  // the item is retained as the corridor pending.
+  const csRetain = async (world, tour, seg) => {
+    await world.clock.advance(40_000); // greeting + opener; the long welcome is sounding
+    const p1 = fpAlong(seg, 0.05);
+    tour.onPosition({ lat: p1.lat, lng: p1.lng + 0.005, speedMps: 8, headingDeg: p1.heading });
+    await world.clock.advance(3_000); // Alpha slotted as the waiter
+    world.candidates = []; // discovery goes quiet: later cycles must not re-offer Alpha
+    const mid = fpAlong(seg, 0.5);
+    tour.onPosition({ lat: mid.lat, lng: mid.lng, speedMps: 27, headingDeg: mid.heading });
+    await world.clock.advance(3_000); // corridor offer buffers → retained
+  };
+  const csWorld = (Tour, seg, alphaPos) =>
+    makeWorld(Tour, {
+      candidates: [makeCandidate('Alpha Park', { tier1: true, lat: alphaPos.lat, lng: alphaPos.lng, distanceM: 100 })],
+      library: [{ name: 'Alpha Park', lat: alphaPos.lat, lng: alphaPos.lng }, seg.displayName],
+      // The long welcome must be long in TEXT, not just in
+      // audio: the player's progress watchdog force-settles
+      // an item whose sound runs past its estimated duration
+      // + slack, so a 100 s telling needs a 100 s text. The
+      // welcome generation is the prompt carrying
+      // 'NEIGHBORHOOD WELCOME'; everything else generates at
+      // the harness's ordinary length.
+      genStoryBehavior: prompt =>
+        prompt.includes('NEIGHBORHOOD WELCOME')
+          ? 'Welcome to University City, the village above the bay, where the mesas meet the sea and every street climbs toward a view of the water. '.repeat(30)
+          : 'A generated story about the road ahead, told with care and local color. '.repeat(3),
+    });
+
+  suite('CS-1 corridor survival: a pending crossing its segment exit on the same highway survives and serves (Dec 2 replay)');
+  {
+    resetLocalStorage();
+    const { seg, succ, start, heading } = csPick();
+    const alphaPos = fpAlong(seg, 0.85);
+    const world = csWorld(Tour, seg, alphaPos);
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 45_000, synth: 100_000 }));
+    const tour = await startAt(world, audio, start, 8, heading);
+    const labels = watchLabels(world, tour);
+    await csRetain(world, tour, seg);
+    check('staging: the long welcome is sounding and Alpha waits behind it',
+      tour.view().nowPlaying?.label === 'Welcome to University City' && tour.view().upNext === 'Alpha Park',
+      `now=${tour.view().nowPlaying?.label} upNext=${tour.view().upNext}`);
+    check('the corridor item is retained, not committed',
+      !world.eventsOf('story_played').some(e => e.payload.subject === `corridor:${seg.id}`),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
+    check('no corridor-pending marker has fired yet',
+      world.eventsOf('corridor_pending_promoted').length === 0 &&
+        world.eventsOf('corridor_pending_dropped').length === 0 &&
+        world.eventsOf('corridor_pending_survived').length === 0);
+    // Cross the segment's exit onto its successor — the same
+    // freeway, the same direction, ~320 m past the exit
+    // (inside the judge's 450 m bound): the Dec 2 death fix,
+    // replayed. The pending must survive it.
+    const grace = csAlongM(succ, 320);
+    tour.onPosition({ lat: grace.lat, lng: grace.lng, speedMps: 27, headingDeg: grace.heading });
+    await world.clock.advance(2_000);
+    const survived = world.eventsOf('corridor_pending_survived');
+    check('crossing the exit on the same highway files corridor_pending_survived once',
+      survived.length === 1 && survived[0].payload.segment_id === seg.id,
+      JSON.stringify(survived.map(e => e.payload)));
+    check('no segment-exit drop at the crossing',
+      world.eventsOf('corridor_pending_dropped').length === 0,
+      JSON.stringify(world.eventsOf('corridor_pending_dropped').map(e => e.payload)));
+    // A second fix inside the grace: survival is a state, not
+    // an event per fix — the marker must not re-file.
+    tour.onPosition({ lat: grace.lat, lng: grace.lng, speedMps: 27, headingDeg: grace.heading });
+    await world.clock.advance(1_000);
+    check('a second fix inside the grace does not re-file survival',
+      world.eventsOf('corridor_pending_survived').length === 1 &&
+        world.eventsOf('corridor_pending_dropped').length === 0);
+    // The welcome runs out → Alpha dequeues → the refill
+    // promotes the survivor into the slot behind it. The
+    // committed pair ahead of it is never displaced: the
+    // welcome sounds in full, then Alpha, then the corridor.
+    await world.clock.advance(90_000);
+    const promoted = world.eventsOf('corridor_pending_promoted');
+    check('the survivor promotes at the welcome→Alpha transition',
+      promoted.length === 1 && promoted[0].payload.segment_id === seg.id,
+      JSON.stringify(promoted.map(e => e.payload)));
+    const welcomeSubject = world.eventsOf('story_played').map(e => e.payload.subject).find(s => typeof s === 'string' && s.startsWith('welcome:'));
+    check('the long welcome completed in full (never displaced)',
+      playbackFor(world, welcomeSubject)?.payload.completed === true,
+      JSON.stringify(playbackFor(world, welcomeSubject)?.payload));
+    await world.clock.advance(60_000); // Alpha plays out; the survivor dequeues and sounds
+    const order = ['Welcome to University City', 'Alpha Park', seg.displayName].map(l => labels.indexOf(l));
+    check('sounding order: welcome → Alpha → corridor (survival displaced nobody)',
+      order.every(i => i >= 0) && order[0] < order[1] && order[1] < order[2],
+      labels.join(','));
+    check('no corridor pending was ever dropped',
+      world.eventsOf('corridor_pending_dropped').length === 0,
+      JSON.stringify(world.eventsOf('corridor_pending_dropped').map(e => e.payload)));
+    tour.endTour();
+  }
+
+  suite('CS-2 corridor survival: leaving the highway mid-grace kills the survivor');
+  {
+    resetLocalStorage();
+    const { seg, succ, start, heading } = csPick();
+    const alphaPos = fpAlong(seg, 0.85);
+    const world = csWorld(Tour, seg, alphaPos);
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 45_000, synth: 100_000 }));
+    const tour = await startAt(world, audio, start, 8, heading);
+    const labels = watchLabels(world, tour);
+    await csRetain(world, tour, seg);
+    check('the corridor item is retained, not committed',
+      !world.eventsOf('story_played').some(e => e.payload.subject === `corridor:${seg.id}`),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
+    const grace = csAlongM(succ, 320);
+    tour.onPosition({ lat: grace.lat, lng: grace.lng, speedMps: 27, headingDeg: grace.heading });
+    await world.clock.advance(2_000);
+    check('the grace engaged at the crossing',
+      world.eventsOf('corridor_pending_survived').length === 1 &&
+        world.eventsOf('corridor_pending_dropped').length === 0);
+    // Off the freeway entirely (4+ km perpendicular): the
+    // road no longer continues, so survival ends on this fix
+    // — the grace is a corridor-continuity rule, not
+    // immortality (fence 4).
+    tour.onPosition({ lat: grace.lat, lng: grace.lng + 0.05, speedMps: 27, headingDeg: grace.heading });
+    await world.clock.advance(2_000);
+    const dropped = world.eventsOf('corridor_pending_dropped');
+    check('leaving the highway drops the survivor as segment-exit',
+      dropped.length === 1 && dropped[0].payload.segment_id === seg.id && dropped[0].payload.reason === 'segment-exit',
+      JSON.stringify(dropped.map(e => e.payload)));
+    await world.clock.advance(200_000);
+    check('no promotion ever fired', world.eventsOf('corridor_pending_promoted').length === 0);
+    check('the corridor story never sounded', !labels.includes(seg.displayName), labels.join(','));
+    tour.endTour();
+  }
+
+  suite('CS-3 corridor survival: outrunning the judge bound on the same highway still kills the pending');
+  {
+    resetLocalStorage();
+    const { seg, succ, start, heading } = csPick();
+    const alphaPos = fpAlong(seg, 0.85);
+    const world = csWorld(Tour, seg, alphaPos);
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 45_000, synth: 100_000 }));
+    const tour = await startAt(world, audio, start, 8, heading);
+    const labels = watchLabels(world, tour);
+    await csRetain(world, tour, seg);
+    check('the corridor item is retained, not committed',
+      !world.eventsOf('story_played').some(e => e.payload.subject === `corridor:${seg.id}`),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
+    // Still on the same freeway and direction — but ~700 m
+    // past the exit, beyond the dequeue judge's 450 m bound.
+    // Survival is the judge's geometry, not open-ended
+    // corridor riding: the pending dies as it always has.
+    const beyond = csAlongM(succ, 700);
+    tour.onPosition({ lat: beyond.lat, lng: beyond.lng, speedMps: 27, headingDeg: beyond.heading });
+    await world.clock.advance(2_000);
+    const dropped = world.eventsOf('corridor_pending_dropped');
+    check('past the bound the drop fires with reason segment-exit',
+      dropped.length === 1 && dropped[0].payload.segment_id === seg.id && dropped[0].payload.reason === 'segment-exit',
+      JSON.stringify(dropped.map(e => e.payload)));
+    check('survival never engaged beyond the bound',
+      world.eventsOf('corridor_pending_survived').length === 0);
+    await world.clock.advance(200_000);
+    check('no promotion ever fired', world.eventsOf('corridor_pending_promoted').length === 0);
+    check('the corridor story never sounded', !labels.includes(seg.displayName), labels.join(','));
+    tour.endTour();
+  }
+
   // FP-6 as first pinned (Nov 15, 2026) asserted a below-speed
   // offer on an eligible segment landed 'buffer' and died
   // unretained. Erik's Nov 20, 2026 ruling (gate Item 1)

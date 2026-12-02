@@ -894,8 +894,28 @@ export class Tour {
    * speedometer at FREEWAY_MPS. Off every segment and below
    * the line nothing is ever retained: the historical
    * buffer-and-retry behavior is untouched.
+   *
+   * Survival grace (Dec 2, 2026 — Erik's ruling after the
+   * Dec 2 drive lost five pendings at segment-exit behind
+   * 83–121 s soundings): segment-exit no longer kills on the
+   * boundary fix itself. When the driver crosses the exit
+   * while a long item holds the channel, the pending SURVIVES
+   * while the road honestly continues — the fix still matches
+   * a segment on the same freeway and direction — and the
+   * overshoot past its own exit stays within the dequeue
+   * judge's own 450 m bound (judgeStory), so survival never
+   * keeps alive an item the judge would certainly kill. The
+   * first fix inside the grace files corridor_pending_survived
+   * (once per pending; `survived` records it). Leaving the
+   * highway entirely, or running past the bound, drops the
+   * item 'segment-exit' exactly as before. The one test is
+   * corridorPendingSegmentExit, read by both judgment sites.
    */
-  private corridorPending: { segment: CorridorSegment; item: AudibleItem } | null = null;
+  private corridorPending: {
+    segment: CorridorSegment;
+    item: AudibleItem;
+    survived: boolean;
+  } | null = null;
   /**
    * Offset seating rule (Nov 25, 2026 — the corridor arm's
    * flagged prerequisite, Erik's ruling: build it before the
@@ -3429,22 +3449,21 @@ export class Tour {
     // the array's earlier entry starve the other forever.
     const candidates = matchCorridorCandidates({ lat: pos.lat, lng: pos.lng, heading: pos.headingDeg });
     // Corridor-pending perishability (Nov 15, 2026; re-keyed
-    // Nov 20, 2026): the retained item is judged on every fix —
-    // off its segment (or off every segment) it dies here as
-    // segment-exit. "On its segment" is candidate membership
-    // now (the seating rule's read): the retained segment must
-    // still contain the fix, nearest or not. Speed no longer
-    // judges it: a driver crawling on the segment in traffic
-    // is still on the segment, and the retained story is
-    // still the road's story (gate Item 1). Judging at
-    // promotion time alone would let a dead item squat
-    // through a long story and be discovered only at the
-    // transition it was meant to serve.
-    if (this.corridorPending) {
-      const pendingSegmentId = this.corridorPending.segment.id;
-      if (!candidates.some(c => c.segment.id === pendingSegmentId)) {
-        this.dropCorridorPending('segment-exit');
-      }
+    // Nov 20, 2026; survival grace Dec 2, 2026): the retained
+    // item is judged on every fix — corridorPendingSegmentExit
+    // is the one test, shared with the promotion edge. "On its
+    // segment" is candidate membership (the seating rule's
+    // read): the retained segment must still contain the fix,
+    // nearest or not — or the survival grace must hold (same
+    // freeway and direction, within the judge's overshoot
+    // bound). Speed no longer judges it: a driver crawling on
+    // the segment in traffic is still on the segment, and the
+    // retained story is still the road's story (gate Item 1).
+    // Judging at promotion time alone would let a dead item
+    // squat through a long story and be discovered only at
+    // the transition it was meant to serve.
+    if (this.corridorPending && this.corridorPendingSegmentExit(candidates)) {
+      this.dropCorridorPending('segment-exit');
     }
     if (candidates.length === 0) return;
     for (const candidate of candidates) {
@@ -3662,8 +3681,62 @@ export class Tour {
    */
   private retainCorridorPending(segment: CorridorSegment, item: AudibleItem): void {
     if (this.corridorPending) this.dropCorridorPending('replaced');
-    this.corridorPending = { segment, item };
+    this.corridorPending = { segment, item, survived: false };
     this.inflight.add(`corridor:${segment.id}`);
+  }
+
+  /**
+   * The one segment-exit test for the retained corridor item
+   * (Nov 15, 2026; survival grace Dec 2, 2026): true when the
+   * item's segment no longer holds the driver AND the grace
+   * does not apply. Read by the per-fix eager judgment in
+   * checkCorridorTrigger (which passes its already-computed
+   * candidates) and by corridorPendingDropReason at the
+   * promotion edge (which computes its own), so the two sites
+   * can never disagree about where the driver stands.
+   *
+   * The grace: the driver has crossed the segment's exit but
+   * the road honestly continues — the fix still matches SOME
+   * segment on the same freeway and direction (the successor
+   * stretch of the same run; an exit ramp or a surface street
+   * matches none, so leaving the highway kills the item on
+   * the same fix as ever) — and the overshoot past the item's
+   * own exit is within 450 m, the dequeue judge's bound for
+   * corridor items (judgeStory). A survivor is therefore
+   * exactly an item the judge would still pass if the channel
+   * freed now; whether it passes after a further wait is the
+   * judge's business at dequeue, the same exposure any
+   * promoted corridor item carries. The first fix judged
+   * inside the grace marks the pending survived and files
+   * corridor_pending_survived, once per pending, so field
+   * logs can count how often the grace is what stands between
+   * a fetched corridor story and the segment-exit drop.
+   */
+  private corridorPendingSegmentExit(knownCandidates?: CorridorMatch[]): boolean {
+    const pending = this.corridorPending;
+    if (!pending) return false;
+    if (!this.position) return true;
+    const candidates =
+      knownCandidates ??
+      matchCorridorCandidates({
+        lat: this.position.lat,
+        lng: this.position.lng,
+        heading: this.position.headingDeg,
+      });
+    if (candidates.some(c => c.segment.id === pending.segment.id)) return false;
+    const onSameLine = candidates.some(
+      c =>
+        c.segment.freeway === pending.segment.freeway &&
+        c.segment.direction === pending.segment.direction,
+    );
+    if (onSameLine && this.corridorOvershootM(pending.segment, this.position) <= 450) {
+      if (!pending.survived) {
+        pending.survived = true;
+        this.emit('corridor_pending_survived', { segment_id: pending.segment.id });
+      }
+      return false;
+    }
+    return true;
   }
 
   /**
@@ -3703,12 +3776,10 @@ export class Tour {
     if (!pending) return null;
     if (!this.position) return 'segment-exit';
     if (this.corridorConsumed.has(pending.segment.id)) return 'consumed';
-    const candidates = matchCorridorCandidates({
-      lat: this.position.lat,
-      lng: this.position.lng,
-      heading: this.position.headingDeg,
-    });
-    if (!candidates.some(c => c.segment.id === pending.segment.id)) return 'segment-exit';
+    // Segment-exit is corridorPendingSegmentExit's call — the
+    // same test the per-fix judgment reads, survival grace
+    // included (Dec 2, 2026).
+    if (this.corridorPendingSegmentExit()) return 'segment-exit';
     // Covered ground (offset seating rule, Nov 25, 2026): a
     // sibling's telling sounded over this segment's span while
     // the item waited — the retained claim is spent, and the
