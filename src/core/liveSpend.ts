@@ -114,10 +114,36 @@ export const LIVE_SPEND_POLICY = {
    * $40 / 1,000 requests (see the header). An ESTIMATE.
    */
   placesSearchNearbyMicroUsd: 40_000,
+  /**
+   * Lookup seat estimates (Dec 2, 2026): one Gemini text call
+   * (condensed or live answer), one TTS synthesis, and one
+   * vision identification, each charged at a flat planning
+   * estimate of $0.005. Per-call Gemini prices are not pinned
+   * anywhere in the repo (the lookup spec governs in calls);
+   * these numbers exist so the seat's calls land in the same
+   * ledger and the pilot's spend shape stays measurable —
+   * they are planning estimates, never billing truth, exactly
+   * like the Places estimate above.
+   */
+  lookupTextMicroUsd: 5_000,
+  lookupTtsMicroUsd: 5_000,
+  lookupVisionMicroUsd: 5_000,
 } as const;
 
 /** The governed surface's name, as filed on every spend event. */
 export const SPEND_SURFACE_PLACES = 'places-search-nearby';
+
+/**
+ * The lookup seat's governed surfaces (Dec 2, 2026): the seat
+ * registers its live calls beside the Places surface in the
+ * same ledger, under the same monthly sub-cap and the same
+ * charge-at-dispatch discipline — a lookup surface family,
+ * not parallel machinery (lookup spec §8).
+ */
+export const SPEND_SURFACE_LOOKUP_ANSWER = 'lookup-answer';
+export const SPEND_SURFACE_LOOKUP_VISION = 'lookup-vision';
+export const SPEND_SURFACE_LOOKUP_PLACES = 'lookup-places';
+export const SPEND_SURFACE_LOOKUP_TTS = 'lookup-tts';
 
 // ------------------------------------------------------------ the ledger
 // On-device, mirroring the profile / proposal store pattern:
@@ -271,6 +297,17 @@ export interface SpendGovernor {
    * recalled: it completes, and its charge is already true.
    */
   beginPlacesAsk(): { monthMicroUsd: number; monthAsks: number } | null;
+  /**
+   * The generic counted ask (Dec 2, 2026 — the lookup seat's
+   * surfaces): the same charge-at-dispatch discipline and the
+   * same live_spend_ask / live_spend_capped events, with the
+   * caller's surface name and estimate. beginPlacesAsk is
+   * this method at the Places surface and estimate.
+   */
+  beginCountedAsk(
+    surface: string,
+    estMicroUsd: number,
+  ): { monthMicroUsd: number; monthAsks: number } | null;
   /** The current month's recorded estimate (re-reads the ledger). */
   monthMicroUsd(): number;
   /** True while the cap stands for the current month. */
@@ -294,34 +331,41 @@ export function createSpendGovernor(opts: {
   const now = (): number =>
     typeof opts.nowMs === 'function' ? opts.nowMs() : opts.nowMs ?? Date.now();
   const cap = LIVE_SPEND_POLICY.monthlyCapMicroUsd;
+  const beginCountedAsk = (
+    surface: string,
+    estMicroUsd: number,
+  ): { monthMicroUsd: number; monthAsks: number } | null => {
+    const nowMs = now();
+    const doc = loadSpendLedger(store);
+    const monthKey = spendMonthKey(nowMs);
+    const month = doc.months[monthKey] ?? { microUsd: 0, asks: 0 };
+    if (month.microUsd >= cap) {
+      opts.onEvent?.('live_spend_capped', {
+        surface,
+        month_micro_usd: month.microUsd,
+        cap_micro_usd: cap,
+      });
+      return null;
+    }
+    month.microUsd += estMicroUsd;
+    month.asks += 1;
+    doc.months[monthKey] = month;
+    saveSpendLedger(store, doc, nowMs);
+    opts.onEvent?.('live_spend_ask', {
+      surface,
+      est_micro_usd: estMicroUsd,
+      month_micro_usd: month.microUsd,
+      month_asks: month.asks,
+      cap_micro_usd: cap,
+    });
+    return { monthMicroUsd: month.microUsd, monthAsks: month.asks };
+  };
   return {
     capMicroUsd: cap,
     beginPlacesAsk() {
-      const nowMs = now();
-      const doc = loadSpendLedger(store);
-      const monthKey = spendMonthKey(nowMs);
-      const month = doc.months[monthKey] ?? { microUsd: 0, asks: 0 };
-      if (month.microUsd >= cap) {
-        opts.onEvent?.('live_spend_capped', {
-          surface: SPEND_SURFACE_PLACES,
-          month_micro_usd: month.microUsd,
-          cap_micro_usd: cap,
-        });
-        return null;
-      }
-      month.microUsd += LIVE_SPEND_POLICY.placesSearchNearbyMicroUsd;
-      month.asks += 1;
-      doc.months[monthKey] = month;
-      saveSpendLedger(store, doc, nowMs);
-      opts.onEvent?.('live_spend_ask', {
-        surface: SPEND_SURFACE_PLACES,
-        est_micro_usd: LIVE_SPEND_POLICY.placesSearchNearbyMicroUsd,
-        month_micro_usd: month.microUsd,
-        month_asks: month.asks,
-        cap_micro_usd: cap,
-      });
-      return { monthMicroUsd: month.microUsd, monthAsks: month.asks };
+      return beginCountedAsk(SPEND_SURFACE_PLACES, LIVE_SPEND_POLICY.placesSearchNearbyMicroUsd);
     },
+    beginCountedAsk,
     monthMicroUsd() {
       return monthSpend(store, now()).microUsd;
     },

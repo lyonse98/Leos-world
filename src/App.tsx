@@ -5,6 +5,7 @@ import { createBrowserAudio } from './core/player';
 import { isTesterUnlocked, tryTesterUnlock } from './core/accessGate';
 import { matchInputs, observeThreadPick, setSeedState, shouldOfferSeed } from './core/profile';
 import { SeedCard, YourMilesScreen } from './profileUi';
+import { LookupSeat } from './lookupUi';
 import { usePosition, useWakeLock } from './hooks';
 import {
   assessThreadCarried,
@@ -856,6 +857,11 @@ function MilesApp() {
     setRideMode(mode);
   };
   const [askOpen, setAskOpen] = useState(false);
+  // The lookup seat (Dec 2, 2026): a third surface beside the
+  // tours, opened from the landing's mode step. It lives only
+  // while no tour runs — the landing is its only door, and its
+  // tour handoff starts through startTour like any other start.
+  const [lookupOpen, setLookupOpen] = useState(false);
   const qaOpen = qaGateOpen(ROUTE_MODE_ENABLED, rideMode);
   // Solicited suggestions (v16.2 Slice 4): the sibling gate —
   // same fence (flag + declared Passenger/Walking), separate
@@ -983,7 +989,7 @@ function MilesApp() {
     }
   };
 
-  const { position, error: locationError, granted } = usePosition(pos => {
+  const { position, error: locationError, granted, accuracyM } = usePosition(pos => {
     engineRef.current?.onPosition(pos);
     positionRef.current = { lat: pos.lat, lng: pos.lng };
     routeRunnerRef.current?.onPosition({ lat: pos.lat, lng: pos.lng, speedMps: pos.speedMps });
@@ -1194,7 +1200,7 @@ function MilesApp() {
               ? 'wave'
               : 'idle';
 
-  const startTour = (resume: boolean) => {
+  const startTour = (resume: boolean, modeOverride?: TourMode) => {
     // Session arbitration (Nov 6, 2026 — lane A): the newest
     // intent takes the session, from this tap. A pending
     // route build is retired where it stands — its picker
@@ -1224,7 +1230,11 @@ function MilesApp() {
     engineRef.current?.endTour();
     setResumeOffered(false);
     // Snapshot the declared mode for this ride (phase-2 Q&A gate).
-    latchRideMode(tourMode);
+    // The lookup seat's handoff passes its asked mode explicitly
+    // (Amendment 2): the latch is the same one the mode box
+    // feeds, so the declared mode governs this ride's gates
+    // exactly as a landing start's does.
+    latchRideMode(modeOverride ?? tourMode);
     setAskOpen(false);
     // A fresh engine per tour, constructed and started inside the
     // tap: the GREETING's attempt is the handler's first media
@@ -1245,6 +1255,19 @@ function MilesApp() {
     engineRef.current = fresh;
     setEngine(fresh);
     fresh.start(resume);
+  };
+
+  /**
+   * The lookup seat's tour handoff (Dec 2, 2026, Amendment 2):
+   * the seat asked the mode (walking / passenger / driving,
+   * already mapped to the declared two-value gate by the seat),
+   * and the freeform tour starts from here through the ordinary
+   * start — same latch, same gates, same engine discipline.
+   */
+  const startTourFromLookup = (mode: TourMode) => {
+    setLookupOpen(false);
+    setTourMode(mode);
+    startTour(false, mode);
   };
 
   /** The freeform End Tour tap: end the engine and give the session up. */
@@ -3238,6 +3261,26 @@ function MilesApp() {
   // mid-drive, and the Q&A gate consumes it unchanged. Flag off
   // never reaches here — the legacy landing below renders instead,
   // byte-for-byte the v15 landing.
+  // The lookup seat (Dec 2, 2026): a full landing-shaped
+  // surface of its own while open — no tour running by
+  // construction (its only door is the mode step below), no
+  // mode declared, nothing owed when it closes.
+  if (ROUTE_MODE_ENABLED && lookupOpen && view.phase !== 'active' && !routeActive) {
+    return (
+      <div className="miles-app-bg relative h-dvh overflow-hidden bg-cream text-ink">
+        <PosterBackdrop />
+        <main className="safe-top safe-bottom relative mx-auto flex h-full w-full max-w-xl flex-col px-6 py-4">
+          <LookupSeat
+            position={position}
+            accuracyM={accuracyM}
+            onClose={() => setLookupOpen(false)}
+            onStartTour={startTourFromLookup}
+          />
+        </main>
+      </div>
+    );
+  }
+
   if (ROUTE_MODE_ENABLED && view.phase !== 'active' && !routeActive) {
     const equalChoiceBtn =
       'w-full rounded-full bg-ink px-6 py-5 text-lg font-extrabold tracking-wide text-cream shadow-xl shadow-ink/25 transition hover:bg-sagedeep active:scale-[0.99]';
@@ -3311,6 +3354,21 @@ function MilesApp() {
                   >
                     Passenger / Walking
                     <span className={choiceCaption}>You can tap, ask questions, and get stop suggestions.</span>
+                  </button>
+                  {/* The lookup seat's door (Dec 2, 2026): a
+                      third option alongside the two modes —
+                      not a mode itself, so it wears the card
+                      chrome, not the mode chrome. No tour, no
+                      declaration; just ask. */}
+                  <button
+                    type="button"
+                    onClick={() => setLookupOpen(true)}
+                    className="w-full rounded-full bg-white/70 px-6 py-5 text-lg font-extrabold tracking-wide text-ink shadow-xl shadow-ink/10 transition hover:bg-white active:scale-[0.99]"
+                  >
+                    Ask Miles
+                    <span className="mt-0.5 block text-xs font-semibold tracking-normal text-inksoft">
+                      No tour — just ask about what&rsquo;s around you.
+                    </span>
                   </button>
                 </div>
                 <p className="mt-3 text-center text-[11px] text-inksoft">

@@ -1,6 +1,7 @@
 // Browser hooks for the fresh shell: geolocation and screen wake lock.
-// (Q&A is text-only by Erik's Oct 29 decision — there is deliberately
-// no speech-recognition hook in this shell.)
+// (In-tour Q&A is text-only by Erik's Oct 29 decision — no
+// speech-recognition hook serves it. The lookup seat's dictation
+// is a separate, parked-surface module: core/speechInput.ts.)
 
 import { useEffect, useRef, useState } from 'react';
 import type { Position } from './core/tour';
@@ -9,10 +10,13 @@ export function usePosition(onPosition: (pos: Position) => void): {
   position: Position | null;
   error: string | null;
   granted: boolean;
+  /** The latest fix's accuracy radius in meters (null before any fix). The lookup seat's GPS-quality input (Dec 2, 2026). */
+  accuracyM: number | null;
 } {
   const [position, setPosition] = useState<Position | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [granted, setGranted] = useState(false);
+  const [accuracyM, setAccuracyM] = useState<number | null>(null);
   const cbRef = useRef(onPosition);
   cbRef.current = onPosition;
 
@@ -26,6 +30,11 @@ export function usePosition(onPosition: (pos: Position) => void): {
       geo => {
         setGranted(true);
         setError(null);
+        setAccuracyM(
+          typeof geo.coords.accuracy === 'number' && Number.isFinite(geo.coords.accuracy)
+            ? geo.coords.accuracy
+            : null,
+        );
         let heading = geo.coords.heading;
         if ((heading === null || Number.isNaN(heading)) && last) {
           // Derive a heading from the last fix when the sensor offers none.
@@ -57,7 +66,7 @@ export function usePosition(onPosition: (pos: Position) => void): {
     return () => navigator.geolocation.clearWatch(watchId);
   }, []);
 
-  return { position, error, granted };
+  return { position, error, granted, accuracyM };
 }
 
 /** Keep the screen awake during a tour; re-acquire when the page returns. */

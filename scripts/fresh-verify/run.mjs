@@ -92,6 +92,7 @@ const extras = {
     collectLibraryIndexPages: engine.collectLibraryIndexPages,
     LIBRARY_INDEX_PAGE_SIZE: engine.LIBRARY_INDEX_PAGE_SIZE,
   },
+  lookup: engine.lookup,
   duo: engine.duo,
   duoPersona: engine.duoPersona,
   audioFinish: engine.audioFinish,

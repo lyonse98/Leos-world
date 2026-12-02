@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -10880,5 +10880,439 @@ export async function runScenarios(Tour, extras) {
       world.eventsOf('story_played').some(e => e.payload.subject === 'balboa park' && e.payload.source === 'library'),
       JSON.stringify(world.eventsOf('story_played').map(e => e.payload)));
     tour.endTour();
+  }
+
+  // ---------------------------------------------------------- LK — the lookup seat ("Ask Miles", Dec 2, 2026)
+  // The seat's engine (core/lookup.ts) over fake seams, in the
+  // harness's discipline: the answering order (shelf → Places →
+  // live), the fence abroad, the cap, the two answer forms, the
+  // doors, and the handoff mapping. Balboa Park carries a long
+  // primary telling + a corridor second angle; Casa de Bandini
+  // carries a real short-cut twin (its pair stands in the
+  // bundled SHORT_CUT map, as production's does).
+
+  const LK_BALBOA = { lat: 32.734, lng: -117.144 };
+  const LK_CASA = { lat: 32.754, lng: -117.196 };
+  const LK_LA = { lat: 34.05, lng: -118.24 };
+  const lkRow = (name, angle, text, lat, lng) => ({
+    place_key: name.toLowerCase(),
+    place_name: name,
+    angle,
+    lat,
+    lng,
+    story_text: text,
+    audio_path: `library/${name.toLowerCase().replace(/\s+/g, '-')}/${angle.replace(/\s+/g, '-')}.wav`,
+  });
+  const LK_LONG = 'The researched story of this place, told in full. '.repeat(60); // ≈231 s spoken
+  const LK_SHORT = 'A short telling of this place and its corner of the city. '.repeat(4); // ≈18 s spoken
+  const lkIndexOf = rows => rows.map(r => ({ place_key: r.place_key, place_name: r.place_name, angle: r.angle, lat: r.lat, lng: r.lng }));
+  const lkMemStore = seed => {
+    let v = seed ?? null;
+    return { read: () => v, write: x => { v = x; }, clear: () => { v = null; } };
+  };
+  const lkLocalDayKey = nowMs => {
+    const d = new Date(nowMs);
+    return `${d.getFullYear()}-${`${d.getMonth() + 1}`.padStart(2, '0')}-${`${d.getDate()}`.padStart(2, '0')}`;
+  };
+
+  function makeLookupWorld(opts = {}) {
+    const events = [];
+    const heard = [];
+    const calls = { generate: [], vision: [], synth: [], facts: [], nearby: [], rows: [], spend: [] };
+    const rows = new Map((opts.rows ?? []).map(r => [`${r.place_key}|${r.angle}`, r]));
+    const deps = {
+      fetchLibraryIndex: async () => opts.index ?? [],
+      fetchLibraryRow: async (k, a) => {
+        calls.rows.push(`${k}|${a}`);
+        return rows.get(`${k}|${a}`) ?? null;
+      },
+      generateAnswer: async prompt => {
+        calls.generate.push(prompt);
+        if (opts.generate) return opts.generate(prompt);
+        return 'A composed answer.';
+      },
+      generateVision: async prompt => {
+        calls.vision.push(prompt);
+        if (opts.vision) return opts.vision(prompt);
+        return '{"name":null,"what":null,"confidence":"low"}';
+      },
+      synthesize: async text => {
+        calls.synth.push(text);
+        if (opts.synthThrows) throw new Error('tts quota');
+        return new Blob(['x'], { type: 'audio/wav' });
+      },
+      ttsQuotaTripped: () => opts.ttsQuota ?? false,
+      searchPlaceFacts: async q => {
+        calls.facts.push(q);
+        return opts.facts ? opts.facts(q) : null;
+      },
+      searchNearby: async (c, r) => {
+        calls.nearby.push({ c, r });
+        return opts.nearby ?? [];
+      },
+      beginSpend: surface => {
+        calls.spend.push(surface);
+        if (opts.spendAll === false) return false;
+        if (opts.spendDeny && opts.spendDeny.includes(surface)) return false;
+        return true;
+      },
+      emit: (type, payload) => events.push({ type, payload }),
+      recordHeard: (name, text, lat, lng) => heard.push({ name, text, lat, lng }),
+      dayStore: opts.dayStore ?? lkMemStore(null),
+      prefStore: opts.prefStore ?? lkMemStore(null),
+      now: () => opts.nowMs ?? Date.now(),
+      audioUrlFor: p => `https://audio.test/${p}`,
+    };
+    return { session: new lookup.LookupSession(deps), deps, events, heard, calls };
+  }
+
+  const lkBalboaRows = [
+    lkRow('Balboa Park', 'landmark_origin', LK_LONG, LK_BALBOA.lat, LK_BALBOA.lng),
+    lkRow('Balboa Park', 'corridor', LK_LONG, LK_BALBOA.lat, LK_BALBOA.lng),
+  ];
+  const lkCasaRows = [
+    lkRow('Casa de Bandini', 'landmark_origin', LK_LONG, LK_CASA.lat, LK_CASA.lng),
+    lkRow('Casa de Bandini', 'landmark_origin (short cut)', LK_SHORT, LK_CASA.lat, LK_CASA.lng),
+  ];
+  const lkAt = (pos, accuracyM = 10) => ({ lat: pos.lat, lng: pos.lng, accuracyM });
+  const lkSdArea = { neighborhood: 'Balboa Park', city: 'San Diego' };
+
+  suite('LK-0 the seat’s pure helpers (unit)');
+  {
+    check('gps quality: no fix is absent', lookup.gpsQualityOf(null) === 'absent');
+    check('gps quality: a 30 m fix is strong', lookup.gpsQualityOf({ lat: 0, lng: 0, accuracyM: 30 }) === 'strong');
+    check('gps quality: a 200 m fix is weak', lookup.gpsQualityOf({ lat: 0, lng: 0, accuracyM: 200 }) === 'weak');
+    check('gps quality: an accuracy-less fix is weak', lookup.gpsQualityOf({ lat: 0, lng: 0, accuracyM: null }) === 'weak');
+    check('facts-shaped: hours', lookup.isFactsShapedQuestion('What time does it open?') === true);
+    check('facts-shaped: story is not', lookup.isFactsShapedQuestion('Tell me its story') === false);
+    check('near-shaped: worth seeing', lookup.isNearShapedQuestion("What's worth seeing near here?") === true);
+    check('open tell: empty is an open tell', lookup.isOpenTellQuestion('') === true);
+    check('open tell: “what’s this?”', lookup.isOpenTellQuestion("What's this?") === true);
+    check('open tell: a dated question is not', lookup.isOpenTellQuestion('When was it built?') === false);
+    check('contextual: “what’s this?” points', lookup.isContextualQuestion("What's this?") === true);
+    check('contextual: a named off-shelf place does not point', lookup.isContextualQuestion('Tell me about the Griffith Observatory') === false);
+    check('contextual: locals question needs no subject', lookup.isContextualQuestion('Where do locals actually go?') === false);
+    check('handoff mapping: walking declares passenger', lookup.lookupChoiceToDeclaredMode('walking') === 'passenger');
+    check('handoff mapping: passenger declares passenger', lookup.lookupChoiceToDeclaredMode('passenger') === 'passenger');
+    check('handoff mapping: driving declares driving', lookup.lookupChoiceToDeclaredMode('driving') === 'driving');
+    const idx = lkIndexOf([...lkBalboaRows, ...lkCasaRows]);
+    check('named match finds the shelf place', lookup.findNamedPlaceKey(idx, 'tell me about balboa park please') === 'balboa park');
+    check('named match: no name, no match', lookup.findNamedPlaceKey(idx, 'what is this thing?') === null);
+    const places = lookup.groupShelfPlaces(idx);
+    check('primary row: the full telling, not its short cut',
+      lookup.primaryShelfRow(places.get('casa de bandini')).angle === 'landmark_origin');
+    check('depth: a second base angle is depth', lookup.shelfHasDepth(places.get('balboa park'), 'landmark_origin') === true);
+    check('depth: a short cut is not depth', lookup.shelfHasDepth(places.get('casa de bandini'), 'landmark_origin') === false);
+    check('deflection detection: the line itself', lookup.isDeflectionText(lookup.LOOKUP_DEFLECTION) === true);
+    check('deflection detection: an answer is not', lookup.isDeflectionText('A composed answer.') === false);
+    check('vision parse: a clean identification', lookup.parseVisionIdentification('{"name":"Balboa Park","what":"a park","confidence":"high"}')?.name === 'Balboa Park');
+    check('vision parse: prose is not an identification', lookup.parseVisionIdentification('I see a park') === null);
+    const dayStore = lkMemStore(null);
+    const t0 = Date.now();
+    check('daily ledger: a fresh device reads zero', lookup.lookupUsesToday(dayStore, t0) === 0);
+    lookup.recordLookupUse(dayStore, t0);
+    lookup.recordLookupUse(dayStore, t0);
+    check('daily ledger: uses accumulate', lookup.lookupUsesToday(dayStore, t0) === 2);
+    check('daily ledger: a new day reads zero', lookup.lookupUsesToday(dayStore, t0 + 26 * 3600_000) === 0);
+    const prefStore = lkMemStore(null);
+    check('audio preference: audio by default', lookup.lookupAudioPreference(prefStore) === 'audio');
+    lookup.setLookupAudioPreference(prefStore, 'text');
+    check('audio preference: the quiet preference is remembered', lookup.lookupAudioPreference(prefStore) === 'text');
+  }
+
+  suite('LK-1 shelf hit: the condensed answer, library-first');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the shelf answers first', answer.path === 'shelf-condensed', answer.path);
+    check('the answer wears the library label', answer.sourceLabel === 'From the library');
+    check('the composed text is the answer', answer.text === 'CONDENSED ANSWER');
+    check('the composition was fenced to the story', w.calls.generate[0]?.includes('LIBRARY STORY'), w.calls.generate[0]?.slice(0, 80));
+    check('the place link rides the answer', (answer.placeLink ?? '').includes('Balboa'), answer.placeLink ?? 'none');
+    check('text returned with zero synthesis', w.calls.synth.length === 0);
+    check('the more door shows (a second angle stands)', answer.showMoreDoor === true);
+    check('the tour door shows (inside, first answer)', answer.showTourDoor === true);
+    check('lookup_asked filed uncapped', w.events.some(e => e.type === 'lookup_asked' && e.payload.capped === false));
+    check('lookup_answered filed with the path', w.events.some(e => e.type === 'lookup_answered' && e.payload.path === 'shelf-condensed' && e.payload.followup_index === 0));
+    const rendered = await w.session.renderAudio(answer);
+    check('the audio form renders on demand', rendered !== null && 'blob' in rendered);
+    check('rendering synthesized the answer text once', w.calls.synth.length === 1 && w.calls.synth[0] === 'CONDENSED ANSWER');
+    w.session.audioSettled(answer, true);
+    check('a condensed answer never spends the telling', w.heard.length === 0);
+  }
+
+  suite('LK-2 shelf hit: existing audio for the open tell (the short cut), and the ledger rule');
+  {
+    const w = makeLookupWorld({ index: lkIndexOf(lkCasaRows), rows: lkCasaRows });
+    const answer = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_CASA), area: { neighborhood: 'Old Town', city: 'San Diego' },
+    });
+    check('the open tell takes existing audio', answer.path === 'shelf-audio', answer.path);
+    check('the short cut is the audio that plays', answer.audio?.kind === 'shelf' && answer.audio.url.includes('short'), JSON.stringify(answer.audio));
+    check('no generation was spent', w.calls.generate.length === 0);
+    const rendered = await w.session.renderAudio(answer);
+    check('the audio form is the rendered file itself', rendered !== null && 'url' in rendered && w.calls.synth.length === 0);
+    w.session.audioSettled(answer, false);
+    check('an interrupted playback does not spend the telling', w.heard.length === 0);
+    w.session.audioSettled(answer, true);
+    check('a completed playback spends the telling', w.heard.length === 1 && w.heard[0].name === 'Casa de Bandini');
+  }
+
+  suite('LK-3 live fallback: a named place off the shelf goes live, never proximity-matched');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'Tell me about the Griffith Observatory', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the answer is live', answer.path === 'live', answer.path);
+    check('the answer wears the live label', answer.sourceLabel === 'Live answer');
+    check('no shelf row was fetched for it', w.calls.rows.length === 0, JSON.stringify(w.calls.rows));
+    check('no shelf hit is claimed', answer.shelfHit === false);
+  }
+
+  suite('LK-4 the scope fence: an out-of-scope question takes the deflection');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => lookup.LOOKUP_DEFLECTION,
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'What is the capital of France?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the deflection is the answer', answer.path === 'deflected', answer.path);
+    check('the deflection wears no source label', answer.sourceLabel === null);
+    check('lookup_deflected filed', w.events.some(e => e.type === 'lookup_deflected'));
+    check('no doors under a deflection', answer.showTourDoor === false && answer.showMoreDoor === false);
+  }
+
+  suite('LK-5 abroad: the shelf closes to pointing, and stays open to naming');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    const pointed = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_LA), area: { neighborhood: null, city: 'Los Angeles' },
+    });
+    check('a pointed question abroad is answered live', pointed.path === 'live', pointed.path);
+    check('the shelf was never fetched for it', w.calls.rows.length === 0);
+    check('no tour door abroad', pointed.showTourDoor === false);
+    const w2 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const named = await w2.session.ask({
+      kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_LA), area: { neighborhood: null, city: 'Los Angeles' },
+    });
+    check('a named San Diego place answers from the shelf anywhere', named.path === 'shelf-condensed', named.path);
+    check('the naming-exception answer wears the library label', named.sourceLabel === 'From the library');
+    check('still no tour door abroad', named.showTourDoor === false);
+  }
+
+  suite('LK-6 the daily cap: twenty-five served, the twenty-sixth is the cap line');
+  {
+    const nowMs = Date.now();
+    const dayStore = lkMemStore(JSON.stringify({ day: lkLocalDayKey(nowMs), count: lookup.LOOKUP_DAILY_CAP }));
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      dayStore,
+      nowMs,
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the cap line is the answer', answer.path === 'capped', answer.path);
+    check('nothing was generated at the cap', w.calls.generate.length === 0);
+    check('lookup_asked filed as capped', w.events.some(e => e.type === 'lookup_asked' && e.payload.capped === true));
+    check('the capped ask counted nothing', lookup.lookupUsesToday(dayStore, nowMs) === lookup.LOOKUP_DAILY_CAP);
+  }
+
+  suite('LK-7 the doors in follow-up flow: rapid follow-ups retire them');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: prompt =>
+        prompt.includes('capital of France') ? lookup.LOOKUP_DEFLECTION : 'CONDENSED ANSWER',
+    });
+    const first = await w.session.ask({
+      kind: 'text', text: 'What is the capital of France?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    const second = await w.session.ask({
+      kind: 'text', text: 'What is the capital of France?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the deflections carry no doors', first.showTourDoor === false && second.showTourDoor === false);
+    const third = await w.session.ask({
+      kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the third ask is a real shelf answer', third.path === 'shelf-condensed', third.path);
+    check('at followup_index 2 the tour door stays down', third.showTourDoor === false);
+    check('at followup_index 2 the more door stays down', third.showMoreDoor === false);
+  }
+
+  suite('LK-8 the handoff record: door events and the started tour');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the tour door showed under the first answer', answer.showTourDoor === true);
+    check('the showing was filed', w.events.some(e => e.type === 'lookup_tour_door' && e.payload.action === 'shown'));
+    w.session.noteTourDoor('tapped');
+    w.session.noteTourStarted(lookup.lookupChoiceToDeclaredMode('walking'));
+    check('the tap was filed', w.events.some(e => e.type === 'lookup_tour_door' && e.payload.action === 'tapped'));
+    check('the started tour was filed with its declared mode',
+      w.events.some(e => e.type === 'lookup_tour_started' && e.payload.mode === 'passenger'),
+      JSON.stringify(w.events.map(e => e.type)));
+  }
+
+  suite('LK-9 confirm-first: the 150–500 m band asks before it asserts');
+  {
+    const near300 = { lat: LK_BALBOA.lat + 0.0027, lng: LK_BALBOA.lng };
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const ask = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(near300), area: lkSdArea,
+    });
+    check('the band returns a confirmation, not an answer', ask.path === 'confirm', ask.path);
+    check('the confirmation names the candidate', ask.confirmPlaceName === 'Balboa Park');
+    check('no answer was filed for the confirmation', !w.events.some(e => e.type === 'lookup_answered'));
+    check('nothing was generated for the confirmation', w.calls.generate.length === 0);
+    const answer = await w.session.resolveConfirmation(true);
+    check('a confirmed place answers from the shelf', answer?.path === 'shelf-condensed', answer?.path ?? 'none');
+    check('the answer files at the original followup index',
+      w.events.some(e => e.type === 'lookup_answered' && e.payload.followup_index === 0));
+
+    const w2 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    await w2.session.ask({ kind: 'text', text: "What's this?", position: lkAt(near300), area: lkSdArea });
+    const denied = await w2.session.resolveConfirmation(false);
+    check('a denied place goes live with no shelf assertion', denied?.path === 'live', denied?.path ?? 'none');
+    const again = await w2.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(near300), area: lkSdArea,
+    });
+    check('the denied place is never offered again this session', again.path === 'live', again.path);
+  }
+
+  suite('LK-10 photo: vision names the subject; a shrug is answered honestly');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      vision: () => '{"name":"Balboa Park","what":"a large urban park","confidence":"high"}',
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const answer = await w.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_LA), area: { neighborhood: null, city: 'Los Angeles' },
+    });
+    check('the photo was identified once', w.calls.vision.length === 1);
+    check('an identified place answers from its shelf (identity, even abroad)', answer.path === 'shelf-condensed', answer.path);
+    check('lookup_asked filed the photo kind',
+      w.events.some(e => e.type === 'lookup_asked' && e.payload.input_kind === 'photo'));
+
+    const w2 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      vision: () => '{"name":null,"what":null,"confidence":"low"}',
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const failed = await w2.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('an unidentifiable photo is answered honestly', failed.path === 'failed', failed.path);
+    check('the honest answer asks for a name', failed.text.includes("couldn't make"), failed.text);
+    check('no answer was generated from a shrug', w2.calls.generate.length === 0);
+  }
+
+  suite('LK-11 the facts supplement: a facts-shaped sub-question continues in the same answer');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+      facts: () => ({
+        name: 'Balboa Park', address: '1549 El Prado', rating: 4.8, userRatings: 12000,
+        openNow: true, summary: null, mapsUrl: 'https://maps.test/balboa', lat: LK_BALBOA.lat, lng: LK_BALBOA.lng,
+      }),
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'What time does Balboa Park open?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the shelf still answers first', answer.path === 'shelf-condensed', answer.path);
+    check('the facts were asked for the place', w.calls.facts[0] === 'Balboa Park', JSON.stringify(w.calls.facts));
+    check('the supplement rides the same answer under its own label',
+      answer.text.includes('From the listing:') && answer.text.includes('open now'), answer.text);
+    check('the place link is the listing’s own Maps URI', answer.placeLink === 'https://maps.test/balboa');
+  }
+
+  suite('LK-12 degradation: a failed or capped generation falls back to the shelf’s audio, never silence');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => { throw new Error('quota'); },
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a generation failure degrades to existing audio', answer.path === 'shelf-audio', answer.path);
+    check('the failure was filed', w.events.some(e => e.type === 'lookup_failed' && e.payload.stage === 'generation'));
+
+    const w2 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      spendDeny: ['lookup-answer'],
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const capped = await w2.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a standing monthly cap degrades the same way', capped.path === 'shelf-audio', capped.path);
+    check('no generation was dispatched against the cap', w2.calls.generate.length === 0);
+  }
+
+  suite('LK-13 the shared spend ledger: the seat’s surfaces charge beside Places, and Places is unchanged');
+  {
+    const store = lkMemStore(null);
+    const events = [];
+    const governor = liveSpend.createSpendGovernor({
+      store: { read: store.read, write: store.write, clear: store.clear },
+      nowMs: Date.parse('2026-12-02T12:00:00Z'),
+      onEvent: (type, payload) => events.push({ type, payload }),
+    });
+    const standing = governor.beginCountedAsk('lookup-answer', liveSpend.LIVE_SPEND_POLICY.lookupTextMicroUsd);
+    check('a counted ask charges its estimate', standing !== null && standing.monthMicroUsd === liveSpend.LIVE_SPEND_POLICY.lookupTextMicroUsd);
+    check('the ask filed under its own surface',
+      events.some(e => e.type === 'live_spend_ask' && e.payload.surface === 'lookup-answer'));
+    const places = governor.beginPlacesAsk();
+    check('the Places ask still charges its own estimate beside it',
+      places !== null && places.monthMicroUsd === liveSpend.LIVE_SPEND_POLICY.lookupTextMicroUsd + liveSpend.LIVE_SPEND_POLICY.placesSearchNearbyMicroUsd);
+    check('the Places ask still files under the Places surface',
+      events.some(e => e.type === 'live_spend_ask' && e.payload.surface === 'places-search-nearby'));
   }
 }

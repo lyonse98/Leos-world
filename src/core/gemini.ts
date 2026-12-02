@@ -209,10 +209,36 @@ async function generateContentAttempt(
   maxOutputTokens?: number,
   thinkingOff = false,
 ): Promise<string> {
+  return generateContentPartsAttempt(
+    lane,
+    model,
+    systemInstruction,
+    [{ text: userText }],
+    maxOutputTokens,
+    thinkingOff,
+  );
+}
+
+/**
+ * The parts-shaped attempt (Dec 2, 2026 — the lookup seat's
+ * vision path): identical lane, breaker, timeout and telemetry
+ * discipline to the text attempt, with the user turn's parts
+ * supplied by the caller so a call may carry an image beside
+ * its text. Text-only callers keep the exact body they always
+ * sent — the parts array is the only difference.
+ */
+async function generateContentPartsAttempt(
+  lane: Lane,
+  model: string,
+  systemInstruction: string,
+  parts: Record<string, unknown>[],
+  maxOutputTokens?: number,
+  thinkingOff = false,
+): Promise<string> {
   if (quotaTripped(lane, model)) throw new QuotaError(lane, model);
   const body: Record<string, unknown> = {
     systemInstruction: { parts: [{ text: systemInstruction }] },
-    contents: [{ role: 'user', parts: [{ text: userText }] }],
+    contents: [{ role: 'user', parts }],
     generationConfig: {
       ...(maxOutputTokens ? { maxOutputTokens } : {}),
       ...(thinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
@@ -313,6 +339,65 @@ export async function generateAnswerText(userPrompt: string): Promise<string> {
     );
     emitTiming(LEO_MODEL_ID);
     return text;
+  }
+}
+
+/** generateContent's telemetry discipline over caller-built parts (vision). */
+async function generateContentParts(
+  lane: Lane,
+  model: string,
+  systemInstruction: string,
+  parts: Record<string, unknown>[],
+  maxOutputTokens?: number,
+  thinkingOff = false,
+): Promise<string> {
+  if (quotaTripped(lane, model)) throw new QuotaError(lane, model);
+  const attempts = (attemptStreak.get(lane) ?? 0) + 1;
+  const kind = lane === 'qa' ? 'answer' : 'story';
+  try {
+    const out = await generateContentPartsAttempt(lane, model, systemInstruction, parts, maxOutputTokens, thinkingOff);
+    attemptStreak.set(lane, 0);
+    tele('generation_attempt', { model, kind, attempts, reason: 'ok' });
+    return out;
+  } catch (err) {
+    attemptStreak.set(lane, attempts);
+    const reason =
+      err instanceof QuotaError
+        ? 'quota'
+        : (err as { name?: string } | null)?.name === 'AbortError'
+          ? 'timeout'
+          : 'error';
+    tele('generation_attempt', { model, kind, attempts, reason });
+    throw err;
+  }
+}
+
+/**
+ * Vision text (Dec 2, 2026 — the lookup seat's photo path):
+ * one multimodal call on the Q&A lane — the image rides as an
+ * inlineData part beside the instruction text. Same degrade
+ * discipline as generateAnswerText: the reduced QA model
+ * first, the flagship story model behind it, each checked
+ * against its own (lane, model) breaker. The image is the
+ * caller's transient copy; nothing here retains it.
+ */
+export async function generateVisionText(
+  userText: string,
+  imageData: string,
+  imageMimeType: string,
+): Promise<string> {
+  const parts: Record<string, unknown>[] = [
+    { text: userText },
+    { inlineData: { mimeType: imageMimeType, data: imageData } },
+  ];
+  try {
+    return await laneEnqueue('qa', () =>
+      generateContentParts('qa', LEO_QA_MODEL_ID, LEO_SYSTEM_INSTRUCTION, parts, 1024, true),
+    );
+  } catch {
+    return laneEnqueue('qa', () =>
+      generateContentParts('qa', LEO_MODEL_ID, LEO_SYSTEM_INSTRUCTION, parts, 1024, true),
+    );
   }
 }
 
