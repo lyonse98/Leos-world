@@ -78,6 +78,16 @@ const extras = {
     TESTER_ACCESS_CODE: engine.TESTER_ACCESS_CODE,
   },
   placeMemory: engine.placeMemory,
+  geoFence: {
+    geoFenceVerdict: engine.geoFenceVerdict,
+    rowFencedByGeoFence: engine.rowFencedByGeoFence,
+    SAN_DIEGO_CITIES: engine.SAN_DIEGO_CITIES,
+    regionForStory: engine.regionForStory,
+    STORY_REGIONS: engine.STORY_REGIONS,
+    HOME_REGION: engine.HOME_REGION,
+    COMMENTARY_CLIPS: engine.COMMENTARY_CLIPS,
+    isSdFlavoredClip: engine.isSdFlavoredClip,
+  },
   backend: {
     collectLibraryIndexPages: engine.collectLibraryIndexPages,
     LIBRARY_INDEX_PAGE_SIZE: engine.LIBRARY_INDEX_PAGE_SIZE,

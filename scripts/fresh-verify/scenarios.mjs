@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -10431,6 +10431,246 @@ export async function runScenarios(Tour, extras) {
     check('the heard ledger filed the Downtown welcome',
       world.heard.some(h => h.toLowerCase() === 'welcome to downtown san diego'),
       world.heard.join(' | '));
+    tour.endTour();
+  }
+
+  // ---------------------------------------------------------- GF geo-fence (Dec 2, 2026)
+  // Erik's directive: every story tagged San Diego, so San Diego
+  // content — "especially silence fillers and what not" — is never
+  // told in another city. GF-0 pins the tag map and the outside
+  // test; GF-1a–d drive Los Angeles lane by lane (freeform
+  // candidates, the filler pools, the welcome shelf, commentary);
+  // GF-2 proves the fence is transparent at home; GF-3 proves
+  // thin resolution fails open toward serving. Live generation is
+  // the standing witness throughout: abroad it serves for the
+  // ground the driver is on — the fence never manufactures
+  // silence, it only retires the wrong city's shelf.
+  const LA = { lat: 34.0522, lng: -118.2437 };
+  const PHOENIX = { lat: 33.4484, lng: -112.074 };
+  const TEMECULA = { lat: 33.4936, lng: -117.1488 };
+  const BORREGO = { lat: 33.2559, lng: -116.375 };
+
+  suite('GF-0 the tag map and the outside test (unit)');
+  {
+    const { geoFenceVerdict, rowFencedByGeoFence, regionForStory, STORY_REGIONS, HOME_REGION, COMMENTARY_CLIPS, isSdFlavoredClip } = geoFence;
+    check('the home region is san-diego', HOME_REGION === 'san-diego');
+    check('every registered shelf row carries the tag (4,936)', Object.keys(STORY_REGIONS).length === 4936, `count=${Object.keys(STORY_REGIONS).length}`);
+    check('a shelf story reads back san-diego', regionForStory('balboa park', 'landmark_origin') === 'san-diego');
+    check('a shelf filler reads back san-diego', regionForStory("america's finest city", 'filler') === 'san-diego');
+    check('a hosted filler reads back san-diego', regionForStory('beth-sarim', 'filler_hosted') === 'san-diego');
+    check('an unregistered row reads back null (the fail-open direction)', regionForStory('no such place', 'story') === null);
+    check('nothing resolved → unknown', geoFenceVerdict({ lat: null, lng: null, city: null }) === 'unknown');
+    check('unknown never fences a home row', rowFencedByGeoFence('balboa park', 'landmark_origin', 'unknown') === false);
+    check('Los Angeles (city + ground) → outside', geoFenceVerdict({ ...LA, city: 'Los Angeles' }) === 'outside');
+    check('outside fences a home-tagged row', rowFencedByGeoFence('balboa park', 'landmark_origin', 'outside') === true);
+    check('outside never fences an untagged row', rowFencedByGeoFence('no such place', 'story', 'outside') === false);
+    check('San Diego (city + ground) → inside', geoFenceVerdict({ ...UTC, city: 'San Diego' }) === 'inside');
+    check('county ground alone (no city) → inside', geoFenceVerdict({ ...UTC, city: null }) === 'inside');
+    check('far county ground (Borrego Springs, no city) → inside', geoFenceVerdict({ ...BORREGO, city: null }) === 'inside');
+    check('Temecula: a resolved non-SD city beats the radius fallback', geoFenceVerdict({ ...TEMECULA, city: 'Temecula' }) === 'outside');
+    check('Phoenix on distance alone (no city) → outside', geoFenceVerdict({ ...PHOENIX, city: null }) === 'outside');
+    check('Los Angeles on distance alone (no city) → outside', geoFenceVerdict({ ...LA, city: null }) === 'outside');
+    const flavored = COMMENTARY_CLIPS.filter(isSdFlavoredClip).map(c => c.id);
+    check('commentary: the San Diego-named clip is flavored', flavored.includes('eve-1'), flavored.join(','));
+    check('commentary: a county-region clip is flavored', flavored.includes('back-1'), flavored.join(','));
+    check('commentary: the county-presuming general clip is flavored', flavored.includes('gen-1'), flavored.join(','));
+    check('commentary: neutral lines stay unflavored', !flavored.includes('gen-3') && !flavored.includes('night-1'), flavored.join(','));
+    check('commentary: neutral lines remain after fencing', COMMENTARY_CLIPS.some(c => !isSdFlavoredClip(c)));
+  }
+
+  suite('GF-1a out-of-area drive: the library story is fenced, live generation serves');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      area: { neighborhood: 'Downtown', city: 'Los Angeles' },
+      candidates: [makeCandidate('Balboa Park', { lat: LA.lat, lng: LA.lng })],
+      library: [{ name: 'Balboa Park', angles: ['landmark_origin'], lat: LA.lat, lng: LA.lng }],
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, LA);
+    for (let i = 0; i < 24 && !world.eventsOf('story_played').some(e => e.payload.subject === 'balboa park'); i++) {
+      await world.clock.advance(5_000);
+    }
+    const played = world.eventsOf('story_played').filter(e => e.payload.subject === 'balboa park');
+    check('the place still gets a story abroad (live generation serves)', played.length >= 1,
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload)));
+    check('the story that served is LIVE, not the shelf row', played.some(p => p.payload.source === 'live'),
+      JSON.stringify(played.map(p => p.payload)));
+    check('the San Diego shelf row never sounded',
+      !audio.log.some(e => typeof e.src === 'string' && e.src.includes('library/balboa-park')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    check('no library-sourced story_played at all',
+      world.eventsOf('story_played').every(e => e.payload.source !== 'library'),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload)));
+    tour.endTour();
+  }
+
+  suite('GF-1b out-of-area silence: no San Diego filler sounds — hosted or legacy');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      area: { neighborhood: 'Downtown', city: 'Los Angeles' },
+      candidates: [],
+      fillers: ["America's Finest City"],
+      hostedFillers: ['Beth-Sarim'],
+      genStoryBehavior: () => {
+        throw new Error('quota');
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio, LA);
+    await world.clock.advance(120_000);
+    check('no filler_played abroad', world.eventsOf('filler_played').length === 0,
+      JSON.stringify(world.eventsOf('filler_played').map(f => f.payload)));
+    check('no filler audio abroad (hosted or legacy)', audio.plays('filler').length === 0,
+      JSON.stringify(audio.log.map(e => e.src)));
+    check('no bridge audio abroad (the legacy pair never fires)', audio.plays('bridge').length === 0,
+      JSON.stringify(audio.log.map(e => e.src)));
+    tour.endTour();
+  }
+
+  suite('GF-1c out-of-area welcome: the shelf intro is fenced, even under a colliding name');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      area: { neighborhood: 'North Park', city: 'Los Angeles' },
+      candidates: [],
+      intros: ['North Park'],
+      greetIntros: ['North Park'],
+      genStoryBehavior: prompt => {
+        if (prompt.includes('NEIGHBORHOOD WELCOME')) throw new Error('live welcome down');
+        return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, LA);
+    await world.clock.advance(60_000);
+    check('the shelf was never even asked for the LA area intro (the gate precedes the fetch)',
+      !world.introFetches.includes('North Park'), JSON.stringify(world.introFetches));
+    check('the banked North Park intro never sounded',
+      !audio.log.some(e => typeof e.src === 'string' && e.src.includes('north-park/neighborhood_intro')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    tour.endTour();
+  }
+
+  suite('GF-1d out-of-area commentary: only neutral clips may sound');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      area: { neighborhood: 'Downtown', city: 'Los Angeles' },
+      candidates: [makeCandidate('Balboa Park', { lat: LA.lat, lng: LA.lng })],
+      library: [{ name: 'Balboa Park', angles: ['landmark_origin'], lat: LA.lat, lng: LA.lng }],
+      // The welcome goes OWED (live down, nothing banked): a
+      // generated landmark queued behind a 12 s live welcome
+      // ages out stale before it can complete, so the welcome
+      // must not hold the slot ahead of it.
+      genStoryBehavior: prompt => {
+        if (prompt.includes('NEIGHBORHOOD WELCOME')) throw new Error('live welcome down');
+        return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, LA);
+    // C-02's shape: complete a story, then run the pipeline dry
+    // so the commentary lane speaks into the gap. The completion
+    // awaited is the LANDMARK story's own — the welcome's
+    // playback also files story_played/story_playback, and
+    // cutting synthesis on the welcome's completion would drop
+    // the landmark mid-flight (its synth resolves at play time),
+    // leaving the commentary gate honestly shut.
+    let completed = false;
+    for (let i = 0; i < 48 && !completed; i++) {
+      await world.clock.advance(5_000);
+      completed = world.eventsOf('story_playback').some(
+        e => e.payload.subject === 'balboa park' && e.payload.completed === true,
+      );
+    }
+    check('GF-1d precondition: the landmark story completed', completed);
+    world.candidates = [];
+    world.genStoryBehavior = async () => { throw new Error('dry'); };
+    world.synthBehavior = async () => { throw new Error('dry'); };
+    let fired = false;
+    for (let i = 0; i < 48 && !fired; i++) {
+      await world.clock.advance(5_000);
+      fired = world.eventsOf('commentary_played').length >= 1 || tour.view().nowPlaying?.kind === 'commentary';
+    }
+    if (fired && world.eventsOf('commentary_played').length === 0) {
+      await world.clock.advance(30_000); // let the clip settle
+    }
+    const cp = world.eventsOf('commentary_played');
+    check('commentary still speaks abroad (the neutral bank remains)', cp.length >= 1, `played=${cp.length}`);
+    const byId = new Map(geoFence.COMMENTARY_CLIPS.map(c => [c.id, c]));
+    check('every clip that sounded abroad is neutral (none San Diego-flavored)',
+      cp.every(e => {
+        const c = byId.get(e.payload.clip_id);
+        return c !== undefined && !geoFence.isSdFlavoredClip(c);
+      }),
+      JSON.stringify(cp.map(e => e.payload.clip_id)));
+    tour.endTour();
+  }
+
+  suite('GF-2a in-area drive: the fence is transparent — shelf welcome and shelf story serve as before');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [makeCandidate('Balboa Park')],
+      library: [{ name: 'Balboa Park', angles: ['landmark_origin'] }],
+      intros: ['University City'],
+      greetIntros: ['University City'],
+      genStoryBehavior: prompt => {
+        if (prompt.includes('NEIGHBORHOOD WELCOME')) throw new Error('live welcome down');
+        return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, UTC);
+    await world.clock.advance(90_000);
+    check('the shelf welcome served in-area (live down → the greeting variant)',
+      audio.log.some(e => typeof e.src === 'string' && e.src.includes('university-city/neighborhood_intro-greet')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    check('the shelf story served in-area',
+      world.eventsOf('story_played').some(e => e.payload.subject === 'balboa park' && e.payload.source === 'library'),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload)));
+    tour.endTour();
+  }
+
+  suite('GF-2b in-area silence: the filler pools serve as before');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [],
+      fillers: ["America's Finest City"],
+      hostedFillers: ['Beth-Sarim'],
+      genStoryBehavior: () => {
+        throw new Error('quota');
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio, BALBOA);
+    await world.clock.advance(60_000);
+    const fp = world.eventsOf('filler_played');
+    check('a filler sounds in-area', fp.length >= 1, JSON.stringify(fp.map(f => f.payload)));
+    check('the hosted tier leads in-area', fp.some(f => f.payload.title === 'Beth-Sarim'),
+      JSON.stringify(fp.map(f => f.payload)));
+    tour.endTour();
+  }
+
+  suite('GF-3 thin resolution: no city from the geocoder — county ground still serves the shelf');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      area: { neighborhood: null, city: null },
+      candidates: [makeCandidate('Balboa Park')],
+      library: [{ name: 'Balboa Park', angles: ['landmark_origin'] }],
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, UTC);
+    for (let i = 0; i < 24 && !world.eventsOf('story_played').some(e => e.payload.subject === 'balboa park'); i++) {
+      await world.clock.advance(5_000);
+    }
+    check('the shelf story serves on thin resolution (fail open toward serving)',
+      world.eventsOf('story_played').some(e => e.payload.subject === 'balboa park' && e.payload.source === 'library'),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload)));
     tour.endTour();
   }
 }

@@ -82,8 +82,10 @@ import {
   COMMENTARY_CLIPS,
   COMMENTARY_ENABLED,
   COMMENTARY_MIN_GAP_MS,
+  isSdFlavoredClip,
   type CommentaryTod,
 } from '../content/commentary';
+import { geoFenceVerdict, rowFencedByGeoFence, type GeoFenceVerdict } from './geoFence';
 import {
   CORRIDOR_SEGMENTS,
   corridorProgressM,
@@ -984,6 +986,28 @@ export class Tour {
 
   // Serve machinery (§4)
   private libraryIndex: backend.LibraryIndexEntry[] = [];
+  // Geo-fence (Dec 2, 2026): the verdict for the driver's
+  // current ground, computed on demand from the latest position
+  // and the resolved area — see core/geoFence.ts for the test.
+  // 'outside' bars every home-region ('san-diego'-tagged) row
+  // from serving, in every lane; 'unknown' fails open.
+  private geoVerdict(): GeoFenceVerdict {
+    return geoFenceVerdict({
+      lat: this.position?.lat ?? null,
+      lng: this.position?.lng ?? null,
+      city: this.area.city,
+    });
+  }
+
+  /** True while the driver is confidently outside the home region. */
+  private geoFenced(): boolean {
+    return this.geoVerdict() === 'outside';
+  }
+
+  /** True when the geo-fence bars this library index entry from serving now. */
+  private entryGeoFenced(e: backend.LibraryIndexEntry): boolean {
+    return rowFencedByGeoFence(e.place_key, e.angle, this.geoVerdict());
+  }
   private cycling = false;
   private cycleAgain = false;
   private buffer = new Map<string, BufferedText>();
@@ -2540,6 +2564,11 @@ export class Tour {
     entryPos?: { lat: number; lng: number } | null,
     fitToCrossing = false,
   ): Promise<AudibleItem | null> {
+    // Geo-fence (Dec 2, 2026): the shelf's intros are home-region
+    // rows — in another city they must not serve, even under a
+    // colliding area name. Null here hands the welcome to live
+    // generation, which speaks for the ground the driver is on.
+    if (this.geoFenced()) return null;
     const rows = await this.seams.fetchIntroRows(name);
     // Entry-variant selection (Nov 28, 2026 — the Half-2
     // contract's selection rule): the ENTRY-ANCHORED variant
@@ -3520,6 +3549,7 @@ export class Tour {
           e.place_key === backend.placeKeyOf(segment.displayName) &&
           e.angle !== 'filler' &&
           !INTRO_ANGLES.has(e.angle) &&
+          !this.entryGeoFenced(e) && // geo-fence (Dec 2, 2026)
           !isWovenTwinAngle(e.angle) &&
           !isShortCutAngle(e.angle),
       )
@@ -3985,6 +4015,7 @@ export class Tour {
     const seen = new Set<string>();
     for (const e of this.libraryIndex) {
       if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle) || isWovenTwinAngle(e.angle)) continue;
+      if (this.entryGeoFenced(e)) continue; // fenced rows are not servable supply (Dec 2, 2026)
       if (this.heardTopics.has(e.place_key)) continue;
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
       seen.add(`${e.place_key}|${isShortCutAngle(e.angle) ? e.angle.slice(0, -SHORT_CUT_SUFFIX.length) : e.angle}`);
@@ -4033,6 +4064,11 @@ export class Tour {
     entry: backend.LibraryIndexEntry,
     tier1: boolean,
   ): Promise<AudibleItem | null> {
+    // Geo-fence backstop (Dec 2, 2026): every lane that builds an
+    // item from a shelf entry passes through here (the serve
+    // cycle, the portal discharge), so a fenced entry builds
+    // nothing even if a selection path upstream missed the gate.
+    if (this.entryGeoFenced(entry)) return null;
     const serveEntry = this.versionedEntry(entry);
     const row = await this.seams.fetchLibraryRow(serveEntry.place_key, serveEntry.angle);
     if (!row) return null;
@@ -4111,6 +4147,7 @@ export class Tour {
       )
         continue;
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
+      if (this.entryGeoFenced(e)) continue; // geo-fence (Dec 2, 2026): no home rows abroad
       if (this.heardTopics.has(e.place_key)) continue;
       if ((this.toldCount.get(e.place_key) ?? 0) > 0) continue;
       if (this.dealtAngles.get(e.place_key)?.has(e.angle)) continue;
@@ -4150,7 +4187,7 @@ export class Tour {
     const entry = this.libraryIndex.find(
       e => e.place_key === ob.targetKey && e.angle === ob.targetAngle,
     );
-    if (!entry || this.subjectBlocked(ob.targetKey, null)) {
+    if (!entry || this.entryGeoFenced(entry) || this.subjectBlocked(ob.targetKey, null)) {
       // The payload became unservable after the house
       // committed (dealt elsewhere, dropped, row gone). The
       // gate did its work at commit time; release the slot
@@ -4192,6 +4229,7 @@ export class Tour {
       e.place_key === key &&
       e.angle !== 'filler' &&
       !INTRO_ANGLES.has(e.angle) &&
+      !this.entryGeoFenced(e) && // geo-fence (Dec 2, 2026): home rows never serve abroad
       !isWovenTwinAngle(e.angle) &&
       // A short cut is never picked AS an angle: left in
       // the find, the rotation would deal full and short
@@ -4361,6 +4399,11 @@ export class Tour {
    * no — the live area-story lane keeps its long-tail behavior.
    */
   private areaHasShelfIntro(name: string): boolean {
+    // Geo-fence (Dec 2, 2026): abroad, the shelf intro cannot
+    // serve (shelfIntroItem is gated), so it must not stand the
+    // live area story down either — the answer is "no shelf
+    // intro can serve here", and the live lane keeps the ground.
+    if (this.geoFenced()) return false;
     const written = backend.normalizePlaceKey(name);
     const spoken = backend.placeKeyOf(name);
     return this.libraryIndex.some(
@@ -6060,7 +6103,7 @@ export class Tour {
           // serve path as a standalone serve, which is exactly
           // what the ruling forbids.
           if (isHousePlaceName(candidate.name)) continue;
-          if (this.libraryIndex.some(e => e.place_key === key)) continue; // banked beats generated
+          if (this.libraryIndex.some(e => e.place_key === key && !this.entryGeoFenced(e))) continue; // banked beats generated — unless the banked row is geo-fenced here (Dec 2, 2026)
           // Fit check (Nov 1): banked text is a generation spend
           // too — do not bank a story whose projected start (one
           // story deeper than the serve path, S9's depth) already
@@ -6381,6 +6424,17 @@ export class Tour {
     let enqueued = false;
     try {
       const unspent = this.fillerOrder.filter(f => !this.fillerSpent.has(f.placeKey));
+      // Geo-fence (Dec 2, 2026): the filler pools are library
+      // rows, home-tagged like the rest of the shelf — abroad,
+      // only unclaimed rows may fire (today: none; every filler
+      // on the shelf is a San Diego telling). Fencing is a
+      // pick-time filter, never a spend and never a stand-down:
+      // the entries stay unspent, and driving home re-arms them.
+      const verdict = this.geoVerdict();
+      const servableUnspent =
+        verdict === 'outside'
+          ? unspent.filter(f => !rowFencedByGeoFence(f.placeKey, 'filler', verdict))
+          : unspent;
       // F3's one exception: after a failed opening with debt
       // outstanding, a pair may attempt while the latch is not
       // earned (unearned, or lost mid-tour with a failed opening)
@@ -6399,7 +6453,9 @@ export class Tour {
       // the unlock proof is a bridge+filler pair by construction,
       // so it keeps the legacy pair.
       if (!proofPath) {
-        const hosted = this.readyHosted()[0];
+        const hosted = this.readyHosted().find(
+          f => !rowFencedByGeoFence(f.placeKey, 'filler_hosted', verdict),
+        );
         if (hosted) {
           const hostedItem = this.makeItem({
             kind: 'filler',
@@ -6426,11 +6482,17 @@ export class Tour {
         this.maybeTopUpHosted();
       }
 
-      if (unspent.length === 0) {
-        // Legacy pool spent. The lane stands down (F10) only when
+      if (servableUnspent.length === 0) {
+        // Legacy pool spent — or, abroad, wholly geo-fenced. The
+        // lane stands down (F10) only on genuine exhaustion: when
         // the hosted tier is spent too; hosted segments still
-        // pinning keep the lane armed for a later fire.
-        if (this.hostedOrder.every(f => this.fillerSpent.has(f.placeKey))) {
+        // pinning keep the lane armed for a later fire. A fenced
+        // pool is NOT exhaustion — the verdict lifts when the
+        // driver comes home, so the lane must stay armed.
+        if (
+          verdict !== 'outside' &&
+          this.hostedOrder.every(f => this.fillerSpent.has(f.placeKey))
+        ) {
           this.laneStoodDown = true;
         }
         return;
@@ -6439,7 +6501,7 @@ export class Tour {
       const region: FillerRegion | null = this.position
         ? resolveFillerRegion(this.position.lat, this.position.lng)
         : null;
-      const ordered = orderFillersForRegion(unspent, region, f =>
+      const ordered = orderFillersForRegion(servableUnspent, region, f =>
         fillerTagsForTitle(f.title),
       );
       const filler = ordered[0];
@@ -6611,7 +6673,13 @@ export class Tour {
     const hour = new Date(this.clock.now()).getHours();
     const tod: CommentaryTod =
       hour >= 5 && hour < 11 ? 'morning' : hour >= 11 && hour < 17 ? 'afternoon' : hour >= 17 && hour < 21 ? 'evening' : 'night';
-    const unspent = COMMENTARY_CLIPS.filter(c => !this.commentarySpent.has(c.id));
+    // Geo-fence (Dec 2, 2026): San Diego-flavored clips (flagged,
+    // or carrying a county-region tag) never sound abroad; the
+    // neutral lines remain the bank's voice in any city.
+    const fenced = this.geoFenced();
+    const unspent = COMMENTARY_CLIPS.filter(
+      c => !this.commentarySpent.has(c.id) && !(fenced && isSdFlavoredClip(c)),
+    );
     if (unspent.length === 0) return;
     // Prefer clips matching this region / this hour; general clips
     // are the standing fallback; mismatched tagged clips sit last.

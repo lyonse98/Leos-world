@@ -24,6 +24,26 @@ export interface CommentaryClip {
   durationSec: number;
   region?: FillerRegion;
   tod?: CommentaryTod;
+  /**
+   * San Diego-flavored (geo-fence, Dec 2, 2026): the line speaks
+   * of THIS city/county — naming it, or presuming its ground —
+   * so it must not sound in another city. A region-tagged clip
+   * is flavored by construction (the FillerRegion map is San
+   * Diego County's own geography) and needs no mark here; this
+   * flag is for the untagged lines whose text still presumes
+   * home ground. Neutral lines stay unmarked and remain
+   * available anywhere. See isSdFlavoredClip.
+   */
+  sdFlavored?: boolean;
+}
+
+/**
+ * Whether a clip is San Diego-flavored for the geo-fence: its
+ * explicit flag, or any county-region tag (the regions ARE San
+ * Diego County's — a coast/north/central line is a home line).
+ */
+export function isSdFlavoredClip(clip: CommentaryClip): boolean {
+  return clip.sdFlavored === true || clip.region !== undefined;
 }
 
 /** Code-level master switch. The bucket kill-switch
@@ -36,7 +56,7 @@ export const COMMENTARY_MIN_GAP_MS = 240_000;
 
 export const COMMENTARY_CLIPS: CommentaryClip[] = [
   // ---- general presence (any region, any hour) ----
-  { id: 'gen-1', text: "Still with me? Good. This county just keeps unfolding.", path: 'miles/commentary/gen-1.wav', durationSec: 4.9 },
+  { id: 'gen-1', text: "Still with me? Good. This county just keeps unfolding.", path: 'miles/commentary/gen-1.wav', durationSec: 4.9, sdFlavored: true },
   { id: 'gen-2', text: "I could drive these roads every day and still find something new. That's the whole point, really.", path: 'miles/commentary/gen-2.wav', durationSec: 5.8 },
   { id: 'gen-3', text: "Plenty of road left. Plenty of stories on it, too.", path: 'miles/commentary/gen-3.wav', durationSec: 3.7 },
   { id: 'gen-4', text: "Some of these, honestly, I think about for days after.", path: 'miles/commentary/gen-4.wav', durationSec: 4.1 },
@@ -58,8 +78,8 @@ export const COMMENTARY_CLIPS: CommentaryClip[] = [
   // ---- time-of-day aware ----
   { id: 'morn-1', text: "Morning miles are the best miles. Everything's still possible.", path: 'miles/commentary/morn-1.wav', durationSec: 3.6, tod: 'morning' },
   { id: 'morn-2', text: "Early light like this — the city's not done waking up, but we are.", path: 'miles/commentary/morn-2.wav', durationSec: 4.6, tod: 'morning' },
-  { id: 'aft-1', text: "Middle of the day, middle of the county. Not a bad place to be.", path: 'miles/commentary/aft-1.wav', durationSec: 4.8, tod: 'afternoon' },
-  { id: 'eve-1', text: "Golden hour. San Diego shows off a little at golden hour — can't blame it.", path: 'miles/commentary/eve-1.wav', durationSec: 5.9, tod: 'evening' },
+  { id: 'aft-1', text: "Middle of the day, middle of the county. Not a bad place to be.", path: 'miles/commentary/aft-1.wav', durationSec: 4.8, tod: 'afternoon', sdFlavored: true },
+  { id: 'eve-1', text: "Golden hour. San Diego shows off a little at golden hour — can't blame it.", path: 'miles/commentary/eve-1.wav', durationSec: 5.9, tod: 'evening', sdFlavored: true },
   { id: 'eve-2', text: "Evening's coming on. Stories land different in this light, I think.", path: 'miles/commentary/eve-2.wav', durationSec: 5.3, tod: 'evening' },
   { id: 'night-1', text: "Night driving changes the stories. Everything's closer in, somehow.", path: 'miles/commentary/night-1.wav', durationSec: 5.4, tod: 'night' },
 ];
