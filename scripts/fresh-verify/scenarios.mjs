@@ -10657,7 +10657,12 @@ export async function runScenarios(Tour, extras) {
   {
     const { geoFenceVerdict, rowFencedByGeoFence, regionForStory, STORY_REGIONS, HOME_REGION, COMMENTARY_CLIPS, isSdFlavoredClip } = geoFence;
     check('the home region is san-diego', HOME_REGION === 'san-diego');
-    check('every registered shelf row carries the tag (4,936)', Object.keys(STORY_REGIONS).length === 4936, `count=${Object.keys(STORY_REGIONS).length}`);
+    // The census moves with production: 4,936 at the geo-fence
+    // build, 5,014 after the same day's spine-depth tranche
+    // registered its 78 rows (all san-diego) and the map was
+    // regenerated. The assertion's teeth are the equality
+    // itself — map and CSV registration must never drift.
+    check('every registered shelf row carries the tag (5,014)', Object.keys(STORY_REGIONS).length === 5014, `count=${Object.keys(STORY_REGIONS).length}`);
     check('a shelf story reads back san-diego', regionForStory('balboa park', 'landmark_origin') === 'san-diego');
     check('a shelf filler reads back san-diego', regionForStory("america's finest city", 'filler') === 'san-diego');
     check('a hosted filler reads back san-diego', regionForStory('beth-sarim', 'filler_hosted') === 'san-diego');
