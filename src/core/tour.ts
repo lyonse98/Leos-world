@@ -2256,8 +2256,48 @@ export class Tour {
       const shelf = await this.shelfIntroItem(name, false, heardIntro, entryFix);
       if (this.phase !== 'active') return;
       if (shelf) {
+        // Freeway form discipline (Dec 2, 2026 — Erik's
+        // ruling): at freeway pace a full-length opening
+        // welcome can be outdated by its own ending — the
+        // fitted form wins whenever the projected crossing
+        // is shorter than the wait plus the full form's own
+        // span (see fitOpeningWelcomeForm). Surface pace is
+        // untouched: the window there dwarfs any telling.
+        const fitted = await this.fitOpeningWelcomeForm(name, shelf, entryFix, heardIntro);
+        if (this.phase !== 'active') return;
         this.welcomeState = 'ready';
-        this.pendingWelcome = shelf;
+        this.pendingWelcome = fitted;
+        this.afterDebtChange();
+        return;
+      }
+      // The forced first intro (Dec 2, 2026 — Erik's ruling:
+      // "the first neighborhood welcome intro should be
+      // forced even if its super brief just to situate a
+      // user"). Every higher rung has missed — live failed
+      // or missed its deadline, and the variant-aware shelf
+      // fallback returned null (the heard-crossday-with-no-
+      // greeting-variant case above all). Before the opening
+      // resolves into the owed/cooldown path with NO
+      // situating at all, the floor serves the briefest
+      // honest shelf form for the start area (see
+      // shelfFloorIntroItem). The situating outranks the
+      // anti-repeat doctrine for the FIRST intro only; the
+      // owed machinery below stands unchanged for an area
+      // the shelf holds nothing for (and for a geo-fenced
+      // start, where the shelf is another city's and live
+      // was its only honest voice).
+      const floor = await this.shelfFloorIntroItem(name, entryFix, heardIntro);
+      if (this.phase !== 'active') return;
+      if (floor) {
+        this.emit('welcome_floor_served', {
+          subject: `welcome:${name.toLowerCase()}`,
+          angle: floor.item.angleOf ?? null,
+          form: floor.form,
+          heard_crossday: heardIntro,
+          freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+        });
+        this.welcomeState = 'ready';
+        this.pendingWelcome = floor.item;
         this.afterDebtChange();
         return;
       }
@@ -2699,6 +2739,115 @@ export class Tour {
   }
 
   /**
+   * The forced first intro's floor (Dec 2, 2026 — Erik's
+   * ruling): the LAST rung of the opening welcome cascade,
+   * reached only when live missed and the variant-aware
+   * shelf fallback (shelfIntroItem) returned null. The
+   * opening must never resolve with no situating at all, so
+   * the floor serves a BRIEF form for the start area from
+   * the shelf side — it never waits on live generation.
+   *
+   * The cascade, first available wins:
+   *  1. the entry variant's short cut — the briefest
+   *     entry-anchored form;
+   *  2. a base variant's short cut (the heard-state's own
+   *     variant first: plain's cut for a heard intro, the
+   *     greeting's cut otherwise);
+   *  3. the entry variant itself — the fitted form, written
+   *     to stay true across the whole crossing;
+   *  4. the briefest base row (greet/plain) by duration.
+   * Rung 4 is where Erik's ruling bites: when the floor's
+   * only material is a telling the driver heard cross-day
+   * (the fallback's deliberate null), the briefest form
+   * still serves — the situating outranks the anti-repeat
+   * doctrine for the FIRST intro only. Rungs 1–3 are why a
+   * full-length form can never win at freeway pace while
+   * any brief or fitted form exists; rung 4 fires at any
+   * pace when it is the only material, because the floor's
+   * invariant is never-nothing (the degenerate case files
+   * itself in telemetry: form 'briefest' + freeway_pace).
+   *
+   * The geo-fence stands: in another city the shelf is not
+   * this ground's to give, so the floor returns null and
+   * the owed machinery keeps the start — live was that
+   * city's only honest voice. Null likewise when the shelf
+   * holds no intro material for the area at all.
+   */
+  private async shelfFloorIntroItem(
+    name: string,
+    entryPos?: { lat: number; lng: number } | null,
+    heardIntro = false,
+  ): Promise<{ item: AudibleItem; form: string } | null> {
+    if (this.geoFenced()) return null;
+    const rows = await this.seams.fetchIntroRows(name);
+    const bases: { row: backend.LibraryRow; variant: 'entry' | 'greet' | 'plain' }[] = [];
+    if (rows.entry?.audio_path) bases.push({ row: rows.entry, variant: 'entry' });
+    if (rows.greet?.audio_path) bases.push({ row: rows.greet, variant: 'greet' });
+    if (rows.plain?.audio_path) bases.push({ row: rows.plain, variant: 'plain' });
+    if (bases.length === 0) return null;
+    const durationOf = (row: backend.LibraryRow): number =>
+      shortCutDurationSecFor(row.place_key, row.angle) ?? estimateSpeechDurationS(row.story_text);
+    // Short-cut twins, discovered through the index exactly
+    // as shelfIntroItem's fit forcing discovers them.
+    const cuts: { row: backend.LibraryRow; variant: 'entry' | 'greet' | 'plain' }[] = [];
+    for (const base of bases) {
+      const twin = this.libraryIndex.find(
+        e => e.place_key === base.row.place_key && e.angle === base.row.angle + SHORT_CUT_SUFFIX,
+      );
+      if (!twin) continue;
+      const cutRow = await this.seams.fetchLibraryRow(twin.place_key, twin.angle);
+      if (cutRow?.audio_path) cuts.push({ row: cutRow, variant: base.variant });
+    }
+    const pick = (
+      row: backend.LibraryRow,
+      form: string,
+    ): { item: AudibleItem; form: string } | null => {
+      const item = this.makeItem({
+        kind: 'story',
+        label: `Welcome to ${name}`,
+        source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path as string) },
+        durationSec: durationOf(row),
+        onSettle: rec => this.onStorySettle(item, rec),
+        story: {
+          subject: `welcome:${name.toLowerCase()}`,
+          angleOf: row.angle,
+          storySource: 'library',
+          // The entry register, exactly as shelfIntroItem
+          // anchors it: an entry-family row judges from the
+          // entry point; any other floor row from its pin.
+          anchor:
+            isEntryWelcomeAngle(row.angle) && entryPos
+              ? { lat: entryPos.lat, lng: entryPos.lng }
+              : { lat: row.lat, lng: row.lng },
+          regionAnchored: true,
+          ...(entryPos ? { entryAnchor: { lat: entryPos.lat, lng: entryPos.lng } } : {}),
+          generatedAt: this.clock.now(),
+          text: row.story_text,
+          reserved: true,
+          deferrable: false,
+        },
+      });
+      return { item, form };
+    };
+    const entryCut = cuts.find(c => c.variant === 'entry');
+    if (entryCut) return pick(entryCut.row, 'entry_cut');
+    const variantOrder: ('entry' | 'greet' | 'plain')[] = heardIntro
+      ? ['plain', 'greet', 'entry']
+      : ['greet', 'plain', 'entry'];
+    for (const variant of variantOrder) {
+      const cut = cuts.find(c => c.variant === variant);
+      if (cut) return pick(cut.row, 'cut');
+    }
+    const entryBase = bases.find(b => b.variant === 'entry');
+    if (entryBase) return pick(entryBase.row, 'entry');
+    const briefest = bases
+      .filter(b => b.variant !== 'entry')
+      .sort((a, b) => durationOf(a.row) - durationOf(b.row))[0];
+    if (briefest) return pick(briefest.row, 'briefest');
+    return null;
+  }
+
+  /**
    * Has this listener heard the area's intro on a previous day?
    * The cross-day ledger files tellings under the item's label
    * (recordHeard): a WELCOME telling lands as 'Welcome to X',
@@ -2917,6 +3066,70 @@ export class Tour {
       entryPos: { lat: this.position.lat, lng: this.position.lng },
     };
     void this.serveOwedWelcome();
+  }
+
+  /**
+   * Fit the OPENING welcome's form to its crossing (Dec 2,
+   * 2026 — Erik's highway refinement, strengthening the
+   * Dec 1 fit for the opening): on the highway, a long
+   * neighborhood welcome is outdated by its own ending —
+   * the driver has blown through the neighborhood before
+   * the telling (and its end-loaded "welcome") lands. The
+   * Dec 1 fit prices the QUEUE WAIT against the crossing;
+   * the opening's wait is only the greeting/opener debt,
+   * so the test here adds the full form's OWN span: when
+   * wait + span overruns the crossing that remains (the
+   * footprint's span less the ground covered from the
+   * entry fix, priced at the judge's smoothed speed), the
+   * fitted form — the entry variant, else the short cut,
+   * via shelfIntroItem's fit selection — serves instead.
+   * At surface pace the window dwarfs any telling, so the
+   * full form stands exactly as before. Live opening
+   * welcomes are untouched: they keep their conversion
+   * rescues, as Dec 1 ruled. The swap files the same
+   * welcome_form_fitted event as the mid-tour fit, with
+   * span_s and opening fields added so field diagnoses can
+   * tell the two fits apart.
+   */
+  private async fitOpeningWelcomeForm(
+    name: string,
+    item: AudibleItem,
+    entryPos?: { lat: number; lng: number } | null,
+    heardIntro = false,
+  ): Promise<AudibleItem> {
+    if (item.storySource !== 'library') return item;
+    if (item.framing === 'passby' || isEntryWelcomeAngle(item.angleOf)) return item;
+    if (isShortCutAngle(item.angleOf ?? '')) return item;
+    if (!this.position) return item;
+    const judgeSpeed = this.welcomeJudgeSpeedMps();
+    if (judgeSpeed < 1) return item;
+    let waitSec = 0;
+    const sounding = this.player.current;
+    if (sounding) {
+      const stamp = this.soundStamps.get(sounding.id);
+      waitSec = stamp
+        ? Math.max(0, sounding.durationSec - (this.clock.now() - stamp.at) / 1000)
+        : sounding.durationSec;
+    }
+    const waiting = this.player.waitingStory;
+    if (waiting && waiting !== item) waitSec += waiting.durationSec;
+    const traveledM = entryPos
+      ? calculateDistance(entryPos.lat, entryPos.lng, this.position.lat, this.position.lng)
+      : 0;
+    const windowSec = Math.max(0, 2 * WELCOME_FOOTPRINT_RADIUS_M - traveledM) / judgeSpeed;
+    if (waitSec + item.durationSec <= windowSec) return item;
+    const fitted = await this.shelfIntroItem(name, false, heardIntro, entryPos, true);
+    if (!fitted || fitted.angleOf === item.angleOf) return item;
+    this.emit('welcome_form_fitted', {
+      subject: `welcome:${name.toLowerCase()}`,
+      from_angle: item.angleOf ?? null,
+      to_angle: fitted.angleOf ?? null,
+      wait_s: Math.round(waitSec),
+      window_s: Math.round(windowSec),
+      span_s: Math.round(item.durationSec),
+      opening: true,
+    });
+    return fitted;
   }
 
   /**

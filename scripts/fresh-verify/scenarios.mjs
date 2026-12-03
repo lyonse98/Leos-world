@@ -2551,8 +2551,8 @@ export async function runScenarios(Tour, extras) {
     check('no welcome committed when neither live nor shelf can serve',
       welcomePlayed(world, 'welcome:university city').length === 0,
       JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
-    check('the fallback still consulted the shelf before giving up',
-      world.introFetches.join(',') === 'University City', world.introFetches.join(','));
+    check('the fallback and the floor both consulted the shelf before giving up',
+      world.introFetches.join(',') === 'University City,University City', world.introFetches.join(','));
     check('the opening live attempt was made', welcomePromptsFor(world, 'University City').length === 1,
       `prompts=${welcomePromptsFor(world, 'University City').length}`);
     await world.clock.advance(200_000); // cross the 180 s owed cooldown
@@ -11314,5 +11314,179 @@ export async function runScenarios(Tour, extras) {
       places !== null && places.monthMicroUsd === liveSpend.LIVE_SPEND_POLICY.lookupTextMicroUsd + liveSpend.LIVE_SPEND_POLICY.placesSearchNearbyMicroUsd);
     check('the Places ask still files under the Places surface',
       events.some(e => e.type === 'live_spend_ask' && e.payload.surface === 'places-search-nearby'));
+  }
+
+  // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)
+  // Erik's ruling: the first neighborhood welcome intro is
+  // FORCED — even if super brief — just to situate the user.
+  // The floor is the opening cascade's last rung: live missed
+  // AND the variant-aware shelf fallback nulled → the briefest
+  // honest shelf form serves (a heard-crossday telling
+  // included, for the first intro only). FI-3/FI-4 pin the
+  // highway refinement: at freeway pace the fitted form wins
+  // over a full-length welcome longer than its crossing; at
+  // surface pace the full form stands.
+
+  suite('FI-1 forced floor: live misses + heard-crossday fallback null → the floor serves the briefest form');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, { candidates: [], intros: ['University City'] });
+    // The intro was heard on a previous day; the shelf holds
+    // NO greeting variant, so the variant rule's deliberate
+    // null is the fallback's answer (the pre-floor silence).
+    world.seams.fetchHeardTopics = async () => ['University City'];
+    // Live hangs past the 12 s deadline (the ledger lands
+    // long before the race resolves).
+    world.genStoryBehavior = () =>
+      new Promise(res =>
+        world.clock.setTimeout(
+          () => res('A slow welcome to the neighborhood, arriving after its moment. '.repeat(3)),
+          20_000,
+        ),
+      );
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    const floors = world.eventsOf('welcome_floor_served');
+    check('the floor served exactly once', floors.length === 1,
+      JSON.stringify(floors.map(e => e.payload)));
+    check('the floor form is the briefest base row (the heard telling, re-served by ruling)',
+      floors[0]?.payload.form === 'briefest' && floors[0]?.payload.angle === 'neighborhood_intro' &&
+      floors[0]?.payload.heard_crossday === true,
+      JSON.stringify(floors[0]?.payload));
+    const played = welcomePlayed(world, 'welcome:university city');
+    check('the floor welcome committed, sourced library', played.length === 1 &&
+      played[0]?.payload.source === 'library', JSON.stringify(played.map(e => e.payload)));
+    check('the floor welcome sounded to completion',
+      world.eventsOf('story_playback').some(e => e.payload.subject === 'welcome:university city' && e.payload.sounded === true));
+    check('the banked intro audio is what played',
+      audio.log.some(e => typeof e.src === 'string' && e.src.endsWith('library/university-city/neighborhood_intro.wav')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    await world.clock.advance(220_000); // far past the 180 s owed cooldown
+    check('no owed retry follows a floor serve (the opening is discharged)',
+      welcomePromptsFor(world, 'University City').length === 1,
+      `prompts=${welcomePromptsFor(world, 'University City').length}`);
+    check('the tour itself is unharmed', tour.view().phase === 'active', tour.view().phase);
+    tour.endTour();
+  }
+
+  suite('FI-2 forced floor cascade: a short cut on the shelf beats the heard full telling');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [],
+      intros: ['University City'],
+      library: [{ name: 'University City', angles: ['neighborhood_intro (short cut)'], lat: UTC.lat, lng: UTC.lng }],
+    });
+    world.seams.fetchHeardTopics = async () => ['University City'];
+    world.genStoryBehavior = () =>
+      new Promise(res =>
+        world.clock.setTimeout(
+          () => res('A slow welcome to the neighborhood, arriving after its moment. '.repeat(3)),
+          20_000,
+        ),
+      );
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    const floors = world.eventsOf('welcome_floor_served');
+    check('the floor served the short cut, not the full telling',
+      floors.length === 1 && floors[0]?.payload.form === 'cut' &&
+      floors[0]?.payload.angle === 'neighborhood_intro (short cut)',
+      JSON.stringify(floors.map(e => e.payload)));
+    const played = welcomePlayed(world, 'welcome:university city');
+    check('the committed welcome is the cut (telemetry angle)',
+      played.length === 1 && played[0]?.payload.angle === 'neighborhood_intro (short cut)',
+      JSON.stringify(played.map(e => e.payload)));
+    check('the cut audio played; the heard full telling never did',
+      audio.log.some(e => typeof e.src === 'string' && e.src.includes('neighborhood_intro (short cut).wav')) &&
+      !audio.log.some(e => typeof e.src === 'string' && e.src.endsWith('library/university-city/neighborhood_intro.wav')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    check('the floor welcome sounded to completion',
+      world.eventsOf('story_playback').some(e => e.payload.subject === 'welcome:university city' && e.payload.sounded === true));
+    tour.endTour();
+  }
+
+  suite('FI-3 opening form fit: at freeway pace the entry variant beats a full welcome longer than its crossing');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [],
+      intros: ['University City'],
+      entryIntros: ['University City'],
+    });
+    // Live fails outright: the shelf fallback serves — and
+    // the plain intro (~150 s of text) is longer than the
+    // whole freeway crossing of the footprint (~86 s at
+    // 28 m/s), so the fitted entry form must win.
+    world.genStoryBehavior = () => {
+      throw new Error('story quota tripped');
+    };
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, UTC, 28);
+    await world.clock.advance(60_000);
+    const played = welcomePlayed(world, 'welcome:university city');
+    check('the fitted ENTRY variant committed, not the full plain form',
+      played.length === 1 && played[0]?.payload.angle === 'neighborhood_intro_entry',
+      JSON.stringify(played.map(e => e.payload)));
+    const fitted = world.eventsOf('welcome_form_fitted').filter(e => e.payload.subject === 'welcome:university city');
+    check('welcome_form_fitted filed for the opening (plain → entry)',
+      fitted.length === 1 && fitted[0].payload.opening === true &&
+      fitted[0].payload.from_angle === 'neighborhood_intro' &&
+      fitted[0].payload.to_angle === 'neighborhood_intro_entry',
+      JSON.stringify(fitted.map(e => e.payload)));
+    check('the floor never fired (a higher rung served)',
+      world.eventsOf('welcome_floor_served').length === 0);
+    check('the entry audio played; the plain audio never did',
+      audio.log.some(e => typeof e.src === 'string' && e.src.includes('neighborhood_intro_entry.wav')) &&
+      !audio.log.some(e => typeof e.src === 'string' && e.src.endsWith('library/university-city/neighborhood_intro.wav')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    check('the fitted welcome sounded to completion',
+      world.eventsOf('story_playback').some(e => e.payload.subject === 'welcome:university city' && e.payload.sounded === true));
+    tour.endTour();
+  }
+
+  suite('FI-4 opening form fit: at surface pace the full welcome stands unchanged');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [],
+      intros: ['University City'],
+      entryIntros: ['University City'],
+    });
+    world.genStoryBehavior = () => {
+      throw new Error('story quota tripped');
+    };
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio); // surface pace, 8 m/s
+    const played = welcomePlayed(world, 'welcome:university city');
+    check('the full plain form committed at surface pace',
+      played.length === 1 && played[0]?.payload.angle === 'neighborhood_intro',
+      JSON.stringify(played.map(e => e.payload)));
+    check('no opening fit was filed', world.eventsOf('welcome_form_fitted').length === 0,
+      JSON.stringify(world.eventsOf('welcome_form_fitted').map(e => e.payload)));
+    check('the floor never fired', world.eventsOf('welcome_floor_served').length === 0);
+    check('the plain audio played; the entry audio never did',
+      audio.log.some(e => typeof e.src === 'string' && e.src.endsWith('library/university-city/neighborhood_intro.wav')) &&
+      !audio.log.some(e => typeof e.src === 'string' && e.src.includes('neighborhood_intro_entry.wav')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    tour.endTour();
+  }
+
+  suite('FI-5 forced floor: silent when a higher rung serves (live wins, heard ledger standing)');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, { candidates: [], intros: ['University City'] });
+    // The floor's prime case — a heard intro with no greeting
+    // variant — but live lands inside its deadline, so no
+    // lower rung is ever reached.
+    world.seams.fetchHeardTopics = async () => ['University City'];
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    const played = welcomePlayed(world, 'welcome:university city');
+    check('the live welcome committed', played.length === 1 && played[0]?.payload.source === 'live',
+      JSON.stringify(played.map(e => e.payload)));
+    check('the floor never fired', world.eventsOf('welcome_floor_served').length === 0);
+    check('the shelf was never consulted at all', world.introFetches.length === 0,
+      world.introFetches.join(','));
+    tour.endTour();
   }
 }
