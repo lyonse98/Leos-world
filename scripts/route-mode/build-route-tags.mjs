@@ -18,8 +18,23 @@
 // ingest path); re-run by hand only for a tags-only change. The
 // known remainder: stories the APP itself promotes at runtime
 // (gap-fill) gain tags only when the next pipeline regen runs.
+//
+// TEXT-IDENTITY GATE (Dec 2, 2026 — the duplicate-content data
+// repair; fail-closed, the build-story-regions pattern): the
+// registry story-text-hashes.json sits beside the CSV (the
+// workspace layout) and carries the md5 of every registered
+// row's story_text, maintained by the standing audit
+// (scripts/route-mode/audit-duplicates.mjs --write-hashes).
+// This regen ABORTS when: the registry is missing, its key set
+// differs from the CSV's (a registration with no hash, or a
+// hash with no registration), one text md5 sits under two
+// different place_keys (the seat-by-copy defect), or two
+// angles of one place share an md5 (the fake-greet defect).
+// A tranche that adds or re-texts rows refreshes the registry
+// from the library first — the gate is the registration
+// discipline, not a report.
 
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -79,6 +94,53 @@ function parseCsv(text) {
 }
 
 const rows = parseCsv(readFileSync(csvPath, 'utf8'));
+
+// ── Text-identity gate (Dec 2, 2026; see the header) ────────
+{
+  const registryPath = join(dirname(csvPath), 'story-text-hashes.json');
+  if (!existsSync(registryPath)) {
+    throw new Error(
+      `route-tags: text-identity registry missing (${registryPath}) — ` +
+        'run scripts/route-mode/audit-duplicates.mjs --write-hashes against the library first',
+    );
+  }
+  const registry = JSON.parse(readFileSync(registryPath, 'utf8'));
+  const csvKeys = new Set(rows.map(r => `${r.place_key}|${r.angle}`));
+  const regKeys = new Set(Object.keys(registry));
+  const unhashed = [...csvKeys].filter(k => !regKeys.has(k));
+  const unregistered = [...regKeys].filter(k => !csvKeys.has(k));
+  if (unhashed.length > 0 || unregistered.length > 0) {
+    throw new Error(
+      `route-tags: text-identity registry out of sync with the CSV — ` +
+        `${unhashed.length} registration(s) with no hash (e.g. ${unhashed[0] ?? '—'}), ` +
+        `${unregistered.length} hash(es) with no registration (e.g. ${unregistered[0] ?? '—'}); ` +
+        'refresh the registry with audit-duplicates.mjs --write-hashes',
+    );
+  }
+  const byMd5 = new Map();
+  for (const [key, md5] of Object.entries(registry)) {
+    const list = byMd5.get(md5) ?? [];
+    list.push(key);
+    byMd5.set(md5, list);
+  }
+  for (const [md5, keys] of byMd5) {
+    if (keys.length < 2) continue;
+    const places = new Set(keys.map(k => k.slice(0, k.indexOf('|'))));
+    if (places.size > 1) {
+      throw new Error(
+        `route-tags: text-identity gate — one text (md5 ${md5}) is registered under ` +
+          `${places.size} different place_keys: ${keys.join(', ')}. ` +
+          'A text seats under exactly one place_key; retire the duplicate registration (Dec 2, 2026 repair).',
+      );
+    }
+    throw new Error(
+      `route-tags: text-identity gate — one text (md5 ${md5}) is registered under ` +
+        `two angles of one place: ${keys.join(', ')}. ` +
+        'Angles of a place must be distinct tellings; retire the copy registration (Dec 2, 2026 repair).',
+    );
+  }
+}
+
 const entries = [];
 for (const r of rows) {
   const topics = (r.topics ?? '')
