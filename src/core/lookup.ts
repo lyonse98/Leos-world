@@ -56,6 +56,47 @@
 // A question that NAMES its subject never triggers the
 // interview — identity match answers directly, as before.
 //
+// THE SEAT FIXES + THE PROFILE/SHELF WIRING (Dec 3, 2026 —
+// Erik's ruling, verbatim: "Build the 4 fixes + wire profile
+// & shelf in", on the Dec 2 seat audit's fix list, under the
+// final QA shape in ask-miles-qa-final-changes-2026-12-02.md:
+// Google Places supplies the candidates and does the GRADING
+// — its ratings, its order; Miles invents no grade, no
+// composite score, no tripwire — and Miles' engine + the
+// on-device profile shape SELECTION among the candidates and
+// the PRESENTATION):
+//   1. Suggestion-shaped asks GROUND. The near-shape regex
+//      alone let the family fall through to ungrounded model
+//      memory ("where should we eat", the seat's own starter
+//      chip "Where do locals actually go?") — the one path
+//      where invented names and grades were possible.
+//      isSuggestionShapedQuestion is the wider net, and a
+//      suggestion ask is never answered from memory: with a
+//      fix it takes the Places-near path; with an empty pool
+//      it says so plainly; with no fix it asks for one.
+//   2. The seat's near call carries its OWN Places type set
+//      (SEAT_NEAR_TYPES in facts.ts — food/drink included);
+//      the shared STORY_TYPES fence is untouched.
+//   3. Quality claims are FENCED to Places' evidence, twice:
+//      the briefing (LOOKUP_RULES) binds the composition's
+//      quality language to the returned ratings, and a
+//      post-composition check (unsupportedQualityClaim)
+//      refuses a composed answer whose numbers or superlatives
+//      the evidence doesn't carry — the mechanical list,
+//      true by construction, serves instead.
+//   4. Google is NAMED wherever its numbers appear — the
+//      facts forms, the fallback list, and the briefing the
+//      spoken prose is composed under alike.
+//   5/6. The wiring: the seat reads the on-device profile's
+//      DECLARED tastes (matchInputs — paused reads empty) and
+//      lets them steer which candidate is the pick and how
+//      the answer frames it — never the grades, never the
+//      shown numbers, never the order Places returned. Shelf
+//      places within range join the near pool: a candidate
+//      Miles holds a story about can be the pick, and the
+//      answer carries its story door (the seat's own
+//      more-door, its subject seated for askMore).
+//
 // This module is the seat's engine: a no-tour, no-mode session
 // (context + follow-up thread) over injectable seams, in the
 // codebase's discipline — production deps wire the real
@@ -92,7 +133,13 @@ import {
 } from './backend';
 import { generateAnswerText, generateVisionText, synthesizeSpeech, ttsQuotaTripped } from './gemini';
 import { geoFenceVerdict, type GeoFenceVerdict } from './geoFence';
-import { searchNearbyWithKeyWalk, type Candidate } from './facts';
+import {
+  candidateTopics,
+  searchNearbyWithKeyWalk,
+  SEAT_NEAR_TYPES,
+  type Candidate,
+} from './facts';
+import { matchInputs, OPTION_LABELS } from './profile';
 import {
   createSpendGovernor,
   LIVE_SPEND_POLICY,
@@ -128,6 +175,10 @@ export const LOOKUP_CONFIRM_RADIUS_M = 500;
 export const LOOKUP_AUDIO_MAX_SEC = 90;
 /** A new fix farther than this from the session's anchor ends subject inheritance (spec §3). */
 export const LOOKUP_REANCHOR_M = 500;
+/** The near path's reach (Dec 3, 2026): Places candidates and in-range shelf places are gathered within this radius. */
+export const LOOKUP_NEAR_RADIUS_M = 1200;
+/** How many shelf-only places (no Places row) may join the near pool — the library's own ground, nearest first. */
+export const LOOKUP_NEAR_SHELF_MAX = 4;
 
 /** The scope fence's deflection (spec §4, adopted as drafted). */
 export const LOOKUP_DEFLECTION =
@@ -144,6 +195,24 @@ export const LOOKUP_RESTING_TEXT =
 /** The honest shrug (spec §2): a photo Miles couldn't make out — served once the interview's round is spent. */
 export const LOOKUP_SHRUG_TEXT =
   "I couldn't make that one out from the photo — tell me its name, or type what you're looking at, and I'll take it from there.";
+
+/**
+ * The near path's honest empty (Dec 3, 2026, fix 1): a
+ * suggestion-shaped ask with a fix, but Places returned
+ * nothing and no shelf place stands in range. The seat says
+ * so — it does not compose candidates from memory, which is
+ * the defect this build closes.
+ */
+export const LOOKUP_NO_NEARBY_TEXT =
+  "Nothing on my radar right around here — no listings, and none of my library places within a short walk. Move a little and ask again, or ask me about a place by name and I'll tell you what I know.";
+
+/**
+ * A suggestion-shaped ask with no fix at all (Dec 3, 2026,
+ * fix 1): "around here" has no referent, and the seat will
+ * not invent one — it asks for the ground it needs.
+ */
+export const LOOKUP_NO_FIX_TEXT =
+  "I need to know where you're standing to look around you — let the app see your location, or name the neighborhood and I'll work from that.";
 
 /** The bounded interview's chip ceiling: at most this many candidates are ever offered at once. */
 export const LOOKUP_CHIP_MAX = 3;
@@ -218,9 +287,40 @@ export interface LookupNearbyPlace {
   name: string;
   types: string[];
   rating: number | null;
+  /** Google's review count beside the rating — part of Places' evidence, shown as Google's. */
+  userRatings: number | null;
   address: string | null;
   distanceM: number;
+  /**
+   * Miles holds a story about this place (Dec 3, 2026, the
+   * shelf wiring): the candidate — whether Places returned it
+   * or the shelf itself supplied it — is one of the library's
+   * own places, so it can be the pick and carry its story door.
+   */
+  shelfKnown?: boolean;
 }
+
+/**
+ * The profile's declared tastes, as the seat reads them
+ * (Dec 3, 2026, the profile wiring): the closed vocabularies
+ * of profile.ts — cuisines, drinks, activities, and the
+ * declared story topics. Selection and framing consume these;
+ * nothing else about the profile reaches the seat, and a
+ * paused profile reads as all-empty (matchInputs' rule).
+ */
+export interface LookupProfileInterests {
+  cuisines: string[];
+  drinks: string[];
+  activities: string[];
+  storyTopics: string[];
+}
+
+export const EMPTY_PROFILE_INTERESTS: LookupProfileInterests = {
+  cuisines: [],
+  drinks: [],
+  activities: [],
+  storyTopics: [],
+};
 
 /**
  * How an answer's audio is obtained (Amendment 1): a shelf
@@ -292,6 +392,13 @@ export interface LookupDeps {
   ttsQuotaTripped(): boolean;
   searchPlaceFacts(query: string): Promise<LookupPlaceFacts | null>;
   searchNearby(center: { lat: number; lng: number }, radiusM: number): Promise<LookupNearbyPlace[]>;
+  /**
+   * The on-device profile's declared tastes (Dec 3, 2026).
+   * Optional — an unwired seat selects exactly as it did
+   * before the profile existed (Places' own first candidate,
+   * then shelf knowledge). Read per near ask, never stored.
+   */
+  profileInterests?: () => LookupProfileInterests;
   /** Charge one live call against the shared spend ledger; false = the monthly cap stands. */
   beginSpend(surface: string): boolean;
   emit(type: string, payload: Record<string, unknown>): void;
@@ -339,6 +446,61 @@ export function isFactsShapedQuestion(q: string): boolean {
 /** Near-shaped: the question asks what is around, not about one subject. */
 export function isNearShapedQuestion(q: string): boolean {
   return NEAR_SHAPED_RE.test(q);
+}
+
+/**
+ * The wider net (Dec 3, 2026, fix 1): SUGGESTION-shaped asks —
+ * the family that asks Miles to recommend, point at, or find
+ * a place to eat / drink / go, as opposed to asking ABOUT one
+ * subject. The Dec 2 audit found the near regex alone let
+ * this family fall through to ungrounded model memory —
+ * "where should we eat", "best tacos around", and the seat's
+ * own starter chip "Where do locals actually go?" among them
+ * — the one path where invented names and quality grades
+ * were possible. The class is the fix, not the two strings:
+ * recommendation framing, locals framing, hunger, food/drink
+ * seeking, and quality-word + range-word pairings all count.
+ * The patterns are kept deliberately off the follow-up
+ * fragments ("what about tickets?" is anaphora, not a
+ * suggestion) and off subject questions ("tell me about…"
+ * names its subject and identity match answers it first).
+ */
+const SUGGESTION_RES: readonly RegExp[] = [
+  // "where should we eat", "where can I get coffee", "where do people go"
+  /\bwhere (should|can|could|do|does) (we|i|one|you|people|locals?|the locals)\b/i,
+  // "where do locals actually go?" — where + locals, the starter chip's own shape
+  /\bwhere\b[^.?!]{0,48}\blocals?\b/i,
+  // "locals love / locals go / locals eat" without the where
+  /\blocals?\b[^.?!]{0,32}\b(go|eat|drink|hang|gather|get|like|love|swear)\b/i,
+  // recommendation verbs, outright
+  /\b(recommend|recommendations?|suggestions?|suggest)\b/i,
+  // "looking for a…", "searching for…"
+  /\b(looking|searching) for\b/i,
+  // "somewhere to eat", "a place to drink", "anywhere to sit"
+  /\b(somewhere|anywhere|someplace|any place|a place|places) to (eat|drink|grab|sit|hang|go|try|stay)\b/i,
+  // "i'm hungry", "we're thirsty"
+  /\b(i'?m|i am|we'?re|we are|im) (hungry|thirsty|starving|peckish)\b/i,
+  // "grab some tacos", "find me a coffee", "get lunch"
+  /\b(grab|get|find|fetch)\b[^.?!]{0,24}\b(tacos?|taqueria|pizza|burgers?|sushi|ramen|pho|coffee|espresso|food|lunch|dinner|breakfast|brunch|beer|drinks?|ice cream|dessert|bbq|barbecue|seafood)\b/i,
+  // "best … around", "good … near me", "top … here" — a quality word reaching for a range
+  /\b(best|good|great|top|decent|solid)\b[^.?!]{0,40}\b(near|around|here|nearby|in town)\b/i,
+  // a food/drink noun reaching for a range or a verdict — "tacos nearby", "best tacos", "good coffee here"
+  // ('open' is deliberately NOT a trailing word: "is this bar open?" points at a subject and asks its
+  // fact — proximity and the facts supplement own it, exactly as before this net existed.)
+  /\b(tacos?|taqueria|pizza|pizzeria|burgers?|sushi|ramen|coffee|espresso|cafe|cafes|bakery|bakeries|restaurant|restaurants|bar|bars|brewery|breweries|brunch|breakfast|lunch|dinner|ice cream|dessert|food|seafood|bbq|barbecue)\b[^.?!]{0,24}\b(near|around|here|nearby|best|good)\b/i,
+  // "any tacos near here", "any good places around"
+  /\bany\b[^.?!]{0,24}\b(tacos?|pizza|burgers?|sushi|ramen|coffee|food|places?|spots?|restaurants?|cafes?|bars?)\b[^.?!]{0,16}\b(near|around|here|nearby|open)\b/i,
+];
+
+/**
+ * Suggestion-shaped: the question asks for a recommendation
+ * or a pointer — Places' field of candidates is its ground,
+ * never the model's memory. Near-shaped is the original
+ * subset and stays suggestion-shaped by construction.
+ */
+export function isSuggestionShapedQuestion(q: string): boolean {
+  if (isNearShapedQuestion(q)) return true;
+  return SUGGESTION_RES.some(re => re.test(q));
 }
 
 /** Open tell: "what's this / tell me about it" — the question the existing audio may answer as-is. */
@@ -502,10 +664,12 @@ export function composeFactsLine(facts: LookupPlaceFacts): string {
   if (facts.openNow === true) bits.push('open now');
   if (facts.openNow === false) bits.push('closed right now');
   if (facts.rating !== null) {
+    // Fix 4 (Dec 3, 2026): the numbers are Google's and wear
+    // Google's name wherever they appear.
     bits.push(
       facts.userRatings !== null
-        ? `rated ${facts.rating} from ${facts.userRatings.toLocaleString('en-US')} reviews`
-        : `rated ${facts.rating}`,
+        ? `rated ${facts.rating} on Google, from ${facts.userRatings.toLocaleString('en-US')} reviews`
+        : `rated ${facts.rating} on Google`,
     );
   }
   if (bits.length === 0) return '';
@@ -519,8 +683,8 @@ export function composeFactsText(facts: LookupPlaceFacts): string {
   if (facts.rating !== null) {
     sentences.push(
       facts.userRatings !== null
-        ? `Rated ${facts.rating} from ${facts.userRatings.toLocaleString('en-US')} reviews.`
-        : `Rated ${facts.rating}.`,
+        ? `Rated ${facts.rating} on Google, from ${facts.userRatings.toLocaleString('en-US')} reviews.`
+        : `Rated ${facts.rating} on Google.`,
     );
   }
   if (facts.openNow === true) sentences.push('Open now.');
@@ -715,6 +879,8 @@ function areaLineOf(area: { neighborhood: string | null; city: string | null } |
 const LOOKUP_RULES = `LOOKUP RULES (this surface only — they sit on top of your standing instructions):
 - You are answering a person standing somewhere, phone in hand — not telling a tour story. Target about 110 to 160 words of spoken prose, no lists.
 - Facts come only from the sources given below when sources are given; your own memory may frame and connect but may not originate a date, a name, a number, or a quote. When no sources are given and you are not sure of a fact, say you don't know it and offer the nearest true thing you do know.
+- Ratings and review counts are GOOGLE's grading and Google's only: state them exactly as given, never invent or round one, and name Google when you state one ("rated 4.6 on Google"). Miles invents no grade of his own — no score, no ranking beyond the order the listing itself returned.
+- Quality praise must ride that evidence: call a place the best, top-rated, a favorite, or the pick of the bunch only when it is the highest-rated place in the given list. A place may be recommended for a NON-quality reason — nearest, open now, it fits the walker's tastes, Miles holds its story — and then the reason is what you say, never a grade the evidence doesn't carry.
 - Scope: places and being somewhere — what a thing is, its story, what's near, where locals go, what's on. If the question is not about a place or being somewhere, reply with EXACTLY this line and nothing else: "${LOOKUP_DEFLECTION}"`;
 
 function livePrompt(args: {
@@ -725,28 +891,37 @@ function livePrompt(args: {
   nearby: LookupNearbyPlace[];
   /** The door carry's told-tale briefing (Dec 3, 2026); empty for every non-door session. */
   toldTalesLine?: string;
+  /** The profile briefing (Dec 3, 2026): the walker's declared tastes, framing only; empty with no profile. */
+  profileLine?: string;
+  /** The pick briefing (Dec 3, 2026): the seat's chosen candidate and its non-quality reason; empty off the near path. */
+  pickLine?: string;
 }): string {
   const lines: string[] = [`LOOKUP QUESTION FROM A WALKER: ${args.question}`, '', args.areaLine];
   if (args.subjectName) lines.push(`The question is about: ${args.subjectName}.`);
   if (args.toldTalesLine) lines.push(args.toldTalesLine);
+  if (args.profileLine) lines.push(args.profileLine);
   if (args.facts) {
     const f = args.facts;
     lines.push(
       `PLACE FACTS (from the listing — a source you may use): ${f.name}${f.address ? `, ${f.address}` : ''}` +
-        `${f.rating !== null ? `, rated ${f.rating}` : ''}` +
+        `${f.rating !== null ? `, rated ${f.rating} on Google` : ''}` +
         `${f.openNow === true ? ', open now' : f.openNow === false ? ', closed right now' : ''}` +
         `${f.summary ? `. ${f.summary}` : ''}`,
     );
   }
   if (args.nearby.length > 0) {
-    lines.push('NEARBY PLACES (a source you may use):');
+    lines.push('NEARBY PLACES (a source you may use — the listing’s own order, Google’s ratings):');
     for (const p of args.nearby.slice(0, 6)) {
       lines.push(
         `- ${p.name}${p.types.length ? ` (${p.types[0].replace(/_/g, ' ')})` : ''}` +
-          `${p.rating !== null ? `, rated ${p.rating}` : ''}, ${Math.round(p.distanceM)} m away`,
+          `${p.rating !== null
+            ? `, rated ${p.rating} on Google${p.userRatings != null ? ` from ${p.userRatings.toLocaleString('en-US')} reviews` : ''}`
+            : ''}, ${Math.round(p.distanceM)} m away` +
+          `${p.shelfKnown ? ' — Miles holds a story about this place' : ''}`,
       );
     }
   }
+  if (args.pickLine) lines.push(args.pickLine);
   lines.push('', LOOKUP_RULES);
   return lines.join('\n');
 }
@@ -780,6 +955,286 @@ function condensedPrompt(args: {
  */
 const TOLD_TALE_ACK_NOTE =
   'THE TOUR ALREADY TOLD THIS STORY: the tour this walker just came from already told the story below, in full, minutes ago. Do NOT retell it. Open by briefly acknowledging that they just heard this story on the tour, then answer only what the question asks beyond the telling — a detail or facet the story supports. If the question asks for the telling itself (an open "tell me about this place"), acknowledge the overlap, give a one-sentence essence of the story, and stop.';
+
+// ------------------------------------------------------------ the near pool: selection + the claim fence (Dec 3, 2026)
+
+/**
+ * One row of the near pool: a Places candidate in Google's
+ * order, or one of the library's own places in range. The
+ * two kinds are never merged into one ranking — Places' rows
+ * keep Places' order and Places' numbers exactly; shelf rows
+ * carry no rating at all (Miles does not grade), only the
+ * knowledge that a story stands behind the name.
+ */
+export interface NearCandidate extends LookupNearbyPlace {
+  /** The shelf place this candidate is, when Miles holds its story. */
+  shelfPlace: ShelfPlace | null;
+  /** True when the shelf itself supplied the row (Places returned no row for it). */
+  fromShelf: boolean;
+}
+
+const QUALITY_PRAISE_RE =
+  /\b(best|top[-\s]rated|highest[-\s]rated|finest|greatest|number one|pick of the bunch|most popular|most loved|beloved|favorites?|favourites?)\b|#\s?1\b/i;
+
+/**
+ * Fix 3's enforcement half (the briefing in LOOKUP_RULES is
+ * the other): a composed near answer's quality language is
+ * checked against Places' returned evidence, and anything
+ * the evidence doesn't carry is a violation — the caller
+ * serves the mechanical list instead. Two rules, both
+ * mechanical:
+ *   (1) every stated rating ("rated 4.6", "4.6 stars",
+ *       "4.6/5") must be one of the returned ratings — an
+ *       invented or rounded number is Miles grading, which
+ *       Erik's rule forbids;
+ *   (2) a sentence carrying quality praise (best, top-rated,
+ *       favorite, beloved…) that NAMES a candidate may name
+ *       only a top-rated one — praising the 3.9 as the
+ *       favorite while the 4.8 stands in the same list is
+ *       exactly the contradiction the audit flagged.
+ * Non-quality praise (nearest, open now, fits your tastes,
+ * Miles knows its story) is selection, not grading, and is
+ * not this function's business. Returns the violation, or
+ * null when the text rides the evidence.
+ */
+export function unsupportedQualityClaim(
+  text: string,
+  evidence: readonly { name: string; rating: number | null }[],
+): string | null {
+  const ratings = evidence.map(e => e.rating).filter((r): r is number => r !== null);
+  const stated: number[] = [];
+  for (const m of text.matchAll(/\brated\s+(\d+(?:\.\d+)?)/gi)) stated.push(Number.parseFloat(m[1]));
+  for (const m of text.matchAll(/(\d+(?:\.\d+)?)\s*(?:\/\s*5\b|stars?\b)/gi)) {
+    stated.push(Number.parseFloat(m[1]));
+  }
+  for (const n of stated) {
+    if (!ratings.some(r => Math.abs(r - n) <= 0.05)) {
+      return `stated rating ${n} is not among the returned ratings`;
+    }
+  }
+  if (ratings.length > 0) {
+    const top = Math.max(...ratings);
+    for (const sentence of text.split(/[.!?]+\s+/)) {
+      if (!QUALITY_PRAISE_RE.test(sentence)) continue;
+      const low = sentence.toLowerCase();
+      for (const e of evidence) {
+        if (e.rating === null || e.rating >= top - 1e-9) continue;
+        if (low.includes(e.name.toLowerCase())) {
+          return `quality praise names ${e.name} (rated ${e.rating}) over the list's top rating ${top}`;
+        }
+      }
+    }
+  }
+  return null;
+}
+
+interface InterestMatch {
+  types: readonly string[];
+  words: readonly string[];
+}
+
+/** Declared cuisine → the Places types and name-words that answer to it. Matching is selection, never grading. */
+const CUISINE_INTEREST_MATCH: Record<string, InterestMatch> = {
+  'tacos-mexican': { types: ['mexican_restaurant'], words: ['taco', 'taqueria', 'mexican', 'burrito'] },
+  seafood: { types: ['seafood_restaurant'], words: ['seafood', 'fish', 'oyster', 'crab', 'lobster'] },
+  bbq: { types: ['barbecue_restaurant'], words: ['bbq', 'barbecue', 'smokehouse', 'smoked'] },
+  italian: { types: ['italian_restaurant', 'pizza_restaurant'], words: ['italian', 'pasta', 'pizza', 'trattoria'] },
+  asian: {
+    types: ['japanese_restaurant', 'sushi_restaurant', 'ramen_restaurant', 'chinese_restaurant', 'thai_restaurant', 'korean_restaurant', 'vietnamese_restaurant'],
+    words: ['sushi', 'ramen', 'pho', 'thai', 'asian', 'noodle'],
+  },
+  'coffee-bakery': { types: ['cafe', 'coffee_shop', 'bakery'], words: ['coffee', 'cafe', 'bakery', 'espresso', 'roasters'] },
+};
+
+/** Declared drinks → matches. 'no-alcohol' maps to null on purpose: an abstention steers toward nothing. */
+const DRINK_INTEREST_MATCH: Record<string, InterestMatch | null> = {
+  coffee: { types: ['cafe', 'coffee_shop'], words: ['coffee', 'espresso', 'cafe'] },
+  beer: { types: ['bar', 'pub'], words: ['brewing', 'brewery', 'taproom', 'beer'] },
+  wine: { types: ['wine_bar', 'bar'], words: ['wine', 'vineyard'] },
+  cocktails: { types: ['bar'], words: ['cocktail', 'distillery', 'speakeasy'] },
+  'no-alcohol': null,
+};
+
+/** Declared activities → matches, for the see-and-do side of the near pool. */
+const ACTIVITY_INTEREST_MATCH: Record<string, InterestMatch> = {
+  'live-music': { types: ['night_club', 'performing_arts_theater', 'bar'], words: ['music', 'concert', 'jazz'] },
+  'history-museums': { types: ['museum', 'tourist_attraction', 'library'], words: ['museum', 'historic', 'history'] },
+  'outdoors-views': { types: ['park', 'tourist_attraction', 'marina', 'lighthouse'], words: ['park', 'garden', 'beach', 'view'] },
+  sports: { types: ['stadium'], words: ['stadium', 'ballpark', 'sports'] },
+  markets: { types: [], words: ['market', 'farmers'] },
+  nightlife: { types: ['night_club', 'bar'], words: ['nightclub', 'club'] },
+  'weird-local-lore': { types: [], words: [] },
+};
+
+/**
+ * Every type any interest matcher keys on, plus the generic
+ * food types. A name-WORD match ("thai", "taco", "museum")
+ * only counts for a candidate Places itself categorized
+ * somewhere in this universe — an uncategorized candidate's
+ * name is not evidence of its category: the Wat Thai Buddhist
+ * Temple is not a Thai restaurant, however its name reads.
+ * Type matches need no such guard; the type IS the category.
+ */
+const MATCHABLE_TYPES: ReadonlySet<string> = new Set([
+  ...Object.values(CUISINE_INTEREST_MATCH).flatMap(m => [...m.types]),
+  ...Object.values(DRINK_INTEREST_MATCH).flatMap(m => (m ? [...m.types] : [])),
+  ...Object.values(ACTIVITY_INTEREST_MATCH).flatMap(m => [...m.types]),
+  'restaurant',
+  'food',
+]);
+
+function candidateMatchesInterest(c: LookupNearbyPlace, m: InterestMatch): boolean {
+  if (m.types.some(t => c.types.includes(t))) return true;
+  if (!c.types.some(t => MATCHABLE_TYPES.has(t))) return false;
+  const name = c.name.toLowerCase();
+  return m.words.some(w => name.includes(w));
+}
+
+/**
+ * The declared interest a candidate answers to, if any —
+ * cuisines, then drinks, then activities, then (for a
+ * shelf-known candidate) the declared story topics against
+ * the shelf's own topic tags for the place. Returns the
+ * interest id ('story-topic' for the topic road), or null.
+ */
+export function interestMatchedBy(
+  candidate: LookupNearbyPlace,
+  interests: LookupProfileInterests,
+): string | null {
+  for (const id of interests.cuisines) {
+    const m = CUISINE_INTEREST_MATCH[id];
+    if (m && candidateMatchesInterest(candidate, m)) return id;
+  }
+  for (const id of interests.drinks) {
+    const m = DRINK_INTEREST_MATCH[id];
+    if (m && candidateMatchesInterest(candidate, m)) return id;
+  }
+  for (const id of interests.activities) {
+    const m = ACTIVITY_INTEREST_MATCH[id];
+    if (m && candidateMatchesInterest(candidate, m)) return id;
+  }
+  if (candidate.shelfKnown && interests.storyTopics.length > 0) {
+    // The shelf's topic tags for the place, read by name the
+    // way facts.ts's discovery reads them (its two-dialect
+    // rule); the minimal candidate carries the name alone.
+    const topics = candidateTopics({ name: candidate.name, registry: null } as unknown as Candidate);
+    if (topics.some(t => interests.storyTopics.includes(t))) return 'story-topic';
+  }
+  return null;
+}
+
+export interface NearPick {
+  candidate: NearCandidate;
+  /** Why this one leads: a declared taste, Miles' shelf knowledge, or Places' own first result. Never a grade. */
+  reason: 'profile' | 'shelf' | 'places-first';
+  interest: string | null;
+}
+
+/**
+ * The food/drink signal in a question's own words — the
+ * union of every cuisine/drink matcher's types and words.
+ * A shelf pick must answer the question that was asked:
+ * Erik's field pair is the standing proof (the temple was
+ * the session's subject; "taco places around here" is not
+ * about the temple, and leading the tacos answer with the
+ * temple because Miles holds its story would glue the two
+ * together again). So on a food/drink ask, shelf knowledge
+ * only picks a candidate that itself reads as food/drink;
+ * on a general ask (worth seeing, things to do, locals),
+ * any shelf place in range is pertinent by construction.
+ */
+const FOOD_SIGNAL_RE =
+  /\b(tacos?|taqueria|pizza|burgers?|sushi|ramen|pho|coffee|espresso|cafe|bakery|restaurant|bar|beer|wine|cocktails?|food|eat|eats|eating|hungry|breakfast|brunch|lunch|dinner|dessert|ice cream|bbq|barbecue|seafood|drinks?|thirsty)\b/i;
+const FOOD_INTEREST_MATCH: InterestMatch = {
+  types: [
+    ...new Set([
+      ...Object.values(CUISINE_INTEREST_MATCH).flatMap(m => [...m.types]),
+      ...Object.values(DRINK_INTEREST_MATCH).flatMap(m => (m ? [...m.types] : [])),
+      // The generic food types: a candidate Places files as a
+      // restaurant, full stop, answers a food ask.
+      'restaurant',
+      'food',
+    ]),
+  ],
+  words: [
+    ...new Set([
+      ...Object.values(CUISINE_INTEREST_MATCH).flatMap(m => [...m.words]),
+      ...Object.values(DRINK_INTEREST_MATCH).flatMap(m => (m ? [...m.words] : [])),
+    ]),
+  ],
+};
+
+/**
+ * The pick (Dec 3, 2026): which candidate the answer leads
+ * with, chosen by rule order — never by a computed score.
+ * The pool is walked in its presented order (Places' order
+ * for Places' rows): the first candidate a declared taste
+ * answers to wins; failing that, the first place Miles holds
+ * a story about THAT ANSWERS THE ASK (the food-signal rule
+ * above); failing that, Places' own first candidate. The
+ * grades never move: every candidate keeps its returned
+ * rating and its returned order, in the prompt and in the
+ * answer alike — the pick changes who is NAMED first, and
+ * the reason given is always a non-quality one.
+ */
+export function chooseNearPick(
+  pool: readonly NearCandidate[],
+  interests: LookupProfileInterests,
+  question = '',
+): NearPick | null {
+  if (pool.length === 0) return null;
+  for (const c of pool) {
+    const interest = interestMatchedBy(c, interests);
+    if (interest) return { candidate: c, reason: 'profile', interest };
+  }
+  const foodAsk = FOOD_SIGNAL_RE.test(question);
+  const shelf = pool.find(
+    c => c.shelfKnown && (!foodAsk || candidateMatchesInterest(c, FOOD_INTEREST_MATCH)),
+  );
+  if (shelf) return { candidate: shelf, reason: 'shelf', interest: null };
+  return { candidate: pool[0], reason: 'places-first', interest: null };
+}
+
+/** The profile briefing: declared tastes as framing — what they are into, in the profile's own plain labels. */
+function profileBriefLine(interests: LookupProfileInterests): string {
+  const label = (id: string) => OPTION_LABELS[id] ?? id;
+  const bits: string[] = [];
+  if (interests.cuisines.length) bits.push(`into ${interests.cuisines.map(label).join(', ')}`);
+  if (interests.drinks.length) bits.push(`drinks: ${interests.drinks.map(label).join(', ')}`);
+  if (interests.activities.length) bits.push(`into ${interests.activities.map(label).join(', ')}`);
+  if (interests.storyTopics.length) bits.push(`story topics they favor: ${interests.storyTopics.join(', ')}`);
+  if (bits.length === 0) return '';
+  return `THE WALKER'S DECLARED TASTES (their on-device profile — use them to choose and to frame, never as facts and never as grades): ${bits.join('; ')}.`;
+}
+
+/** The pick briefing: the seat's chosen candidate and its non-quality reason, in the open. */
+function pickBriefLine(pick: NearPick): string {
+  const reason =
+    pick.reason === 'profile'
+      ? pick.interest === 'story-topic'
+        ? 'its story matches the topics they favor'
+        : `it fits what they're into (${OPTION_LABELS[pick.interest ?? ''] ?? pick.interest})`
+      : pick.reason === 'shelf'
+        ? 'Miles holds its story'
+        : 'it is the listing’s own first result here';
+  return `LEAD WITH THIS PICK: ${pick.candidate.name} — ${reason}. Open the answer with it; the other places may follow as alternatives, in the listing’s order.`;
+}
+
+/**
+ * The presented set the composition is briefed with: Places'
+ * rows in Google's order (the standing six), then the
+ * shelf's own rows by distance — and the pick always stands
+ * in it, appended if the slices left it out, so the answer
+ * never leads with a place its briefing never showed.
+ */
+function presentNearPool(pool: readonly NearCandidate[], pick: NearPick | null): NearCandidate[] {
+  const presented = [
+    ...pool.filter(c => !c.fromShelf).slice(0, 6),
+    ...pool.filter(c => c.fromShelf).slice(0, 3),
+  ];
+  if (pick && !presented.includes(pick.candidate)) presented.push(pick.candidate);
+  return presented;
+}
 
 // ------------------------------------------------------------ the session
 
@@ -850,7 +1305,18 @@ interface SubjectResolution {
 }
 
 /** The session's internal answer: the public answer plus the door-judging fields. */
-type LookupAnswerDraft = LookupAnswer & { usedAngle?: string; place?: ShelfPlace | null };
+type LookupAnswerDraft = LookupAnswer & {
+  usedAngle?: string;
+  place?: ShelfPlace | null;
+  /**
+   * The near path's story door (Dec 3, 2026): the pick is a
+   * place Miles holds a story about — produceAnswer seats it
+   * as the session's subject and applyDoors hangs the
+   * more-door on the answer, so the door opens the story
+   * through the seat's own askMore.
+   */
+  storyDoorPlace?: ShelfPlace | null;
+};
 
 /**
  * One lookup session (spec §3): a lookup context + a thread of
@@ -1406,8 +1872,11 @@ export class LookupSession {
     // path, never against the carried subject. This is Erik's
     // pair: the temple was the subject; "taco places open
     // right now around here?" is not about the temple, and
-    // gluing the two together is the defect being fixed.
-    if (isNearShapedQuestion(input.text)) {
+    // gluing the two together is the defect being fixed. The
+    // predicate is the Dec 3, 2026 wider net (fix 1): the
+    // whole suggestion family resolves independently, not
+    // just the near-shaped subset.
+    if (isSuggestionShapedQuestion(input.text)) {
       return { place: null, identity: false, visionFailed: false };
     }
 
@@ -1497,10 +1966,10 @@ export class LookupSession {
     // reaches the shelf.
     const shelfAllowed = place !== null && (verdict !== 'outside' || resolution.identity);
     let answer: LookupAnswerDraft | null = null;
-    // A near-shaped question is grounded in Places (spec §3
-    // Step 2), never condensed from one place's story — even
-    // when a subject stands.
-    if (place && shelfAllowed && !isNearShapedQuestion(input.text)) {
+    // A suggestion-shaped question is grounded in Places
+    // (spec §3 Step 2), never condensed from one place's
+    // story — even when a subject stands.
+    if (place && shelfAllowed && !isSuggestionShapedQuestion(input.text)) {
       answer = await this.answerFromShelf(place, input, followupIndex, opts.preferDepth === true);
     }
     if (!answer) {
@@ -1510,6 +1979,10 @@ export class LookupSession {
     // the subject and the anchor for follow-ups.
     const real = answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live';
     if (real && place) this.subject = place;
+    // The near path's story door (Dec 3, 2026): the pick was
+    // a shelf place — it seats as the subject too, so the
+    // more-door's askMore tells its story.
+    if (real && answer.storyDoorPlace) this.subject = answer.storyDoorPlace;
     if (input.position) this.anchor = { lat: input.position.lat, lng: input.position.lng };
     this.applyDoors(answer, place, verdict, followupIndex);
     this.fileAnswered(answer, startedAt);
@@ -1684,6 +2157,142 @@ export class LookupSession {
     });
   }
 
+  /**
+   * The near pool (Dec 3, 2026): Places' candidates in
+   * Google's own order — each annotated where the shelf knows
+   * the place — with the library's own in-range places
+   * appended after them (nearest first, capped) as candidates
+   * in their own right. The two kinds are never merged into
+   * one ranking and no score is computed over either: Places'
+   * rows keep their order and their numbers exactly as
+   * returned; shelf rows carry no rating at all. The shelf
+   * half obeys the fence (spec §6): abroad, proximity never
+   * touches the shelf, so no shelf place joins the pool —
+   * Places still answers for wherever the walker stands.
+   * Places is charged under its standing spend surface; the
+   * shelf half is the device's own index and charges nothing.
+   */
+  private async nearPool(input: LookupAskInput, verdict: GeoFenceVerdict): Promise<NearCandidate[]> {
+    let places: LookupNearbyPlace[] = [];
+    if (this.deps.beginSpend(SPEND_SURFACE_LOOKUP_PLACES)) {
+      try {
+        places = await this.deps.searchNearby(input.position!, LOOKUP_NEAR_RADIUS_M);
+      } catch {
+        this.deps.emit('lookup_failed', { stage: 'places', path: 'live' });
+      }
+    }
+    const pool: NearCandidate[] = places.map(p => ({
+      ...p,
+      userRatings: p.userRatings ?? null,
+      shelfKnown: false,
+      shelfPlace: null,
+      fromShelf: false,
+    }));
+    if (verdict === 'outside' || !input.position) return pool;
+    const shelf = await this.loadPlaces();
+    const matched = new Set<string>();
+    for (const c of pool) {
+      const key = placeKeyForName(this.indexCache, c.name);
+      const place = key ? shelf.get(key) : undefined;
+      if (place) {
+        c.shelfPlace = place;
+        c.shelfKnown = true;
+        matched.add(place.placeKey);
+      }
+    }
+    const own: NearCandidate[] = [];
+    for (const place of shelf.values()) {
+      if (matched.has(place.placeKey)) continue;
+      // A place the walker has already denied or dismissed
+      // this session is never re-offered, in a pool either.
+      if (this.rejectedProximityKeys.has(place.placeKey)) continue;
+      const primary = primaryShelfRow(place);
+      if (!primary) continue;
+      const d = calculateDistance(input.position.lat, input.position.lng, primary.lat, primary.lng);
+      if (d > LOOKUP_NEAR_RADIUS_M) continue;
+      own.push({
+        name: place.placeName,
+        types: [],
+        rating: null,
+        userRatings: null,
+        address: null,
+        distanceM: d,
+        shelfKnown: true,
+        shelfPlace: place,
+        fromShelf: true,
+      });
+    }
+    own.sort((a, b) => a.distanceM - b.distanceM);
+    return [...pool, ...own.slice(0, LOOKUP_NEAR_SHELF_MAX)];
+  }
+
+  /**
+   * Stamp the pick onto a near answer: the pick is the
+   * answer's place (its Maps link rides), and a shelf pick
+   * carries its story door. The pick's reason is filed as
+   * telemetry — scalar only, no grades: the reason is a rule
+   * outcome (profile / shelf / places-first), never a score.
+   */
+  private applyNearPick(answer: LookupAnswerDraft, pick: NearPick): void {
+    const c = pick.candidate;
+    answer.placeName = c.name;
+    answer.placeLink = mapsLinkFor(c.name, null);
+    if (c.shelfPlace) answer.storyDoorPlace = c.shelfPlace;
+    this.deps.emit('lookup_near_pick', {
+      reason: pick.reason,
+      interest: pick.interest,
+      shelf_known: c.shelfPlace !== null,
+      from_shelf: c.fromShelf,
+    });
+  }
+
+  /**
+   * The mechanical near list: Places' own rows in Places'
+   * order with Google's numbers named as Google's — true by
+   * construction, which is why it is the claim fence's
+   * fallback as well as the composition failure's. A
+   * shelf-only pool lists the library's own places, graded by
+   * nobody, each carrying the one claim Miles can make about
+   * his own shelf: he has its story.
+   */
+  private nearListAnswer(
+    pool: NearCandidate[],
+    pick: NearPick | null,
+    input: LookupAskInput,
+    followupIndex: number,
+  ): LookupAnswerDraft {
+    const placesBits = pool
+      .filter(c => !c.fromShelf)
+      .slice(0, 5)
+      .map(
+        p =>
+          `${p.name} — ${Math.round(p.distanceM)} m away${p.rating !== null ? `, rated ${p.rating} on Google` : ''}`,
+      );
+    let text: string;
+    if (placesBits.length > 0) {
+      text = `Worth a look near you: ${placesBits.join('. ')}.`;
+      if (pick?.candidate.fromShelf) {
+        text += ` And ${pick.candidate.name} is close by — I've got its story.`;
+      }
+    } else {
+      const shelfBits = pool
+        .slice(0, 5)
+        .map(p => `${p.name} — ${Math.round(p.distanceM)} m away, and I've got its story`);
+      text = `Worth a look near you: ${shelfBits.join('. ')}.`;
+    }
+    const answer = this.makeAnswer(input, followupIndex, {
+      text,
+      path: 'places',
+      sourceLabel: 'Live answer',
+      placeName: null,
+      placeLink: null,
+      shelfHit: false,
+      audio: { kind: 'synth', text },
+    });
+    if (pick) this.applyNearPick(answer, pick);
+    return answer;
+  }
+
   private async answerLive(
     shelfPlace: ShelfPlace | null,
     namedPlaceName: string | null,
@@ -1694,36 +2303,86 @@ export class LookupSession {
     const subjectName = shelfPlace?.placeName ?? namedPlaceName ?? null;
     const areaLine = areaLineOf(input.area);
 
-    // "What's near / what's on": Places candidates ground the
-    // composition (spec §3 Step 2); the events feed's calendar
-    // layer joins this path when Erik takes the Ticketmaster
-    // step (his Dec 2 bundling) — until then Places carries it.
-    if (isNearShapedQuestion(question) && input.position) {
-      let nearby: LookupNearbyPlace[] = [];
-      if (this.deps.beginSpend(SPEND_SURFACE_LOOKUP_PLACES)) {
-        try {
-          nearby = await this.deps.searchNearby(input.position, 1200);
-        } catch {
-          this.deps.emit('lookup_failed', { stage: 'places', path: 'live' });
+    // The suggestion desk (Dec 3, 2026 — fixes 1/3/4 + the
+    // profile/shelf wiring): "what's near / what's on / where
+    // should we eat" is answered from the near pool — Places'
+    // candidates in Google's order, graded by Google alone,
+    // with the shelf's in-range places standing in the pool
+    // and the profile's declared tastes steering the pick and
+    // the framing. The events feed's calendar layer joins
+    // this path when Erik takes the Ticketmaster step (his
+    // Dec 2 bundling) — until then Places carries "what's on".
+    // A suggestion ask is NEVER answered from ungrounded
+    // memory: no pool and no subject → the honest empty; no
+    // fix → the seat asks for the ground it needs.
+    if (isSuggestionShapedQuestion(question) && input.position) {
+      const verdict = geoFenceVerdict({
+        lat: input.position.lat,
+        lng: input.position.lng,
+        city: input.area?.city ?? null,
+      });
+      const pool = await this.nearPool(input, verdict);
+      if (pool.length > 0) {
+        const interests = this.deps.profileInterests
+          ? this.deps.profileInterests()
+          : EMPTY_PROFILE_INTERESTS;
+        const pick = chooseNearPick(pool, interests, question);
+        const presented = presentNearPool(pool, pick);
+        const composed = await this.composeLive(
+          question,
+          areaLine,
+          subjectName,
+          null,
+          presented,
+          input,
+          followupIndex,
+          {
+            profileLine: profileBriefLine(interests),
+            pickLine: pick ? pickBriefLine(pick) : '',
+          },
+        );
+        if (composed && composed.path === 'deflected') return composed;
+        if (composed) {
+          // Fix 3's enforcement: the composed prose must ride
+          // Places' evidence. A violation doesn't edit the
+          // prose — the mechanical list, true by construction,
+          // serves in its place.
+          const violation = unsupportedQualityClaim(composed.text, presented);
+          if (!violation) {
+            if (pick) this.applyNearPick(composed, pick);
+            return composed;
+          }
+          this.deps.emit('lookup_claim_fenced', { reason: violation });
         }
+        return this.nearListAnswer(pool, pick, input, followupIndex);
       }
-      if (nearby.length > 0) {
-        const composed = await this.composeLive(question, areaLine, subjectName, null, nearby, input, followupIndex);
-        if (composed) return composed;
-        const list = nearby
-          .slice(0, 5)
-          .map(p => `${p.name} — ${Math.round(p.distanceM)} m away${p.rating !== null ? `, rated ${p.rating}` : ''}`)
-          .join('. ');
+      if (!subjectName) {
+        const text = LOOKUP_NO_NEARBY_TEXT;
         return this.makeAnswer(input, followupIndex, {
-          text: `Worth a look near you: ${list}.`,
+          text,
           path: 'places',
           sourceLabel: 'Live answer',
           placeName: null,
           placeLink: null,
           shelfHit: false,
-          audio: { kind: 'synth', text: `Worth a look near you: ${list}.` },
+          audio: { kind: 'synth', text },
         });
       }
+      // A named subject stands and the pool is empty: its
+      // facts and composition below carry the answer, as they
+      // always have.
+    }
+    if (isSuggestionShapedQuestion(question) && !input.position && !subjectName) {
+      const text = LOOKUP_NO_FIX_TEXT;
+      return this.makeAnswer(input, followupIndex, {
+        text,
+        path: 'places',
+        sourceLabel: 'Live answer',
+        placeName: null,
+        placeLink: null,
+        shelfHit: false,
+        audio: { kind: 'synth', text },
+      });
     }
 
     // An identified place off the shelf: Places facts first —
@@ -1765,6 +2424,7 @@ export class LookupSession {
     nearby: LookupNearbyPlace[],
     input: LookupAskInput,
     followupIndex: number,
+    nearBrief: { profileLine?: string; pickLine?: string } = {},
   ): Promise<LookupAnswerDraft | null> {
     if (!this.deps.beginSpend(SPEND_SURFACE_LOOKUP_ANSWER)) return null;
     let text: string;
@@ -1777,6 +2437,8 @@ export class LookupSession {
           facts,
           nearby,
           toldTalesLine: this.tourToldTalesLine(),
+          profileLine: nearBrief.profileLine,
+          pickLine: nearBrief.pickLine,
         }),
       );
     } catch {
@@ -1842,11 +2504,18 @@ export class LookupSession {
     }
     const shelfAnswer = answer.path === 'shelf-audio' || answer.path === 'shelf-condensed';
     if (
-      shelfAnswer &&
-      place &&
-      answer.usedAngle &&
       !this.moreDoorShown &&
-      shelfHasDepth(place, answer.usedAngle)
+      ((shelfAnswer &&
+        place &&
+        answer.usedAngle &&
+        shelfHasDepth(place, answer.usedAngle)) ||
+        // The near path's story door (Dec 3, 2026): the pick
+        // is a shelf place — the door opens its story (the
+        // primary telling, or deeper where depth stands;
+        // askMore's own fallback decides). No depth test: the
+        // story itself is the door's payload here, not depth
+        // beyond an answer already given.
+        (answer.storyDoorPlace && (answer.path === 'live' || answer.path === 'places')))
     ) {
       answer.showMoreDoor = true;
       this.moreDoorShown = true;
@@ -2124,14 +2793,39 @@ export function productionLookupDeps(
     ttsQuotaTripped,
     searchPlaceFacts: (query: string) => searchPlaceFactsProd(query),
     searchNearby: async (center, radiusM) => {
-      const candidates: Candidate[] = await searchNearbyWithKeyWalk(center, radiusM, lookupPlacesKeys());
+      // The seat's own type set (Dec 3, 2026, fix 2): the
+      // shared STORY_TYPES fence stays exactly as freeform
+      // discovery needs it; the seat asks with SEAT_NEAR_TYPES.
+      const candidates: Candidate[] = await searchNearbyWithKeyWalk(
+        center,
+        radiusM,
+        lookupPlacesKeys(),
+        fetch,
+        { includedTypes: SEAT_NEAR_TYPES },
+      );
       return candidates.map(c => ({
         name: c.name,
         types: c.types,
         rating: c.rating,
+        userRatings: c.userRatings,
         address: c.address,
         distanceM: c.distanceM,
       }));
+    },
+    // The profile wiring (Dec 3, 2026): the declared tastes
+    // only, read through matchInputs — the profile module's
+    // own ranking read, which returns empty while paused.
+    // Story topics ride declared-only: inference may rank
+    // stories elsewhere in the app, but the seat's selection
+    // steers on what the walker actually declared.
+    profileInterests: () => {
+      const m = matchInputs();
+      return {
+        cuisines: m.cuisines,
+        drinks: m.drinks,
+        activities: m.activities,
+        storyTopics: m.topics.filter(t => t.source === 'declared').map(t => t.topic),
+      };
     },
     beginSpend: (surface: string) => {
       const est =

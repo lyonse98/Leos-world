@@ -89,7 +89,7 @@ const PLACES_RETRY_DELAY_MS = 1200;
 
 const placesSleep = (ms: number): Promise<void> => new Promise(resolve => setTimeout(resolve, ms));
 
-const STORY_TYPES = [
+export const STORY_TYPES = [
   'tourist_attraction',
   'museum',
   'park',
@@ -104,6 +104,60 @@ const STORY_TYPES = [
   'performing_arts_theater',
   'marina',
   'lighthouse',
+];
+
+/**
+ * The Ask Miles seat's OWN nearby type set (Dec 3, 2026 —
+ * Erik: "Build the 4 fixes + wire profile & shelf in", fix 2
+ * of the Dec 2 seat audit). The seat's near call borrowed
+ * STORY_TYPES from freeform story discovery, and that fence —
+ * fourteen story-worthy types, ZERO food or drink — starved
+ * Places of the very candidates the most common suggestion
+ * asks are about: "tacos near here" could only ever be
+ * answered with museums and parks. The seat now asks with its
+ * own set: the story types (things to see and do) plus the
+ * food / drink / going-out types a recommendation question is
+ * actually about. STORY_TYPES itself is untouched — freeform
+ * discovery depends on its exact shape, and the harness pins
+ * it byte-identical. (Places caps searchNearby includedTypes
+ * at 50; this set is 48.)
+ */
+export const SEAT_NEAR_TYPES: readonly string[] = [
+  ...STORY_TYPES,
+  'restaurant',
+  'cafe',
+  'coffee_shop',
+  'bar',
+  'pub',
+  'wine_bar',
+  'night_club',
+  'bakery',
+  'bagel_shop',
+  'dessert_shop',
+  'ice_cream_shop',
+  'juice_bar',
+  'tea_house',
+  'fast_food_restaurant',
+  'meal_takeaway',
+  'sandwich_shop',
+  'breakfast_restaurant',
+  'brunch_restaurant',
+  'hamburger_restaurant',
+  'pizza_restaurant',
+  'mexican_restaurant',
+  'seafood_restaurant',
+  'italian_restaurant',
+  'japanese_restaurant',
+  'chinese_restaurant',
+  'american_restaurant',
+  'sushi_restaurant',
+  'ramen_restaurant',
+  'steak_house',
+  'thai_restaurant',
+  'indian_restaurant',
+  'korean_restaurant',
+  'vietnamese_restaurant',
+  'mediterranean_restaurant',
 ];
 
 interface PlacesResult {
@@ -134,6 +188,7 @@ async function searchNearbyPass(
   radiusM: number,
   keys: string[],
   fetchFn: typeof fetch,
+  includedTypes: readonly string[] = STORY_TYPES,
 ): Promise<Candidate[] | null> {
   for (const key of keys) {
     let res: Response;
@@ -147,7 +202,7 @@ async function searchNearbyPass(
             'places.displayName,places.location,places.rating,places.userRatingCount,places.types,places.formattedAddress',
         },
         body: JSON.stringify({
-          includedTypes: STORY_TYPES,
+          includedTypes,
           maxResultCount: 20,
           rankPreference: 'POPULARITY',
           locationRestriction: {
@@ -207,14 +262,23 @@ export async function searchNearbyWithKeyWalk(
   radiusM: number,
   keys: string[],
   fetchFn: typeof fetch = fetch,
-  opts: { sleep?: (ms: number) => Promise<void> } = {},
+  opts: {
+    sleep?: (ms: number) => Promise<void>;
+    /**
+     * The caller's type fence (Dec 3, 2026): defaults to
+     * STORY_TYPES, so every standing caller is byte-identical;
+     * the Ask Miles seat passes SEAT_NEAR_TYPES, its own set.
+     */
+    includedTypes?: readonly string[];
+  } = {},
 ): Promise<Candidate[]> {
   if (keys.length === 0) return [];
   const sleep = opts.sleep ?? placesSleep;
-  const first = await searchNearbyPass(center, radiusM, keys, fetchFn);
+  const includedTypes = opts.includedTypes ?? STORY_TYPES;
+  const first = await searchNearbyPass(center, radiusM, keys, fetchFn, includedTypes);
   if (first !== null) return first;
   await sleep(PLACES_RETRY_DELAY_MS);
-  const second = await searchNearbyPass(center, radiusM, keys, fetchFn);
+  const second = await searchNearbyPass(center, radiusM, keys, fetchFn, includedTypes);
   return second ?? [];
 }
 

@@ -51,6 +51,8 @@ const extras = {
     applyPartnerBoost: engine.applyPartnerBoost,
     applyProfileBoost: engine.applyProfileBoost,
     candidateTopics: engine.candidateTopics,
+    STORY_TYPES: engine.STORY_TYPES,
+    SEAT_NEAR_TYPES: engine.SEAT_NEAR_TYPES,
     houseImportanceFor: engine.houseImportanceFor,
     HOUSE_SCORE_PENALTY: engine.HOUSE_SCORE_PENALTY,
     HOUSE_SCORE_PENALTY_SOLID: engine.HOUSE_SCORE_PENALTY_SOLID,

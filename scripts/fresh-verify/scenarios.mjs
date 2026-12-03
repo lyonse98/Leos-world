@@ -11035,6 +11035,9 @@ export async function runScenarios(Tour, extras) {
         calls.nearby.push({ c, r });
         return opts.nearby ?? [];
       },
+      // The profile wiring (LK-29): a world with no declared
+      // profile reads exactly as the unwired seat did.
+      profileInterests: () => opts.profile ?? { cuisines: [], drinks: [], activities: [], storyTopics: [] },
       beginSpend: surface => {
         calls.spend.push(surface);
         if (opts.spendAll === false) return false;
@@ -12326,6 +12329,266 @@ export async function runScenarios(Tour, extras) {
         } catch { survived = false; }
         return okRow && survived;
       })());
+  }
+
+  // ---------------------------------------------------------- LK-29 — the seat fixes + profile/shelf wiring (Dec 3, 2026)
+  // Erik's ruling: "Build the 4 fixes + wire profile & shelf
+  // in" — on the Dec 2 seat audit's fix list, under the final
+  // QA shape (Places grades; Miles + the profile select and
+  // present). The pins: the suggestion family grounds (fix 1),
+  // the seat's own type set with STORY_TYPES byte-identical
+  // (fix 2), quality claims fenced to Places' evidence —
+  // briefing plus a post-composition refusal (fix 3), Google
+  // named wherever its numbers appear (fix 4), and the
+  // wiring: declared tastes steer the pick and the framing
+  // while the grades and the order never move, and a shelf
+  // place in range can be the pick with its story door —
+  // except on a food ask it doesn't answer (the temple rule).
+
+  suite('LK-29 the seat fixes: the suggestion family grounds, claims are fenced, profile + shelf steer the pick');
+  {
+    // ---- fix 1: the predicate's class, unit-pinned
+    check('suggestion-shaped: “where should we eat”', lookup.isSuggestionShapedQuestion('where should we eat') === true);
+    check('suggestion-shaped: the seat’s own starter chip', lookup.isSuggestionShapedQuestion('Where do locals actually go?') === true);
+    check('suggestion-shaped: “best tacos around”', lookup.isSuggestionShapedQuestion('best tacos around') === true);
+    check('suggestion-shaped: the near subset stays in', lookup.isSuggestionShapedQuestion("What's worth seeing near here?") === true);
+    check('not suggestion-shaped: an anaphoric fragment', lookup.isSuggestionShapedQuestion('What about tickets?') === false);
+    check('not suggestion-shaped: a pronoun follow-up', lookup.isSuggestionShapedQuestion('How old is it?') === false);
+    check('not suggestion-shaped: a named subject question', lookup.isSuggestionShapedQuestion('Tell me about the Griffith Observatory') === false);
+    check('not suggestion-shaped: a pointing facts question (“is this bar open?”)', lookup.isSuggestionShapedQuestion('Is this bar open?') === false);
+
+    const lkNearSpots = [
+      { name: 'Fancy Museum Cafe', types: ['cafe'], rating: 4.9, userRatings: 2100, address: '1 Prado Way', distanceM: 210 },
+      { name: 'Taco Stand', types: ['mexican_restaurant'], rating: 4.2, userRatings: 640, address: null, distanceM: 380 },
+      { name: 'Weak Taco Truck', types: ['restaurant'], rating: 3.9, userRatings: 95, address: null, distanceM: 150 },
+    ];
+
+    // ---- fix 1: the missed phrasings reach Places (captured calls prove grounding)
+    for (const [label, q] of [
+      ['where should we eat', 'where should we eat'],
+      ['the locals chip', 'Where do locals actually go?'],
+      ['best tacos around', 'best tacos around'],
+    ]) {
+      const w = makeLookupWorld({
+        index: lkIndexOf(lkBalboaRows),
+        rows: lkBalboaRows,
+        nearby: lkNearSpots,
+        generate: () => 'A grounded answer.',
+      });
+      const answer = await w.session.ask({ kind: 'text', text: q, position: lkAt(LK_BALBOA), area: lkSdArea });
+      check(`grounded (${label}): Places was asked`, w.calls.nearby.length === 1, JSON.stringify(w.calls.nearby));
+      check(`grounded (${label}): the composition was briefed with the nearby places`,
+        (w.calls.generate[0] ?? '').includes('NEARBY PLACES'));
+      check(`grounded (${label}): the answer is the grounded composition`, answer.path === 'live', answer.path);
+    }
+
+    // ---- fix 1: zero ungrounded suggestion answers
+    {
+      const w = makeLookupWorld({ index: [], rows: [], nearby: [], generate: () => 'INVENTED ANSWER' });
+      const answer = await w.session.ask({
+        kind: 'text', text: 'where should we eat', position: lkAt(LK_BALBOA), area: lkSdArea,
+      });
+      check('an empty pool serves the honest empty, never an invention',
+        answer.text === lookup.LOOKUP_NO_NEARBY_TEXT && answer.path === 'places', answer.text);
+      check('no composition was dispatched against an empty pool', w.calls.generate.length === 0);
+      const w2 = makeLookupWorld({ index: [], rows: [], nearby: lkNearSpots, generate: () => 'INVENTED ANSWER' });
+      const noFix = await w2.session.ask({ kind: 'text', text: 'where should we eat', position: null, area: null });
+      check('a suggestion ask with no fix asks for the ground it needs',
+        noFix.text === lookup.LOOKUP_NO_FIX_TEXT, noFix.text);
+      check('no Places call and no composition happen without a fix',
+        w2.calls.nearby.length === 0 && w2.calls.generate.length === 0);
+    }
+
+    // ---- fix 2: the seat's own type set; STORY_TYPES byte-identical
+    check('STORY_TYPES stands byte-identical (the shared fence is untouched)',
+      JSON.stringify(facts.STORY_TYPES) === JSON.stringify([
+        'tourist_attraction', 'museum', 'park', 'church', 'zoo', 'aquarium', 'stadium', 'library',
+        'university', 'cemetery', 'art_gallery', 'performing_arts_theater', 'marina', 'lighthouse',
+      ]), JSON.stringify(facts.STORY_TYPES));
+    check('the seat set carries the story types plus food/drink, inside Places’ 50-type cap',
+      facts.SEAT_NEAR_TYPES.length <= 50 &&
+      facts.STORY_TYPES.every(t => facts.SEAT_NEAR_TYPES.includes(t)) &&
+      ['restaurant', 'cafe', 'coffee_shop', 'bar', 'bakery', 'mexican_restaurant', 'seafood_restaurant']
+        .every(t => facts.SEAT_NEAR_TYPES.includes(t)),
+      JSON.stringify(facts.SEAT_NEAR_TYPES));
+    {
+      const bodies = [];
+      const stubFetch = async (url, init) => {
+        bodies.push(JSON.parse(init.body));
+        return { ok: true, status: 200, json: async () => ({ places: [] }) };
+      };
+      await facts.searchNearbyWithKeyWalk(LK_BALBOA, 1200, ['k'], stubFetch, { sleep: async () => {} });
+      check('the default near call still fences on STORY_TYPES exactly',
+        JSON.stringify(bodies[0]?.includedTypes) === JSON.stringify(facts.STORY_TYPES),
+        JSON.stringify(bodies[0]?.includedTypes));
+      await facts.searchNearbyWithKeyWalk(LK_BALBOA, 1200, ['k'], stubFetch, {
+        sleep: async () => {},
+        includedTypes: facts.SEAT_NEAR_TYPES,
+      });
+      check('the seat-typed near call fences on the seat set',
+        JSON.stringify(bodies[1]?.includedTypes) === JSON.stringify(facts.SEAT_NEAR_TYPES) &&
+        bodies[1].includedTypes.includes('restaurant'),
+        JSON.stringify(bodies[1]?.includedTypes?.length));
+    }
+
+    // ---- fix 3: the claim fence, unit-pinned
+    const lkEvidence = [
+      { name: 'Weak Taco Truck', rating: 3.9 },
+      { name: 'Fancy Museum Cafe', rating: 4.9 },
+    ];
+    check('fence: an invented rating is a violation',
+      lookup.unsupportedQualityClaim('The truck is rated 5.0, easily.', lkEvidence) !== null);
+    check('fence: a stated rating that matches Places’ stands',
+      lookup.unsupportedQualityClaim('The truck is rated 3.9 on Google.', lkEvidence) === null);
+    check('fence: praise naming the lower-rated place is a violation',
+      lookup.unsupportedQualityClaim('Weak Taco Truck is the best spot here, the locals’ favorite.', lkEvidence) !== null);
+    check('fence: praise naming the top-rated place stands',
+      lookup.unsupportedQualityClaim('Fancy Museum Cafe is the top-rated spot here.', lkEvidence) === null);
+    check('fence: non-quality praise (nearest) is selection, not grading',
+      lookup.unsupportedQualityClaim('Weak Taco Truck is the closest of the lot, 150 m away.', lkEvidence) === null);
+
+    // ---- fix 3 + 4: the adversarial composition is refused; the mechanical list serves, Google named
+    {
+      const w = makeLookupWorld({
+        index: [],
+        rows: [],
+        nearby: lkNearSpots,
+        generate: () => 'Weak Taco Truck is the best taco spot around here — the locals’ favorite, rated 5.0 stars.',
+      });
+      const answer = await w.session.ask({
+        kind: 'text', text: 'where should we eat', position: lkAt(LK_BALBOA), area: lkSdArea,
+      });
+      check('an unsupported composition is refused for the mechanical list', answer.path === 'places', answer.path);
+      check('the refusal was filed', w.events.some(e => e.type === 'lookup_claim_fenced'));
+      check('the list states Places’ numbers verbatim, named as Google’s',
+        answer.text.includes('Weak Taco Truck — 150 m away, rated 3.9 on Google') &&
+        answer.text.includes('Fancy Museum Cafe — 210 m away, rated 4.9 on Google'), answer.text);
+      check('the invented number never reaches the walker', !answer.text.includes('5.0'), answer.text);
+      const w2 = makeLookupWorld({
+        index: [],
+        rows: [],
+        nearby: lkNearSpots,
+        generate: () => 'Fancy Museum Cafe is the top-rated spot here, rated 4.9 on Google.',
+      });
+      const ok = await w2.session.ask({
+        kind: 'text', text: 'where should we eat', position: lkAt(LK_BALBOA), area: lkSdArea,
+      });
+      check('a composition that rides the evidence stands', ok.path === 'live' && ok.text.startsWith('Fancy Museum Cafe'), ok.text);
+    }
+
+    // ---- fix 4: the facts forms name Google
+    {
+      const f = {
+        name: 'Some Place', address: null, rating: 4.6, userRatings: 1234,
+        openNow: null, summary: null, mapsUrl: null, lat: 0, lng: 0,
+      };
+      check('the facts answer names Google', lookup.composeFactsText(f).includes('Rated 4.6 on Google, from 1,234 reviews.'),
+        lookup.composeFactsText(f));
+      check('the facts supplement names Google', lookup.composeFactsLine(f).includes('rated 4.6 on Google, from 1,234 reviews'),
+        lookup.composeFactsLine(f));
+    }
+
+    // ---- the wiring: profile steering changes the pick; grades and order never move
+    {
+      const w = makeLookupWorld({
+        index: [],
+        rows: [],
+        nearby: lkNearSpots,
+        profile: { cuisines: ['tacos-mexican'], drinks: [], activities: [], storyTopics: [] },
+        generate: () => 'A grounded answer.',
+      });
+      const answer = await w.session.ask({
+        kind: 'text', text: 'where should we eat', position: lkAt(LK_BALBOA), area: lkSdArea,
+      });
+      check('the declared taste steers the pick off Places’ first result', answer.placeName === 'Taco Stand', answer.placeName ?? 'none');
+      const prompt = w.calls.generate[0] ?? '';
+      check('the briefing names the pick and its taste reason',
+        prompt.includes('LEAD WITH THIS PICK: Taco Stand') && prompt.includes('Tacos & Mexican'), prompt.slice(0, 400));
+      check('the briefing carries the declared tastes as framing',
+        prompt.includes("THE WALKER'S DECLARED TASTES"), prompt.slice(0, 400));
+      check('Places’ order stands in the briefing (the pick is named first, not re-sorted)',
+        prompt.indexOf('Fancy Museum Cafe') > -1 && prompt.indexOf('Fancy Museum Cafe') < prompt.indexOf('Taco Stand'));
+      check('the non-pick keeps its exact grade in the briefing',
+        prompt.includes('Fancy Museum Cafe') && prompt.includes('rated 4.9 on Google'));
+      check('the pick was filed as a profile pick',
+        w.events.some(e => e.type === 'lookup_near_pick' && e.payload.reason === 'profile' && e.payload.interest === 'tacos-mexican'),
+        JSON.stringify(w.events.filter(e => e.type === 'lookup_near_pick')));
+      const w2 = makeLookupWorld({
+        index: [],
+        rows: [],
+        nearby: lkNearSpots,
+        generate: () => 'A grounded answer.',
+      });
+      const plain = await w2.session.ask({
+        kind: 'text', text: 'where should we eat', position: lkAt(LK_BALBOA), area: lkSdArea,
+      });
+      check('with no profile, the pick is Places’ own first candidate', plain.placeName === 'Fancy Museum Cafe', plain.placeName ?? 'none');
+      check('with no profile, no tastes line briefs the composition',
+        !(w2.calls.generate[0] ?? '').includes('DECLARED TASTES'));
+    }
+
+    // ---- the wiring: the shelf stands in the near pool, and can carry the pick + its story door
+    {
+      const w = makeLookupWorld({
+        index: lkIndexOf(lkCasaRows),
+        rows: lkCasaRows,
+        nearby: [],
+        generate: () => 'A grounded answer.',
+      });
+      const answer = await w.session.ask({
+        kind: 'text', text: "What's worth seeing near here?", position: lkAt(LK_CASA), area: { neighborhood: 'Old Town', city: 'San Diego' },
+      });
+      const prompt = w.calls.generate[0] ?? '';
+      check('a shelf place in range joins the pool and is briefed as Miles’ own',
+        prompt.includes('Casa de Bandini') && prompt.includes('Miles holds a story about this place'), prompt.slice(0, 400));
+      check('the shelf place is the pick on a general ask', answer.placeName === 'Casa de Bandini', answer.placeName ?? 'none');
+      check('the answer carries its story door', answer.showMoreDoor === true);
+      const more = await w.session.askMore();
+      check('the story door opens the shelf’s own telling',
+        more !== null && more.placeName === 'Casa de Bandini' && (more.path === 'shelf-condensed' || more.path === 'shelf-audio'),
+        more?.path ?? 'none');
+      const w2 = makeLookupWorld({
+        index: lkIndexOf(lkCasaRows),
+        rows: lkCasaRows,
+        nearby: [
+          { name: 'Casa de Bandini', types: ['restaurant'], rating: 4.7, userRatings: 900, address: null, distanceM: 60 },
+          { name: 'Taco Stand', types: ['mexican_restaurant'], rating: 4.2, userRatings: 640, address: null, distanceM: 380 },
+        ],
+        generate: () => 'A grounded answer.',
+      });
+      const food = await w2.session.ask({
+        kind: 'text', text: 'where should we eat', position: lkAt(LK_CASA), area: { neighborhood: 'Old Town', city: 'San Diego' },
+      });
+      check('a Places candidate Miles holds a story about can be the pick on a food ask it answers',
+        food.placeName === 'Casa de Bandini' && food.showMoreDoor === true, food.placeName ?? 'none');
+      check('its Places grade stands verbatim beside the shelf knowledge',
+        (w2.calls.generate[0] ?? '').includes('rated 4.7 on Google') &&
+        (w2.calls.generate[0] ?? '').includes('Miles holds a story about this place'));
+      check('the pick was filed as a shelf pick',
+        w2.events.some(e => e.type === 'lookup_near_pick' && e.payload.reason === 'shelf'),
+        JSON.stringify(w2.events.filter(e => e.type === 'lookup_near_pick')));
+    }
+
+    // ---- the temple rule, unit-pinned at the pick: shelf knowledge never leads an ask it doesn't answer
+    {
+      const templeCandidate = {
+        name: 'Wat Thai Buddhist Temple', types: [], rating: null, userRatings: null, address: null,
+        distanceM: 40, shelfKnown: true, shelfPlace: { placeKey: 'wat thai buddhist temple' }, fromShelf: true,
+      };
+      const tacoCandidate = {
+        name: 'Tacos El Gordo', types: ['restaurant'], rating: 4.6, userRatings: 800, address: null,
+        distanceM: 320, shelfKnown: false, shelfPlace: null, fromShelf: false,
+      };
+      const noProfile = { cuisines: [], drinks: [], activities: [], storyTopics: [] };
+      const foodPick = lookup.chooseNearPick([tacoCandidate, templeCandidate], noProfile, 'taco places open right now around here');
+      check('on a food ask, the temple is not the pick (Erik’s pair, at the pick)',
+        foodPick?.candidate.name === 'Tacos El Gordo' && foodPick?.reason === 'places-first',
+        JSON.stringify(foodPick?.candidate.name));
+      const sightPick = lookup.chooseNearPick([tacoCandidate, templeCandidate], noProfile, "What's worth seeing near here?");
+      check('on a general ask, the shelf place can lead',
+        sightPick?.candidate.name === 'Wat Thai Buddhist Temple' && sightPick?.reason === 'shelf',
+        JSON.stringify(sightPick?.candidate.name));
+    }
   }
 
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)

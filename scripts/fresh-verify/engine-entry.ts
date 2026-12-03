@@ -11,6 +11,8 @@ export {
   applyPartnerBoost,
   applyProfileBoost,
   candidateTopics,
+  STORY_TYPES,
+  SEAT_NEAR_TYPES,
   HOUSE_SCORE_PENALTY,
   HOUSE_SCORE_PENALTY_SOLID,
   HOUSE_SCORE_PENALTY_DEAD,
