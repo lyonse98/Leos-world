@@ -358,6 +358,27 @@ export function isContextualQuestion(q: string): boolean {
   return /\b(this|that|it|here)\b/i.test(t) || isOpenTellQuestion(t);
 }
 
+const ANAPHORIC_PRONOUN_RE = /\b(it|its|they|them|their|theirs)\b/i;
+const CONTINUATION_OPENER_RE = /^(and|but|so|what about|how about)\b/i;
+
+/**
+ * Anaphoric follow-ups: questions that refer BACK to a
+ * standing subject instead of resolving on their own — a
+ * third-person pronoun ("how old is it?", "tell me its
+ * story") or a continuation fragment that opens by leaning
+ * on what came before ("and is it open late?", "what about
+ * tickets?"). Demonstratives are deliberately NOT anaphora
+ * here: "what's this?" points at whatever stands in front of
+ * the walker now, and pointing resolves by proximity, never
+ * by inheritance. An empty text is a photo/deictic ask,
+ * never a fragment.
+ */
+export function isAnaphoricFollowup(q: string): boolean {
+  const t = q.trim();
+  if (t === '') return false;
+  return ANAPHORIC_PRONOUN_RE.test(t) || CONTINUATION_OPENER_RE.test(t);
+}
+
 /** True when a generated answer IS the fence's deflection (the answering call classifies as it answers, spec §4). */
 export function isDeflectionText(text: string): boolean {
   const norm = (s: string) => s.replace(/[’‘]/g, "'").trim().toLowerCase();
@@ -778,9 +799,15 @@ type LookupAnswerDraft = LookupAnswer & { usedAngle?: string; place?: ShelfPlace
 
 /**
  * One lookup session (spec §3): a lookup context + a thread of
- * questions, ephemeral by construction. Follow-ups inherit the
- * identified place until the walker names a new subject, moves
- * materially from the session's anchor, or closes the seat.
+ * questions, ephemeral by construction. The identified place
+ * is the session's subject, but inheritance is earned, not
+ * default (the Dec 2, 2026 fix): a question that resolves
+ * independently — a photo, a name, its own proximity read, a
+ * suggestion-shaped ask on the Places-near path — takes its
+ * own subject and replaces the carried one; only a genuinely
+ * anaphoric follow-up (a pronoun or fragment with no
+ * resolution of its own) inherits, and never across a
+ * material move from the session's anchor.
  */
 export class LookupSession {
   private deps: LookupDeps;
@@ -1161,6 +1188,22 @@ export class LookupSession {
     const places = await this.loadPlaces();
     const index = this.indexCache;
 
+    // Subject inheritance, as FIXED Dec 2, 2026 — Erik's field
+    // report, verbatim: "because i asked one question and then
+    // tried a sepafate question in same char and thiugjt they
+    // were related so it couldnt nake sense if it". The
+    // carried subject is a hypothesis the next question must
+    // earn, not a default it falls under: snapshot it and
+    // clear it here, and the ONLY road back to it inside this
+    // function is the anaphoric branch below. A question that
+    // resolves independently — a photo, a name, its own
+    // proximity resolution, its own Places grounding — takes
+    // its own subject: replaced, not consulted. produceAnswer
+    // re-seats the subject only when an answer stands behind
+    // a place.
+    const carried = this.subject;
+    this.subject = null;
+
     // A photo names the subject first (spec §2): identification
     // feeds the shelf match; a confident name is an identity.
     if (input.image) {
@@ -1199,15 +1242,30 @@ export class LookupSession {
       return { place: places.get(namedKey) as ShelfPlace, identity: true, visionFailed: false };
     }
 
-    // Follow-ups inherit the subject — until a material move
-    // from the session's anchor ends the inheritance (spec §3).
+    // A material move from the session's anchor ends any
+    // inheritance (spec §3); it does not end a fresh
+    // resolution, which reads the new position on its own.
     const moved =
       this.anchor !== null &&
       input.position !== null &&
       calculateDistance(this.anchor.lat, this.anchor.lng, input.position.lat, input.position.lng) >
         LOOKUP_REANCHOR_M;
-    if (this.subject && !moved && !namesUnlistedPlace(input.text)) {
-      return { place: this.subject, identity: false, visionFailed: false };
+
+    // A suggestion-shaped ask resolves on its own Places-near
+    // path, never against the carried subject. This is Erik's
+    // pair: the temple was the subject; "taco places open
+    // right now around here?" is not about the temple, and
+    // gluing the two together is the defect being fixed.
+    if (isNearShapedQuestion(input.text)) {
+      return { place: null, identity: false, visionFailed: false };
+    }
+
+    // A genuinely anaphoric follow-up inherits: a pronoun or
+    // fragment carrying no resolution of its own ("how old is
+    // it?", "and is it open late?", "what about tickets?") is
+    // about the standing subject by construction.
+    if (carried && !moved && isAnaphoricFollowup(input.text)) {
+      return { place: carried, identity: false, visionFailed: false };
     }
 
     // Proximity: the shelf places standing within the
@@ -1216,7 +1274,11 @@ export class LookupSession {
     // rather than names. Nothing here asserts under an absent
     // fix. Denied and dismissed places are struck before the
     // counting starts: they are never offered again, in a
-    // confirmation or in a chip set.
+    // confirmation or in a chip set. A pointing question
+    // resolves FRESH — what the walker is looking at now beats
+    // what they were looking at a question ago; when the fresh
+    // read is unsure, the confirm/chips machinery below is the
+    // safety net, not sticky inheritance.
     if (input.position && isContextualQuestion(input.text)) {
       const gps = gpsQualityOf(input.position);
       const plausible: { place: ShelfPlace; distanceM: number }[] = [];
@@ -1248,6 +1310,21 @@ export class LookupSession {
         }
         return { place: null, identity: false, visionFailed: false, confirmPlace: nearest.place };
       }
+    }
+
+    // No fix to resolve against: a pointing question with a
+    // standing subject and no material move has nothing
+    // fresher to prefer, and inherits. (With no subject at
+    // all, the "show me, or tell me its name" posture governs
+    // — the live path carries the unresolved-area line.)
+    if (
+      !input.position &&
+      carried &&
+      !moved &&
+      !namesUnlistedPlace(input.text) &&
+      isContextualQuestion(input.text)
+    ) {
+      return { place: carried, identity: false, visionFailed: false };
     }
     return { place: null, identity: false, visionFailed: false };
   }

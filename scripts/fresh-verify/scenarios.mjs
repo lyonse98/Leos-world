@@ -11756,6 +11756,137 @@ export async function runScenarios(Tour, extras) {
     check('a completed shelf playback still spends the telling', wShelf.heard.length === 1);
   }
 
+  suite('LK-17 the anaphoric test (unit)');
+  {
+    check('anaphoric: a pronoun follow-up', lookup.isAnaphoricFollowup?.('How old is it?') === true);
+    check('anaphoric: a conjunction + pronoun fragment', lookup.isAnaphoricFollowup?.('and is it open late?') === true);
+    check('anaphoric: a “what about” fragment', lookup.isAnaphoricFollowup?.('What about tickets?') === true);
+    check('not anaphoric: “what’s this?” points, it does not refer back', lookup.isAnaphoricFollowup?.("What's this?") === false);
+    check('not anaphoric: a demonstrative question resolves on its own', lookup.isAnaphoricFollowup?.('When was this park built?') === false);
+    check('not anaphoric: a fresh ask in fresh words', lookup.isAnaphoricFollowup?.('Are there taco places open right now around here?') === false);
+    check('not anaphoric: an empty text is a photo/deictic ask', lookup.isAnaphoricFollowup?.('') === false);
+  }
+
+  // Erik's literal pair (his field report, Dec 2, 2026): Q1 —
+  // he asked about a TEMPLE he was looking at; the seat
+  // answered with a library story (the temple is the session
+  // subject). Q2 — he asked about TACO PLACES OPEN RIGHT NOW;
+  // the seat read it against the temple and could not make
+  // sense of it. The temple fixture below is that temple.
+  const LK_TEMPLE = { lat: 32.76, lng: -117.13 };
+  const LK_TEMPLE_STORY = 'The researched story of the temple, its monks and its bells. '.repeat(60);
+  const lkTempleRows = [
+    lkRow('Wat Thai Buddhist Temple', 'landmark_origin', LK_TEMPLE_STORY, LK_TEMPLE.lat, LK_TEMPLE.lng),
+    lkRow('Wat Thai Buddhist Temple', 'corridor', LK_TEMPLE_STORY, LK_TEMPLE.lat, LK_TEMPLE.lng),
+  ];
+
+  suite('LK-18 Erik’s pair: the temple, then tacos — the topic shift wins');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      nearby: [
+        { name: 'Tacos El Gordo', types: ['restaurant'], rating: 4.6, address: '689 H Street', distanceM: 320 },
+        { name: 'City Tacos', types: ['restaurant'], rating: 4.5, address: null, distanceM: 540 },
+      ],
+      generate: prompt => (prompt.includes('NEARBY PLACES') ? 'NEARBY ANSWER' : 'CONDENSED ANSWER'),
+    });
+    const q1 = await w.session.ask({
+      kind: 'text', text: 'Tell me about this temple', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q1: the temple answers from the shelf', q1.path === 'shelf-condensed', q1.path);
+    check('Q1: the temple is the answer’s place', q1.placeName === 'Wat Thai Buddhist Temple', q1.placeName ?? 'none');
+    const q2 = await w.session.ask({
+      kind: 'text', text: 'Are there taco places open right now around here?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q2: the tacos ask takes its own near path', q2.path === 'live' || q2.path === 'places', q2.path);
+    check('Q2: the answer is the nearby composition', q2.text === 'NEARBY ANSWER', q2.text);
+    check('Q2: the temple is not the answer’s place', q2.placeName !== 'Wat Thai Buddhist Temple', q2.placeName ?? 'none');
+    const q2prompt = w.calls.generate[w.calls.generate.length - 1] ?? '';
+    check('Q2: the composition is not told the question is about the temple',
+      !q2prompt.includes('The question is about:'), q2prompt.slice(0, 120));
+    check('Q2: the composition was grounded in the nearby places', q2prompt.includes('NEARBY PLACES'));
+    const rowsAfterQ2 = w.calls.rows.length;
+    const q3 = await w.session.ask({
+      kind: 'text', text: 'What about parking?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q3: a later fragment does not resurrect the temple', q3.path === 'live', q3.path);
+    check('Q3: no temple row was fetched for it', w.calls.rows.length === rowsAfterQ2, JSON.stringify(w.calls.rows));
+  }
+
+  suite('LK-19 subject inheritance: genuine follow-ups still inherit');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      generate: () => 'CONDENSED ANSWER',
+      facts: () => ({
+        name: 'Wat Thai Buddhist Temple', address: '1 Temple Way', rating: 4.9, userRatings: 800,
+        openNow: true, summary: null, mapsUrl: 'https://maps.test/temple', lat: LK_TEMPLE.lat, lng: LK_TEMPLE.lng,
+      }),
+    });
+    const q1 = await w.session.ask({
+      kind: 'text', text: 'Tell me about this temple', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q1: the temple answers from the shelf', q1.path === 'shelf-condensed', q1.path);
+    const q2 = await w.session.ask({
+      kind: 'text', text: 'How old is it?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q2: the pronoun follow-up still answers from the shelf', q2.path === 'shelf-condensed', q2.path);
+    check('Q2: the follow-up’s place is the temple', q2.placeName === 'Wat Thai Buddhist Temple', q2.placeName ?? 'none');
+    check('Q2: the composition was fenced to the temple’s story',
+      (w.calls.generate[1] ?? '').includes('researched story of the temple'), (w.calls.generate[1] ?? '').slice(0, 80));
+    const q3 = await w.session.ask({
+      kind: 'text', text: 'What about tickets?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q3: the fragment follow-up still answers from the shelf', q3.path === 'shelf-condensed', q3.path);
+    check('Q3: the fragment’s place is the temple', q3.placeName === 'Wat Thai Buddhist Temple', q3.placeName ?? 'none');
+    check('Q3: the facts supplement was asked for the temple',
+      w.calls.facts.length === 1 && w.calls.facts[0] === 'Wat Thai Buddhist Temple', JSON.stringify(w.calls.facts));
+  }
+
+  suite('LK-20 subject inheritance: a new photo always starts a new subject');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf([...lkTempleRows, ...lkBalboaRows]),
+      rows: [...lkTempleRows, ...lkBalboaRows],
+      vision: () => '{"name":"Balboa Park","what":"a large urban park","confidence":"high"}',
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const q1 = await w.session.ask({
+      kind: 'text', text: 'Tell me about this temple', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q1: the temple is the standing subject', q1.path === 'shelf-condensed' && q1.placeName === 'Wat Thai Buddhist Temple', q1.path);
+    const q2 = await w.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q2: the photo’s place answers from the shelf', q2.path === 'shelf-condensed', q2.path);
+    check('Q2: the photo replaced the subject', q2.placeName === 'Balboa Park', q2.placeName ?? 'none');
+  }
+
+  suite('LK-21 subject inheritance: a pointing question resolves fresh after a short move');
+  {
+    const LK_BASILICA = { lat: LK_TEMPLE.lat + 0.00225, lng: LK_TEMPLE.lng }; // ≈250 m north of the temple
+    const lkBasilicaRows = [
+      lkRow('Mission Basilica', 'landmark_origin', LK_LONG, LK_BASILICA.lat, LK_BASILICA.lng),
+      lkRow('Mission Basilica', 'corridor', LK_LONG, LK_BASILICA.lat, LK_BASILICA.lng),
+    ];
+    const w = makeLookupWorld({
+      index: lkIndexOf([...lkTempleRows, ...lkBasilicaRows]),
+      rows: [...lkTempleRows, ...lkBasilicaRows],
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const q1 = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Q1: pointing at the temple answers about the temple', q1.placeName === 'Wat Thai Buddhist Temple', q1.placeName ?? 'none');
+    const q2 = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BASILICA), area: lkSdArea,
+    });
+    check('Q2: pointing anew answers from the shelf', q2.path === 'shelf-condensed', q2.path);
+    check('Q2: the fresh pointing wins over the carried subject', q2.placeName === 'Mission Basilica', q2.placeName ?? 'none');
+  }
+
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)
   // Erik's ruling: the first neighborhood welcome intro is
   // FORCED — even if super brief — just to situate the user.
