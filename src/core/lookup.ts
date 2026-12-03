@@ -86,6 +86,7 @@ import {
   bucketUrl,
   recordHeard,
   deviceKey,
+  insertLookupQaLogRow,
   type LibraryIndexEntry,
   type LibraryRow,
 } from './backend';
@@ -101,6 +102,14 @@ import {
   SPEND_SURFACE_LOOKUP_VISION,
   type SpendLedgerStore,
 } from './liveSpend';
+import {
+  areaLabelFor,
+  buildLookupQaRecord,
+  clarificationFromAnswer,
+  createLookupQaLogger,
+  type LookupQaAnswerSource,
+  type LookupQaSessionRecord,
+} from './lookupQaLog';
 import { shortCutTwinIdFor } from '../data/shortCuts';
 import type { SeatContextCarry, TourMode } from './routeMode';
 import { taleIdForRow, type ToldTaleCarry } from './taleLockout';
@@ -286,6 +295,14 @@ export interface LookupDeps {
   /** Charge one live call against the shared spend ledger; false = the monthly cap stands. */
   beginSpend(surface: string): boolean;
   emit(type: string, payload: Record<string, unknown>): void;
+  /**
+   * The QA quality log's sink (Dec 2, 2026): one record per
+   * settled lookup, filed at the answer-settle point.
+   * Optional — an unwired seat behaves exactly as it did
+   * before the log existed. Never throws into the session:
+   * the session also guards the call.
+   */
+  logQa?: (record: LookupQaSessionRecord) => void;
   /** The heard ledger, for a full existing-audio playback only (spec §3). */
   recordHeard(placeName: string, storyText: string | null, lat: number | null, lng: number | null): void;
   /** Raw-string store for the daily-cap ledger (liveSpend's store shape). */
@@ -766,6 +783,23 @@ const TOLD_TALE_ACK_NOTE =
 
 // ------------------------------------------------------------ the session
 
+/**
+ * What the QA log needs about the ask being settled, captured
+ * when the ask begins (the answer itself doesn't carry its
+ * input kind, its area, or its fence verdict). The session
+ * refreshes this per public entry point — ask, askMore, and
+ * the confirmation's second half each begin their own settle.
+ */
+interface LookupSettleCtx {
+  inputKind: LookupInputKind;
+  areaLabel: string | null;
+  fenceVerdict: GeoFenceVerdict;
+  /** Set where the path alone misnames the outcome (the vision shrug files path 'failed'). */
+  sourceOverride: LookupQaAnswerSource | null;
+  /** Set in answerFromShelf when a Places facts line supplements the answer. */
+  factsSupplementUsed: boolean;
+}
+
 interface PendingConfirm {
   placeKey: string;
   placeName: string;
@@ -854,6 +888,9 @@ export class LookupSession {
   private pendingConfirm: PendingConfirm | null = null;
   private pendingChips: PendingChips | null = null;
   private pendingPhotoClarify: PendingPhotoClarify | null = null;
+  private settleCtx: LookupSettleCtx | null = null;
+  private qaPendingClarify: { kind: string; offered: string[] } | null = null;
+  private qaClarifyRounds = 0;
   private askCount = 0;
   private answerSeq = 0;
   private tourDoorShown = false;
@@ -948,6 +985,7 @@ export class LookupSession {
       city: input.area?.city ?? null,
     });
     const gps = gpsQualityOf(input.position);
+    this.beginSettleCtx(input, verdict);
 
     // The daily cap is judged before any spend (spec §8): a
     // capped ask serves the cap line and counts nothing.
@@ -987,6 +1025,7 @@ export class LookupSession {
 
     const resolution = await this.resolveSubject(input, verdict);
     if (resolution.visionFailed) {
+      if (this.settleCtx) this.settleCtx.sourceOverride = 'shrug';
       const answer = this.makeAnswer(input, followupIndex, {
         text: LOOKUP_SHRUG_TEXT,
         path: 'failed',
@@ -1015,7 +1054,7 @@ export class LookupSession {
         gps_quality: gps,
         fence_verdict: verdict,
       });
-      return this.makeAnswer(input, followupIndex, {
+      const answer = this.makeAnswer(input, followupIndex, {
         text: chipsQuestionText(offered.map(p => p.placeName)),
         path: 'chips',
         sourceLabel: null,
@@ -1025,11 +1064,13 @@ export class LookupSession {
         audio: null,
         chipCandidates: offered.map(p => ({ placeKey: p.placeKey, placeName: p.placeName })),
       });
+      this.fileQaRecord(answer, startedAt);
+      return answer;
     }
     if (resolution.visionUnidentified) {
       this.pendingPhotoClarify = { input, followupIndex, startedAt };
       this.deps.emit('lookup_clarify_asked', { kind: 'photo_category', round: 1 });
-      return this.makeAnswer(input, followupIndex, {
+      const answer = this.makeAnswer(input, followupIndex, {
         text: LOOKUP_CLARIFY_TEXT,
         path: 'clarify',
         sourceLabel: null,
@@ -1039,6 +1080,8 @@ export class LookupSession {
         audio: null,
         clarifyCategories: LOOKUP_PHOTO_CATEGORIES.map(c => c.id),
       });
+      this.fileQaRecord(answer, startedAt);
+      return answer;
     }
     if (resolution.confirmPlace) {
       this.pendingConfirm = {
@@ -1048,7 +1091,7 @@ export class LookupSession {
         followupIndex,
         startedAt,
       };
-      return this.makeAnswer(input, followupIndex, {
+      const answer = this.makeAnswer(input, followupIndex, {
         text: `Are you looking at ${resolution.confirmPlace.placeName}?`,
         path: 'confirm',
         sourceLabel: null,
@@ -1058,6 +1101,8 @@ export class LookupSession {
         audio: null,
         confirmPlaceName: resolution.confirmPlace.placeName,
       });
+      this.fileQaRecord(answer, startedAt);
+      return answer;
     }
     return this.produceAnswer(resolution, input, followupIndex, startedAt, verdict);
   }
@@ -1072,6 +1117,14 @@ export class LookupSession {
     const pending = this.pendingConfirm;
     if (!pending) return null;
     this.pendingConfirm = null;
+    this.beginSettleCtx(
+      pending.input,
+      geoFenceVerdict({
+        lat: pending.input.position?.lat ?? null,
+        lng: pending.input.position?.lng ?? null,
+        city: pending.input.area?.city ?? null,
+      }),
+    );
     if (!accepted) {
       this.rejectedProximityKeys.add(pending.placeKey);
       return this.produceAnswer(
@@ -1119,6 +1172,7 @@ export class LookupSession {
       lng: pending.input.position?.lng ?? null,
       city: pending.input.area?.city ?? null,
     });
+    this.beginSettleCtx(pending.input, verdict);
     if (placeKey === null) {
       for (const candidate of pending.candidates) this.rejectedProximityKeys.add(candidate.placeKey);
       this.deps.emit('lookup_chips_dismissed', { offered: pending.candidates.length });
@@ -1159,8 +1213,19 @@ export class LookupSession {
     const pending = this.pendingPhotoClarify;
     if (!pending || !pending.input.image) return null;
     this.pendingPhotoClarify = null;
+    this.beginSettleCtx(
+      pending.input,
+      geoFenceVerdict({
+        lat: pending.input.position?.lat ?? null,
+        lng: pending.input.position?.lng ?? null,
+        city: pending.input.area?.city ?? null,
+      }),
+    );
     this.deps.emit('lookup_clarify_answered', { category });
     const shrug = (): LookupAnswer => {
+      // The honest shrug files path 'failed'; the QA log names
+      // the outcome, as at ask()'s vision-failure branch.
+      if (this.settleCtx) this.settleCtx.sourceOverride = 'shrug';
       const answer = this.makeAnswer(pending.input, pending.followupIndex, {
         text: LOOKUP_SHRUG_TEXT,
         path: 'failed',
@@ -1235,6 +1300,12 @@ export class LookupSession {
     const followupIndex = this.askCount;
     this.askCount += 1;
     this.lastInput = input;
+    const verdict = geoFenceVerdict({
+      lat: input.position?.lat ?? null,
+      lng: input.position?.lng ?? null,
+      city: input.area?.city ?? null,
+    });
+    this.beginSettleCtx(input, verdict);
     if (lookupUsesToday(this.deps.dayStore, startedAt) >= LOOKUP_DAILY_CAP) {
       const answer = this.makeAnswer(input, followupIndex, {
         text: LOOKUP_CAPPED_TEXT,
@@ -1254,11 +1325,7 @@ export class LookupSession {
       input,
       followupIndex,
       startedAt,
-      geoFenceVerdict({
-        lat: input.position?.lat ?? null,
-        lng: input.position?.lng ?? null,
-        city: input.area?.city ?? null,
-      }),
+      verdict,
       { preferDepth: true },
     );
   }
@@ -1548,7 +1615,10 @@ export class LookupSession {
     if (isFactsShapedQuestion(question)) {
       facts = await this.placesFactsFor(place.placeName);
       const line = facts ? composeFactsLine(facts) : '';
-      if (line) text = `${text}\n\n${line}`;
+      if (line) {
+        text = `${text}\n\n${line}`;
+        if (this.settleCtx) this.settleCtx.factsSupplementUsed = true;
+      }
     }
     return this.makeAnswer(input, followupIndex, {
       text,
@@ -1881,13 +1951,81 @@ export class LookupSession {
     };
   }
 
-  private fileAnswered(answer: LookupAnswer, startedAt: number): void {
+  private fileAnswered(answer: LookupAnswerDraft, startedAt: number): void {
     this.deps.emit('lookup_answered', {
       path: answer.path,
       shelf_hit: answer.shelfHit,
       latency_ms: Math.max(0, Math.round(this.deps.now() - startedAt)),
       followup_index: answer.followupIndex,
     });
+    this.fileQaRecord(answer, startedAt);
+  }
+
+  /** Begin a settle: capture the QA log's context for the ask now resolving. */
+  private beginSettleCtx(input: LookupAskInput, verdict: GeoFenceVerdict): void {
+    this.settleCtx = {
+      inputKind: input.kind,
+      areaLabel: areaLabelFor(input.area),
+      fenceVerdict: verdict,
+      sourceOverride: null,
+      factsSupplementUsed: false,
+    };
+  }
+
+  /**
+   * File the QA log's record for a settled answer (Dec 2,
+   * 2026): one record per settle, built from the answer and
+   * the settle context, handed to the optional seam. A
+   * clarification ask (confirm / chips / photo category) is
+   * remembered so the answer that follows it files linked to
+   * the ask that produced it. Fire-and-forget in full: no
+   * seam, no record; a throwing seam, no effect — the log
+   * observes the seat and never touches an answer.
+   */
+  private fileQaRecord(answer: LookupAnswerDraft, startedAt: number): void {
+    const log = this.deps.logQa;
+    if (!log || !this.settleCtx) return;
+    try {
+      let clarification = clarificationFromAnswer(answer);
+      const isClarifyAsk =
+        answer.path === 'confirm' || answer.path === 'chips' || answer.path === 'clarify';
+      if (isClarifyAsk) {
+        this.qaClarifyRounds += 1;
+        const offeredRaw =
+          clarification?.offered ?? clarification?.categories ??
+          (answer.confirmPlaceName ? [answer.confirmPlaceName] : []);
+        const offered = Array.isArray(offeredRaw) ? offeredRaw.map(String) : [];
+        clarification = { kind: answer.path, offered, round: this.qaClarifyRounds };
+        this.qaPendingClarify = { kind: answer.path, offered };
+      } else if (this.qaPendingClarify) {
+        clarification = {
+          after_clarification: this.qaPendingClarify.kind,
+          offered: this.qaPendingClarify.offered,
+          picked: answer.placeName,
+          outcome_path: answer.path,
+        };
+        this.qaPendingClarify = null;
+      }
+      log(
+        buildLookupQaRecord({
+          questionText: answer.question,
+          inputKind: this.settleCtx.inputKind,
+          subjectName: answer.placeName,
+          placeKey: answer.place?.placeKey ?? null,
+          path: answer.path,
+          sourceOverride: this.settleCtx.sourceOverride,
+          answerText: answer.text,
+          factsSupplementUsed: this.settleCtx.factsSupplementUsed,
+          clarification,
+          areaLabel: this.settleCtx.areaLabel,
+          fenceVerdict: this.settleCtx.fenceVerdict,
+          latencyMs: Math.max(0, Math.round(this.deps.now() - startedAt)),
+          followupIndex: answer.followupIndex,
+        }),
+      );
+    } catch {
+      /* the QA log observes the seat; it never breaks it */
+    }
   }
 }
 
@@ -2007,6 +2145,13 @@ export function productionLookupDeps(
       return governor.beginCountedAsk(surface, est) !== null;
     },
     emit,
+    logQa: createLookupQaLogger({
+      sessionId,
+      deviceKey: () => deviceKey(),
+      insert: (row) => {
+        void insertLookupQaLogRow(row);
+      },
+    }),
     recordHeard: (placeName, storyText, lat, lng) => {
       void recordHeard(sessionId, deviceKey(), placeName, storyText, lat, lng);
     },

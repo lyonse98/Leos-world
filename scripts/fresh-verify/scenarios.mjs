@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, taleLockout } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, taleLockout } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -12102,6 +12102,230 @@ export async function runScenarios(Tour, extras) {
       Array.isArray(carry.toldTales) &&
       carry.toldTales.every(t => typeof t.taleId === 'string' && typeof t.label === 'string' && Array.isArray(t.signatureTerms)));
     tour.endTour();
+  }
+
+  // ---------------------------------------------------------- LK-28 — the QA log (Dec 2, 2026; staged as LK-16,
+  // renumbered on apply Dec 3 — LK-16…LK-27 were taken by the
+  // audio gate, the inheritance fix, and the seat door)
+  // Erik's directive: "buiod machinery in place to record
+  // questions and answers rught now from uesers in QA to
+  // monitor wuality". Every settled lookup files exactly one
+  // record (core/lookupQaLog.ts) through the session's optional
+  // logQa seam: the question as asked, the answer text as
+  // rendered, and the seat's account of how the answer was
+  // produced. The sink is fire-and-forget — a throwing sink,
+  // like a missing table in production, leaves every answer
+  // byte-identical. Placement: appended in scenarios.mjs after
+  // the LK-27 suite's closing brace, before the FI suites.
+  // Requires engine-entry.ts to export lookupQaLog (see
+  // APPLY.md). Check count: 30.
+
+  suite('LK-28 the QA log: every settled lookup files one quality record');
+  {
+    const withQa = w => {
+      const qa = [];
+      w.deps.logQa = r => qa.push(r);
+      return qa;
+    };
+
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const qa = withQa(w);
+    const answer = await w.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a settled shelf lookup files exactly one record', qa.length === 1, `${qa.length}`);
+    const rec = qa[0] ?? {};
+    check('the record carries the question as asked', rec.question_text === 'When was this park built?');
+    check('the record carries the answer text as rendered', rec.answer_text === 'CONDENSED ANSWER' && rec.answer_text === answer.text);
+    check('the shelf source is named in the log taxonomy', rec.answer_source === 'library-condensed', rec.answer_source);
+    check('the subject is named, with its shelf key', rec.subject_name === 'Balboa Park' && rec.place_key === 'balboa park');
+    check('no supplement is claimed where none rode', rec.facts_supplement_used === false);
+    check('the area is a label, the verdict the fence’s', rec.area_label === 'Balboa Park, San Diego' && rec.fence_verdict === 'inside');
+    check('latency and followup index ride the record',
+      typeof rec.client_latency_ms === 'number' && rec.client_latency_ms >= 0 && rec.followup_index === 0);
+    check('the record’s fields are exactly the pinned session fields',
+      JSON.stringify(Object.keys(rec).sort()) === JSON.stringify([...lookupQaLog.LOOKUP_QA_SESSION_FIELDS].sort()),
+      JSON.stringify(Object.keys(rec)));
+
+    const wAudio = makeLookupWorld({ index: lkIndexOf(lkCasaRows), rows: lkCasaRows });
+    const qaAudio = withQa(wAudio);
+    await wAudio.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_CASA), area: { neighborhood: 'Old Town', city: 'San Diego' },
+    });
+    check('an existing-audio answer files as library-audio',
+      qaAudio.length === 1 && qaAudio[0].answer_source === 'library-audio');
+
+    const wLive = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, generate: () => 'LIVE ANSWER',
+    });
+    const qaLive = withQa(wLive);
+    await wLive.session.ask({
+      kind: 'text', text: 'Tell me about the Griffith Observatory', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a live answer files as live, with no shelf key',
+      qaLive.length === 1 && qaLive[0].answer_source === 'live' && qaLive[0].place_key === null);
+
+    const wDefl = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, generate: () => lookup.LOOKUP_DEFLECTION,
+    });
+    const qaDefl = withQa(wDefl);
+    await wDefl.session.ask({
+      kind: 'text', text: 'What is the capital of France?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a deflection files as a deflection',
+      qaDefl.length === 1 && qaDefl[0].answer_source === 'deflection' && qaDefl[0].answer_text === lookup.LOOKUP_DEFLECTION);
+
+    const wPhoto = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows,
+      // A vision lane that is DOWN shrugs at once (LK-15's wC
+      // pins the same posture). A low-confidence read would
+      // first offer the descriptive round and file as
+      // clarify-photo — the shrug pinned here is the
+      // vision-failure one, the seat's original honest answer.
+      vision: () => { throw new Error('lane down'); },
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const qaPhoto = withQa(wPhoto);
+    await wPhoto.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('an unidentifiable photo files as the shrug',
+      qaPhoto.length === 1 && qaPhoto[0].answer_source === 'shrug', qaPhoto[0]?.answer_source);
+    check('the photo record is a photo-kind record', qaPhoto[0]?.input_kind === 'photo');
+    check('no image data rides the record', !JSON.stringify(qaPhoto[0]).includes('AAAA'));
+
+    const near300 = { lat: LK_BALBOA.lat + 0.0027, lng: LK_BALBOA.lng };
+    const wConf = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const qaConf = withQa(wConf);
+    await wConf.session.ask({ kind: 'text', text: "What's this?", position: lkAt(near300), area: lkSdArea });
+    check('the confirmation itself files as confirm-pending',
+      qaConf.length === 1 && qaConf[0].answer_source === 'confirm-pending' && qaConf[0].answer_text === 'Are you looking at Balboa Park?',
+      JSON.stringify(qaConf.map(r => r.answer_source)));
+    await wConf.session.resolveConfirmation(true);
+    check('the confirmed answer files its own record',
+      qaConf.length === 2 && qaConf[1].answer_source === 'library-condensed');
+    check('the resolution record remembers the clarification',
+      qaConf[1]?.clarification?.after_clarification === 'confirm' && qaConf[1]?.clarification?.picked === 'Balboa Park',
+      JSON.stringify(qaConf[1]?.clarification));
+
+    const wFacts = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+      facts: () => ({
+        name: 'Balboa Park', address: '1549 El Prado', rating: 4.8, userRatings: 12000,
+        openNow: true, summary: null, mapsUrl: 'https://maps.test/balboa', lat: LK_BALBOA.lat, lng: LK_BALBOA.lng,
+      }),
+    });
+    const qaFacts = withQa(wFacts);
+    await wFacts.session.ask({
+      kind: 'text', text: 'What time does Balboa Park open?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a supplemented answer flags the supplement',
+      qaFacts.length === 1 && qaFacts[0].facts_supplement_used === true);
+
+    const nowMs = Date.now();
+    const capStore = lkMemStore(JSON.stringify({ day: lkLocalDayKey(nowMs), count: lookup.LOOKUP_DAILY_CAP }));
+    const wCap = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, dayStore: capStore, nowMs,
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const qaCap = withQa(wCap);
+    await wCap.session.ask({
+      kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a capped ask files as capped', qaCap.length === 1 && qaCap[0].answer_source === 'capped');
+
+    const wAbroad = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, generate: () => 'LIVE ANSWER',
+    });
+    const qaAbroad = withQa(wAbroad);
+    await wAbroad.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_LA), area: { neighborhood: null, city: 'Los Angeles' },
+    });
+    check('an abroad record carries the outside verdict and the area label',
+      qaAbroad.length === 1 && qaAbroad[0].fence_verdict === 'outside' && qaAbroad[0].area_label === 'Los Angeles');
+
+    const wThrow = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, generate: () => 'CONDENSED ANSWER',
+    });
+    wThrow.deps.logQa = () => { throw new Error('sink exploded'); };
+    const thrownAnswer = await wThrow.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a throwing log sink leaves the answer byte-identical',
+      thrownAnswer.path === 'shelf-condensed' && thrownAnswer.text === 'CONDENSED ANSWER', thrownAnswer.path);
+
+    const wBare = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const bareAnswer = await wBare.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('an unwired seat answers unchanged',
+      bareAnswer.path === 'shelf-condensed' && bareAnswer.text === 'CONDENSED ANSWER');
+
+    check('taxonomy: the seat’s paths map to the log’s sources',
+      lookupQaLog.answerSourceForLookupPath('shelf-condensed') === 'library-condensed' &&
+      lookupQaLog.answerSourceForLookupPath('shelf-audio') === 'library-audio' &&
+      lookupQaLog.answerSourceForLookupPath('places') === 'places-live' &&
+      lookupQaLog.answerSourceForLookupPath('deflected') === 'deflection' &&
+      lookupQaLog.answerSourceForLookupPath('confirm') === 'confirm-pending');
+    check('taxonomy: the interview’s paths map too, and an unknown path degrades to failed',
+      lookupQaLog.answerSourceForLookupPath('chips') === 'clarify-chips' &&
+      lookupQaLog.answerSourceForLookupPath('clarify') === 'clarify-photo' &&
+      lookupQaLog.answerSourceForLookupPath('something-new') === 'failed');
+    check('the pinned field lists hold no coordinate or image field',
+      !lookupQaLog.LOOKUP_QA_LOG_FIELDS.some(f =>
+        ['lat', 'lng', 'latitude', 'longitude', 'coordinates', 'photo', 'image', 'image_data'].includes(f)),
+      JSON.stringify(lookupQaLog.LOOKUP_QA_LOG_FIELDS));
+    check('the row fields are the session fields plus the identity stamp',
+      lookupQaLog.LOOKUP_QA_LOG_FIELDS.length === lookupQaLog.LOOKUP_QA_SESSION_FIELDS.length + 2 &&
+      lookupQaLog.LOOKUP_QA_LOG_FIELDS[0] === 'device_key' && lookupQaLog.LOOKUP_QA_LOG_FIELDS[1] === 'session_id');
+    check('clarification tolerance: chip candidates on an answer read as the offer',
+      JSON.stringify(lookupQaLog.clarificationFromAnswer({
+        chipCandidates: [
+          { placeKey: 'balboa park', placeName: 'Balboa Park' },
+          { placeKey: 'casa de bandini', placeName: 'Casa de Bandini' },
+        ],
+      })) ===
+      JSON.stringify({ kind: 'chips', offered: ['Balboa Park', 'Casa de Bandini'] }));
+    check('clarification tolerance: an explicit object passes through, a bare answer has none',
+      lookupQaLog.clarificationFromAnswer({ clarification: { kind: 'chips', offered: ['X'], round: 1 } })?.round === 1 &&
+      lookupQaLog.clarificationFromAnswer({}) === null);
+    check('the logger stamps identity and swallows a throwing insert',
+      (() => {
+        let row = null;
+        const log = lookupQaLog.createLookupQaLogger({
+          sessionId: 'sess-1', deviceKey: () => 'leo-testkey',
+          insert: r => { row = r; },
+        });
+        log(lookupQaLog.buildLookupQaRecord({
+          questionText: 'q', inputKind: 'voice', subjectName: null, placeKey: null, path: 'live',
+          answerText: 'a', factsSupplementUsed: false, clarification: null, areaLabel: null,
+          fenceVerdict: 'unknown', latencyMs: 12, followupIndex: 3,
+        }));
+        const okRow = row !== null && row.device_key === 'leo-testkey' && row.session_id === 'sess-1' &&
+          row.input_kind === 'voice' && row.followup_index === 3;
+        const log2 = lookupQaLog.createLookupQaLogger({
+          sessionId: 'sess-1', deviceKey: () => 'leo-testkey',
+          insert: () => { throw new Error('no table yet'); },
+        });
+        let survived = true;
+        try {
+          log2(lookupQaLog.buildLookupQaRecord({
+            questionText: 'q', inputKind: 'text', subjectName: null, placeKey: null, path: 'live',
+            answerText: 'a', factsSupplementUsed: false, clarification: null, areaLabel: null,
+            fenceVerdict: 'inside', latencyMs: null, followupIndex: 0,
+          }));
+        } catch { survived = false; }
+        return okRow && survived;
+      })());
   }
 
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)

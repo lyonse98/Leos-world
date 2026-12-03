@@ -11,6 +11,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { LEO_MODEL_ID, LEO_PERSONA_VERSION } from '../services/leoPersona';
 import { TTS_VOICE } from './gemini';
+import type { LookupQaLogRow } from './lookupQaLog';
 
 declare const __BUILD_ID__: string;
 
@@ -623,6 +624,43 @@ export async function captureRouteEpisode(row: {
       kind: row.kind,
       build_id: row.buildId,
       payload: row.payload,
+    });
+    return !error;
+  } catch {
+    return false;
+  }
+}
+
+// ------------------------------------------------------------ lookup QA log (Dec 2, 2026)
+
+/**
+ * Insert one lookup_qa_log row (Ask Miles quality monitoring —
+ * see core/lookupQaLog.ts and lookup-qa-log-2026-12-02.sql).
+ * Append-only; the table is created by Erik's SQL paste, on
+ * independent timing from the app publish, so a missing table
+ * is an EXPECTED state, not an error: the insert simply does
+ * not land. Returns whether the row landed; never throws —
+ * the log observes the seat and must stay inert until the
+ * table exists and harmless forever after.
+ */
+export async function insertLookupQaLogRow(row: LookupQaLogRow): Promise<boolean> {
+  if (!BACKEND_CONFIGURED) return false;
+  try {
+    const { error } = await db.from('lookup_qa_log').insert({
+      device_key: row.device_key,
+      session_id: row.session_id,
+      question_text: row.question_text,
+      input_kind: row.input_kind,
+      subject_name: row.subject_name,
+      place_key: row.place_key,
+      answer_source: row.answer_source,
+      answer_text: row.answer_text,
+      facts_supplement_used: row.facts_supplement_used,
+      clarification: row.clarification,
+      area_label: row.area_label,
+      fence_verdict: row.fence_verdict,
+      client_latency_ms: row.client_latency_ms,
+      followup_index: row.followup_index,
     });
     return !error;
   } catch {
