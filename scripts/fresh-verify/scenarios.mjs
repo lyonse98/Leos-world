@@ -11039,6 +11039,12 @@ export async function runScenarios(Tour, extras) {
         calls.spend.push(surface);
         if (opts.spendAll === false) return false;
         if (opts.spendDeny && opts.spendDeny.includes(surface)) return false;
+        // spendBudget: a surface may be charged at most n times
+        // (the interview's cap-denied retry is reached this way).
+        if (opts.spendBudget && surface in opts.spendBudget) {
+          const used = calls.spend.filter(s => s === surface).length;
+          if (used > opts.spendBudget[surface]) return false;
+        }
         return true;
       },
       emit: (type, payload) => events.push({ type, payload }),
@@ -11329,8 +11335,14 @@ export async function runScenarios(Tour, extras) {
     const failed = await w2.session.ask({
       kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
     });
-    check('an unidentifiable photo is answered honestly', failed.path === 'failed', failed.path);
-    check('the honest answer asks for a name', failed.text.includes("couldn't make"), failed.text);
+    // Since the bounded interview (LK-15 pins the round in
+    // full), an unidentifiable photo first asks its one
+    // clarifying question; the shrug stands when the
+    // constrained retry also fails.
+    check('an unidentifiable photo first asks its clarifying question', failed.path === 'clarify', failed.path);
+    const shrugged = await w2.session.resolvePhotoCategory('building');
+    check('the spent round is answered honestly', shrugged?.path === 'failed', shrugged?.path ?? 'none');
+    check('the honest answer asks for a name', (shrugged?.text ?? '').includes("couldn't make"), shrugged?.text ?? '');
     check('no answer was generated from a shrug', w2.calls.generate.length === 0);
   }
 
@@ -11399,6 +11411,245 @@ export async function runScenarios(Tour, extras) {
       places !== null && places.monthMicroUsd === liveSpend.LIVE_SPEND_POLICY.lookupTextMicroUsd + liveSpend.LIVE_SPEND_POLICY.placesSearchNearbyMicroUsd);
     check('the Places ask still files under the Places surface',
       events.some(e => e.type === 'live_spend_ask' && e.payload.surface === 'places-search-nearby'));
+  }
+
+  // ---------------------------------------------------------- LK-14/LK-15 — the bounded interview (Dec 2, 2026)
+  // Erik's approval: "Build the bounded interview". Two
+  // pieces over the same session seams: CANDIDATE CHIPS when
+  // a pointing question yields two or three plausible shelf
+  // places (one candidate keeps the single confirm), and ONE
+  // DESCRIPTIVE ROUND — a fixed category set — between a
+  // failed photo identification and the honest shrug. The
+  // bounds are pinned with the behaviors: chips spend no live
+  // calls, dismissed/denied candidates are never re-offered,
+  // the rounds cap (proximity one, photo two), and a
+  // clarification retry is the SAME lookup for the daily cap.
+
+  const lkChipRows = [
+    lkRow('Alpha Tower', 'story', LK_LONG, LK_BALBOA.lat + 0.0027, LK_BALBOA.lng), // ≈300 m
+    lkRow('Beta Museum', 'story', LK_LONG, LK_BALBOA.lat + 0.0032, LK_BALBOA.lng), // ≈355 m
+    lkRow('Gamma Hall', 'story', LK_LONG, LK_BALBOA.lat + 0.0040, LK_BALBOA.lng), // ≈444 m
+    lkRow('Delta Arch', 'story', LK_LONG, LK_BALBOA.lat + 0.0043, LK_BALBOA.lng), // ≈477 m
+  ];
+
+  suite('LK-14 candidate chips: two or three plausible places are asked, never guessed between');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkChipRows),
+      rows: lkChipRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const ask = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('four plausible places return the chip question, not an answer', ask.path === 'chips', ask.path);
+    check('the offer is the nearest three', ask.chipCandidates?.length === 3, JSON.stringify(ask.chipCandidates));
+    check('the candidates stand nearest first',
+      ask.chipCandidates?.[0]?.placeName === 'Alpha Tower' && ask.chipCandidates?.[2]?.placeName === 'Gamma Hall',
+      JSON.stringify(ask.chipCandidates));
+    check('the text names the offered three and not the truncated fourth',
+      ask.text.includes('Alpha Tower') && ask.text.includes('Gamma Hall') && !ask.text.includes('Delta Arch'), ask.text);
+    check('the offer was filed with its truncation',
+      w.events.some(e => e.type === 'lookup_chips_offered' && e.payload.offered === 3 && e.payload.plausible === 4 && e.payload.truncated === true),
+      JSON.stringify(w.events.map(e => e.type)));
+    check('no single confirmation rides the chip answer', ask.confirmPlaceName === null);
+    check('no answer was filed for the chip question', !w.events.some(e => e.type === 'lookup_answered'));
+    check('the chips spent no live calls of any kind',
+      w.calls.generate.length === 0 && w.calls.vision.length === 0 && w.calls.facts.length === 0 &&
+      w.calls.nearby.length === 0 && w.calls.synth.length === 0,
+      JSON.stringify({ g: w.calls.generate.length, v: w.calls.vision.length, f: w.calls.facts.length, n: w.calls.nearby.length }));
+    const picked = await w.session.resolveChip('beta museum');
+    check('a chip pick answers from the shelf', picked?.path === 'shelf-condensed', picked?.path ?? 'none');
+    check('the picked place is the subject, not the nearest', picked?.placeName === 'Beta Museum', picked?.placeName ?? 'none');
+    check('the pick was filed', w.events.some(e => e.type === 'lookup_chip_picked' && e.payload.place_name === 'Beta Museum'));
+    check('the picked answer files at the original followup index',
+      w.events.some(e => e.type === 'lookup_answered' && e.payload.followup_index === 0));
+
+    const wB = makeLookupWorld({
+      index: lkIndexOf(lkChipRows.slice(0, 3)),
+      rows: lkChipRows.slice(0, 3),
+      generate: () => 'LIVE ANSWER',
+    });
+    const askB = await wB.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('three plausible places offer three, untruncated',
+      askB.path === 'chips' && wB.events.some(e => e.type === 'lookup_chips_offered' && e.payload.offered === 3 && e.payload.truncated === false),
+      askB.path);
+    const dismissed = await wB.session.resolveChip(null);
+    check('“none of these” proceeds with no shelf assertion', dismissed?.path === 'live', dismissed?.path ?? 'none');
+    check('the dismissal was filed', wB.events.some(e => e.type === 'lookup_chips_dismissed' && e.payload.offered === 3));
+    const againB = await wB.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('dismissed candidates are never re-offered this session', againB.path === 'live', againB.path);
+
+    const lkTrioRows = [
+      lkRow('Alpha Tower', 'story', LK_LONG, LK_BALBOA.lat + 0.0027, LK_BALBOA.lng),
+      lkRow('Beta Museum', 'story', LK_LONG, LK_BALBOA.lat - 0.0027, LK_BALBOA.lng),
+      lkRow('Gamma Hall', 'story', LK_LONG, LK_BALBOA.lat, LK_BALBOA.lng + 0.0040),
+    ];
+    const wC = makeLookupWorld({
+      index: lkIndexOf(lkTrioRows),
+      rows: lkTrioRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    const p1 = { lat: LK_BALBOA.lat + 0.0067, lng: LK_BALBOA.lng }; // only Alpha stands in band from here
+    const askC = await wC.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(p1), area: lkSdArea,
+    });
+    check('one plausible place keeps the single confirmation', askC.path === 'confirm' && askC.confirmPlaceName === 'Alpha Tower', askC.path);
+    const deniedC = await wC.session.resolveConfirmation(false);
+    check('the denied confirmation proceeds live', deniedC?.path === 'live', deniedC?.path ?? 'none');
+    const askC2 = await wC.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('from a fuller corner the remaining two become chips', askC2.path === 'chips', askC2.path);
+    check('the confirm-denied place is struck from the chip set',
+      JSON.stringify(askC2.chipCandidates?.map(c => c.placeName)) === JSON.stringify(['Beta Museum', 'Gamma Hall']),
+      JSON.stringify(askC2.chipCandidates));
+
+    const wD = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const near300 = { lat: LK_BALBOA.lat + 0.0027, lng: LK_BALBOA.lng };
+    const askD = await wD.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(near300), area: lkSdArea,
+    });
+    check('a single plausible place is a confirmation, never chips',
+      askD.path === 'confirm' && askD.chipCandidates === null, askD.path);
+
+    const lkWeakRows = [
+      lkRow('Near House', 'story', LK_LONG, LK_BALBOA.lat + 0.0009, LK_BALBOA.lng), // ≈100 m
+      lkRow('Far Tower', 'story', LK_LONG, LK_BALBOA.lat + 0.0027, LK_BALBOA.lng), // ≈300 m
+    ];
+    const wE = makeLookupWorld({
+      index: lkIndexOf(lkWeakRows),
+      rows: lkWeakRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const askE = await wE.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA, 200), area: lkSdArea,
+    });
+    check('a weak fix with two plausible places asks with chips', askE.path === 'chips', askE.path);
+    check('the weak-fix chips name both places',
+      (askE.chipCandidates?.length ?? 0) === 2 && askE.text.includes('Near House') && askE.text.includes('Far Tower'),
+      askE.text);
+
+    const wF = makeLookupWorld({
+      index: lkIndexOf(lkChipRows),
+      rows: lkChipRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const named = await wF.session.ask({
+      kind: 'text', text: 'Tell me about Beta Museum', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a named question answers directly, interview or no', named.path === 'shelf-condensed', named.path);
+    check('no chips were offered under a named question', !wF.events.some(e => e.type === 'lookup_chips_offered'));
+  }
+
+  suite('LK-15 the descriptive round: one category question between a failed photo and the shrug');
+  {
+    const dayStore = lkMemStore(null);
+    const nowMs = Date.now();
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      dayStore,
+      nowMs,
+      vision: prompt =>
+        prompt.includes('says it is')
+          ? '{"name":"Balboa Park","what":"a large urban park","confidence":"high"}'
+          : '{"name":null,"what":null,"confidence":"low"}',
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const ask = await w.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a failed identification offers the descriptive round', ask.path === 'clarify', ask.path);
+    check('the round offers the fixed category set',
+      JSON.stringify(ask.clarifyCategories) === JSON.stringify(lookup.LOOKUP_PHOTO_CATEGORIES.map(c => c.id)),
+      JSON.stringify(ask.clarifyCategories));
+    check('one vision attempt stands behind the offer', w.calls.vision.length === 1);
+    check('the category chips spent nothing further', w.calls.generate.length === 0 && w.calls.synth.length === 0);
+    check('the round was filed', w.events.some(e => e.type === 'lookup_clarify_asked' && e.payload.kind === 'photo_category'));
+    check('the ask charged one lookup against the daily cap', lookup.lookupUsesToday(dayStore, nowMs) === 1);
+    const answered = await w.session.resolvePhotoCategory('building');
+    check('the category tap arms exactly one more vision attempt', w.calls.vision.length === 2);
+    check('the retry is briefed with the tapped category',
+      (w.calls.vision[1] ?? '').includes('a building'), (w.calls.vision[1] ?? '').slice(0, 120));
+    check('an identified retry answers from the shelf', answered?.path === 'shelf-condensed', answered?.path ?? 'none');
+    check('the identified subject is the photo’s place', answered?.placeName === 'Balboa Park', answered?.placeName ?? 'none');
+    check('the category tap was filed', w.events.some(e => e.type === 'lookup_clarify_answered' && e.payload.category === 'building'));
+    check('the retry’s outcome was filed as identified',
+      w.events.some(e => e.type === 'lookup_vision_retry' && e.payload.outcome === 'identified'));
+    check('the whole interview is still ONE lookup for the daily cap', lookup.lookupUsesToday(dayStore, nowMs) === 1);
+    check('the retry’s vision call charged the monthly ledger like any vision call',
+      w.calls.spend.filter(s => s === 'lookup-vision').length === 2, JSON.stringify(w.calls.spend));
+
+    const wB = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      vision: () => '{"name":null,"what":null,"confidence":"low"}',
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    await wB.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    const shrugged = await wB.session.resolvePhotoCategory('mural');
+    check('a failed retry lands on the honest shrug', shrugged?.path === 'failed', shrugged?.path ?? 'none');
+    check('the shrug is the standing wording, unchanged', shrugged?.text === lookup.LOOKUP_SHRUG_TEXT, shrugged?.text ?? '');
+    check('the retry’s outcome was filed as failed',
+      wB.events.some(e => e.type === 'lookup_vision_retry' && e.payload.outcome === 'failed'));
+    check('two attempts stand behind the shrug', wB.calls.vision.length === 2);
+    const third = await wB.session.resolvePhotoCategory('sign');
+    check('the round does not repeat: no third ask is pending', third === null);
+    check('and no third vision attempt was spent', wB.calls.vision.length === 2);
+
+    const wC = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      vision: () => { throw new Error('lane down'); },
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const thrown = await wC.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a vision lane that throws shrugs at once — no round is offered', thrown.path === 'failed', thrown.path);
+    check('no clarifying question was filed for a thrown attempt', !wC.events.some(e => e.type === 'lookup_clarify_asked'));
+    check('the thrown attempt stands alone', wC.calls.vision.length === 1);
+
+    const wD = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      spendDeny: ['lookup-vision'],
+      vision: () => '{"name":"Balboa Park","what":"a park","confidence":"high"}',
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const deniedFirst = await wD.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a spend-denied first attempt shrugs at once', deniedFirst.path === 'failed', deniedFirst.path);
+    check('the denied attempt never reached the lane', wD.calls.vision.length === 0);
+
+    const wE = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      spendBudget: { 'lookup-vision': 1 },
+      vision: () => '{"name":null,"what":null,"confidence":"low"}',
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const askE = await wE.session.ask({
+      kind: 'photo', text: '', image: { data: 'AAAA', mimeType: 'image/jpeg' }, position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the first attempt ran, so the round is offered', askE.path === 'clarify', askE.path);
+    const cappedRetry = await wE.session.resolvePhotoCategory('nature');
+    check('a cap-denied retry lands on the shrug', cappedRetry?.path === 'failed', cappedRetry?.path ?? 'none');
+    check('the denial was filed as the retry’s outcome',
+      wE.events.some(e => e.type === 'lookup_vision_retry' && e.payload.outcome === 'cap_denied'));
+    check('the denied retry never reached the lane', wE.calls.vision.length === 1);
   }
 
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)

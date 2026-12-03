@@ -30,6 +30,24 @@
 //      so the declared mode governs the tour's gates exactly
 //      as a normal start's does.
 //
+// THE BOUNDED INTERVIEW (Dec 2, 2026 — Erik's approval:
+// "Build the bounded interview") extends the confirm-first
+// posture without widening it: when a pointing question
+// yields two or three plausible shelf places, the seat asks
+// with CANDIDATE CHIPS instead of guessing between them
+// (one candidate keeps the single confirm); and when a photo
+// identification fails, the seat asks ONE descriptive round
+// — a fixed set of category chips — whose answer constrains
+// a single second vision attempt before the honest shrug
+// stands. The bounds are the design: chips spend no live
+// calls, the proximity path asks at most once per lookup,
+// the photo path at most twice (the category round and the
+// retry it arms), a dismissed or denied candidate is never
+// re-offered this session, and a clarification retry is the
+// SAME lookup for the daily cap (one lookup, one cap unit).
+// A question that NAMES its subject never triggers the
+// interview — identity match answers directly, as before.
+//
 // This module is the seat's engine: a no-tour, no-mode session
 // (context + follow-up thread) over injectable seams, in the
 // codebase's discipline — production deps wire the real
@@ -105,6 +123,43 @@ export const LOOKUP_CAPPED_TEXT =
 export const LOOKUP_RESTING_TEXT =
   "My live answers are resting just now — ask me about a place I know from the library, or take the tour and I'll tell you everything I have.";
 
+/** The honest shrug (spec §2): a photo Miles couldn't make out — served once the interview's round is spent. */
+export const LOOKUP_SHRUG_TEXT =
+  "I couldn't make that one out from the photo — tell me its name, or type what you're looking at, and I'll take it from there.";
+
+/** The bounded interview's chip ceiling: at most this many candidates are ever offered at once. */
+export const LOOKUP_CHIP_MAX = 3;
+
+/**
+ * The photo path's one descriptive round: the category chips
+ * a failed identification offers before the shrug. The set is
+ * drawn from what the shelf's places actually are — San
+ * Diego's photographable stock is towers, museums, houses and
+ * churches (building); the Cabrillo monument and its kin
+ * (statue); the Hillcrest and neon signs (sign); Chicano
+ * Park's pillars (mural); and the cliffs, lagoons and pines
+ * (nature) — with an honest "something else" so the set never
+ * forces a wrong constraint. `hint` is the phrase the second
+ * vision attempt is briefed with; 'other' briefs none.
+ */
+export type LookupPhotoCategory = 'building' | 'statue' | 'sign' | 'mural' | 'nature' | 'other';
+export const LOOKUP_PHOTO_CATEGORIES: readonly {
+  id: LookupPhotoCategory;
+  label: string;
+  hint: string | null;
+}[] = [
+  { id: 'building', label: 'A building', hint: 'a building' },
+  { id: 'statue', label: 'A statue or monument', hint: 'a statue or monument' },
+  { id: 'sign', label: 'A sign', hint: 'a sign' },
+  { id: 'mural', label: 'A mural', hint: 'a mural or large painted wall' },
+  { id: 'nature', label: 'Something natural', hint: 'a natural feature (a tree, rock, cliff, water, or landform)' },
+  { id: 'other', label: 'Something else', hint: null },
+];
+
+/** The category ask that stands between a failed identification and the shrug. */
+export const LOOKUP_CLARIFY_TEXT =
+  "I couldn't quite make that one out from the photo — what kind of thing is it?";
+
 // ------------------------------------------------------------ types
 
 export type LookupInputKind = 'photo' | 'voice' | 'text';
@@ -116,6 +171,8 @@ export type LookupPath =
   | 'deflected'
   | 'capped'
   | 'confirm'
+  | 'chips'
+  | 'clarify'
   | 'failed';
 export type GpsQuality = 'strong' | 'weak' | 'absent';
 
@@ -165,6 +222,12 @@ export type LookupAudioPlan =
     }
   | { kind: 'synth'; text: string };
 
+/** One candidate of the bounded interview's chip ask: a plausible shelf place, offered for a tap. */
+export interface LookupChipCandidate {
+  placeKey: string;
+  placeName: string;
+}
+
 export interface LookupAnswer {
   id: number;
   question: string;
@@ -184,6 +247,10 @@ export interface LookupAnswer {
   showMoreDoor: boolean;
   /** When path is 'confirm': the place the seat is asking about. */
   confirmPlaceName: string | null;
+  /** When path is 'chips': the plausible places on offer (nearest first, at most LOOKUP_CHIP_MAX). */
+  chipCandidates: LookupChipCandidate[] | null;
+  /** When path is 'clarify': the photo categories on offer for the descriptive round. */
+  clarifyCategories: LookupPhotoCategory[] | null;
 }
 
 export interface LookupAskInput {
@@ -558,6 +625,31 @@ export function parseVisionIdentification(raw: string): VisionIdentification | n
   }
 }
 
+/**
+ * The interview's second vision attempt, briefed with the
+ * walker's category tap and where they stand (the first
+ * attempt gets neither — it is the unaided look). The reply
+ * shape is the first attempt's, and the surety bar is the
+ * same: a constrained guess is still a guess.
+ */
+export function visionRetryPrompt(category: LookupPhotoCategory, areaLine: string): string {
+  const entry = LOOKUP_PHOTO_CATEGORIES.find(c => c.id === category);
+  const lines = [VISION_IDENTIFY_PROMPT];
+  if (entry?.hint) lines.push(`The walker, looking at it, says it is ${entry.hint}.`);
+  lines.push(areaLine);
+  lines.push('Weigh the category and the place together; keep "low" unless you are sure which specific place it is.');
+  return lines.join(' ');
+}
+
+/** The chip ask's text: the candidates named in the open, nearest first — the text form carries the whole question. */
+export function chipsQuestionText(names: string[]): string {
+  const list =
+    names.length === 2
+      ? `${names[0]} or ${names[1]}`
+      : `${names.slice(0, -1).join(', ')}, or ${names[names.length - 1]}`;
+  return `A few of my places stand near here — which one are you looking at: ${list}?`;
+}
+
 function areaLineOf(area: { neighborhood: string | null; city: string | null } | null): string {
   if (area?.neighborhood) {
     return `The walker is in ${area.neighborhood}${area.city ? `, ${area.city}` : ''}.`;
@@ -625,12 +717,41 @@ interface PendingConfirm {
   startedAt: number;
 }
 
+interface PendingChips {
+  candidates: ShelfPlace[];
+  /** How many shelf places were plausible in all (the truncation's denominator). */
+  plausible: number;
+  input: LookupAskInput;
+  followupIndex: number;
+  startedAt: number;
+}
+
+interface PendingPhotoClarify {
+  input: LookupAskInput;
+  followupIndex: number;
+  startedAt: number;
+}
+
 interface SubjectResolution {
   place: ShelfPlace | null;
   /** The subject was NAMED (by the question or a photo) — the abroad naming exception's key. */
   identity: boolean;
   /** A vision identification failed honestly; the ask gets the couldn't-make-it-out answer. */
   visionFailed: boolean;
+  /**
+   * A vision attempt RAN and came back without a confident
+   * name (low confidence, no name, unparseable): the bounded
+   * interview's descriptive round is offered before the
+   * shrug. Distinct from visionFailed, which is reserved for
+   * an attempt that never ran (spend denied) or threw — a
+   * lane that is down gets the shrug at once, not a question
+   * it cannot follow up.
+   */
+  visionUnidentified?: boolean;
+  /** Two or more plausible proximity candidates: the ask returns the chip question, not an answer. */
+  chipPlaces?: ShelfPlace[];
+  /** How many shelf places were plausible in all (the chip offer's truncation denominator). */
+  chipPlausible?: number;
   /** A place named (by vision) that is NOT on the shelf: the live path's subject. */
   namedPlaceName?: string;
   /** A proximity candidate in the confirm-first band: the ask returns the confirmation, not an answer. */
@@ -654,8 +775,11 @@ export class LookupSession {
   private subject: ShelfPlace | null = null;
   private anchor: { lat: number; lng: number } | null = null;
   private lastInput: LookupAskInput | null = null;
-  private rejectedProximityKey: string | null = null;
+  /** Places the walker has denied or dismissed this session: never proximity-offered again. */
+  private rejectedProximityKeys = new Set<string>();
   private pendingConfirm: PendingConfirm | null = null;
+  private pendingChips: PendingChips | null = null;
+  private pendingPhotoClarify: PendingPhotoClarify | null = null;
   private askCount = 0;
   private answerSeq = 0;
   private tourDoorShown = false;
@@ -728,10 +852,17 @@ export class LookupSession {
     });
     recordLookupUse(this.deps.dayStore, startedAt);
 
+    // A fresh question supersedes a pending interview ask:
+    // the chips and the category question belong to the ask
+    // that raised them, and a walker who types instead has
+    // answered by moving on.
+    this.pendingChips = null;
+    this.pendingPhotoClarify = null;
+
     const resolution = await this.resolveSubject(input, verdict);
     if (resolution.visionFailed) {
       const answer = this.makeAnswer(input, followupIndex, {
-        text: "I couldn't make that one out from the photo — tell me its name, or type what you're looking at, and I'll take it from there.",
+        text: LOOKUP_SHRUG_TEXT,
         path: 'failed',
         sourceLabel: null,
         placeName: null,
@@ -741,6 +872,47 @@ export class LookupSession {
       });
       this.fileAnswered(answer, startedAt);
       return answer;
+    }
+    if (resolution.chipPlaces && resolution.chipPlaces.length >= 2) {
+      const offered = resolution.chipPlaces;
+      this.pendingChips = {
+        candidates: offered,
+        plausible: resolution.chipPlausible ?? offered.length,
+        input,
+        followupIndex,
+        startedAt,
+      };
+      this.deps.emit('lookup_chips_offered', {
+        offered: offered.length,
+        plausible: resolution.chipPlausible ?? offered.length,
+        truncated: (resolution.chipPlausible ?? offered.length) > offered.length,
+        gps_quality: gps,
+        fence_verdict: verdict,
+      });
+      return this.makeAnswer(input, followupIndex, {
+        text: chipsQuestionText(offered.map(p => p.placeName)),
+        path: 'chips',
+        sourceLabel: null,
+        placeName: null,
+        placeLink: null,
+        shelfHit: false,
+        audio: null,
+        chipCandidates: offered.map(p => ({ placeKey: p.placeKey, placeName: p.placeName })),
+      });
+    }
+    if (resolution.visionUnidentified) {
+      this.pendingPhotoClarify = { input, followupIndex, startedAt };
+      this.deps.emit('lookup_clarify_asked', { kind: 'photo_category', round: 1 });
+      return this.makeAnswer(input, followupIndex, {
+        text: LOOKUP_CLARIFY_TEXT,
+        path: 'clarify',
+        sourceLabel: null,
+        placeName: null,
+        placeLink: null,
+        shelfHit: false,
+        audio: null,
+        clarifyCategories: LOOKUP_PHOTO_CATEGORIES.map(c => c.id),
+      });
     }
     if (resolution.confirmPlace) {
       this.pendingConfirm = {
@@ -775,7 +947,7 @@ export class LookupSession {
     if (!pending) return null;
     this.pendingConfirm = null;
     if (!accepted) {
-      this.rejectedProximityKey = pending.placeKey;
+      this.rejectedProximityKeys.add(pending.placeKey);
       return this.produceAnswer(
         { place: null, identity: false, visionFailed: false },
         pending.input,
@@ -800,6 +972,127 @@ export class LookupSession {
         lng: pending.input.position?.lng ?? null,
         city: pending.input.area?.city ?? null,
       }),
+    );
+  }
+
+  /**
+   * The chip ask's second half: a picked candidate resolves
+   * the subject and the normal answering order proceeds;
+   * "none of these" strikes EVERY offered candidate for the
+   * session (the denied-place rule, extended to the set) and
+   * the question proceeds with no shelf assertion. Either
+   * way this is the same lookup — no new cap unit, exactly
+   * as the confirmation's resolution is.
+   */
+  async resolveChip(placeKey: string | null): Promise<LookupAnswer | null> {
+    const pending = this.pendingChips;
+    if (!pending) return null;
+    this.pendingChips = null;
+    const verdict = geoFenceVerdict({
+      lat: pending.input.position?.lat ?? null,
+      lng: pending.input.position?.lng ?? null,
+      city: pending.input.area?.city ?? null,
+    });
+    if (placeKey === null) {
+      for (const candidate of pending.candidates) this.rejectedProximityKeys.add(candidate.placeKey);
+      this.deps.emit('lookup_chips_dismissed', { offered: pending.candidates.length });
+      return this.produceAnswer(
+        { place: null, identity: false, visionFailed: false },
+        pending.input,
+        pending.followupIndex,
+        pending.startedAt,
+        verdict,
+      );
+    }
+    const picked = pending.candidates.find(c => c.placeKey === placeKey) ?? null;
+    if (!picked) return null;
+    this.deps.emit('lookup_chip_picked', { place_name: picked.placeName });
+    return this.produceAnswer(
+      { place: picked, identity: false, visionFailed: false },
+      pending.input,
+      pending.followupIndex,
+      pending.startedAt,
+      verdict,
+    );
+  }
+
+  /**
+   * The descriptive round's second half: the category tap
+   * arms ONE more vision attempt, briefed with the category
+   * and the walker's area. Identified, the ask proceeds as a
+   * photo identification always has; anything else — a low
+   * read, an unparseable reply, a throw, a standing cap —
+   * lands on the honest shrug, and the round does not repeat:
+   * the photo path's two rounds (this question, and the retry
+   * it armed) are spent. The retry is part of the SAME
+   * lookup for the daily cap (no new cap unit is recorded);
+   * its vision call charges the shared monthly ledger like
+   * any vision call, because it is one.
+   */
+  async resolvePhotoCategory(category: LookupPhotoCategory): Promise<LookupAnswer | null> {
+    const pending = this.pendingPhotoClarify;
+    if (!pending || !pending.input.image) return null;
+    this.pendingPhotoClarify = null;
+    this.deps.emit('lookup_clarify_answered', { category });
+    const shrug = (): LookupAnswer => {
+      const answer = this.makeAnswer(pending.input, pending.followupIndex, {
+        text: LOOKUP_SHRUG_TEXT,
+        path: 'failed',
+        sourceLabel: null,
+        placeName: null,
+        placeLink: null,
+        shelfHit: false,
+        audio: null,
+      });
+      this.fileAnswered(answer, pending.startedAt);
+      return answer;
+    };
+    if (!this.deps.beginSpend(SPEND_SURFACE_LOOKUP_VISION)) {
+      this.deps.emit('lookup_vision_retry', { outcome: 'cap_denied', category });
+      return shrug();
+    }
+    let identified: VisionIdentification | null = null;
+    try {
+      const raw = await this.deps.generateVision(
+        visionRetryPrompt(category, areaLineOf(pending.input.area)),
+        pending.input.image,
+      );
+      identified = parseVisionIdentification(raw);
+    } catch {
+      this.deps.emit('lookup_failed', { stage: 'vision-retry', path: 'photo' });
+      this.deps.emit('lookup_vision_retry', { outcome: 'failed', category });
+      return shrug();
+    }
+    if (!identified || identified.confidence !== 'high' || !identified.name) {
+      this.deps.emit('lookup_vision_retry', { outcome: 'failed', category });
+      return shrug();
+    }
+    this.deps.emit('lookup_vision_retry', { outcome: 'identified', category });
+    const places = await this.loadPlaces();
+    const key = placeKeyForName(this.indexCache, identified.name);
+    const verdict = geoFenceVerdict({
+      lat: pending.input.position?.lat ?? null,
+      lng: pending.input.position?.lng ?? null,
+      city: pending.input.area?.city ?? null,
+    });
+    if (key && places.get(key)) {
+      return this.produceAnswer(
+        { place: places.get(key) as ShelfPlace, identity: true, visionFailed: false },
+        pending.input,
+        pending.followupIndex,
+        pending.startedAt,
+        verdict,
+      );
+    }
+    // Identified but not on the shelf: the live path carries
+    // it, with the name as its subject — the first attempt's
+    // own rule, unchanged.
+    return this.produceAnswer(
+      { place: null, identity: true, visionFailed: false, namedPlaceName: identified.name },
+      pending.input,
+      pending.followupIndex,
+      pending.startedAt,
+      verdict,
     );
   }
 
@@ -868,7 +1161,13 @@ export class LookupSession {
         return { place: null, identity: false, visionFailed: true };
       }
       if (!identified || identified.confidence !== 'high' || !identified.name) {
-        return { place: null, identity: false, visionFailed: true };
+        // The attempt ran and couldn't name it: the bounded
+        // interview's descriptive round stands between this
+        // and the shrug (ask() offers it; resolvePhotoCategory
+        // spends it). A spend denial or a throw above never
+        // reaches here — those keep visionFailed and shrug
+        // at once.
+        return { place: null, identity: false, visionFailed: false, visionUnidentified: true };
       }
       const key = placeKeyForName(index, identified.name);
       if (key && places.get(key)) {
@@ -896,28 +1195,43 @@ export class LookupSession {
       return { place: this.subject, identity: false, visionFailed: false };
     }
 
-    // Proximity: the nearest shelf place to the fix, banded by
-    // GPS quality (spec §2/§3), and only for a contextual
-    // question — one that points rather than names. Nothing
-    // here asserts under an absent fix.
+    // Proximity: the shelf places standing within the
+    // confirm radius of the fix, nearest first (spec §2/§3),
+    // and only for a contextual question — one that points
+    // rather than names. Nothing here asserts under an absent
+    // fix. Denied and dismissed places are struck before the
+    // counting starts: they are never offered again, in a
+    // confirmation or in a chip set.
     if (input.position && isContextualQuestion(input.text)) {
       const gps = gpsQualityOf(input.position);
-      let nearest: { place: ShelfPlace; distanceM: number } | null = null;
+      const plausible: { place: ShelfPlace; distanceM: number }[] = [];
       for (const place of places.values()) {
-        if (place.placeKey === this.rejectedProximityKey) continue;
+        if (this.rejectedProximityKeys.has(place.placeKey)) continue;
         const primary = primaryShelfRow(place);
         if (!primary) continue;
         const d = calculateDistance(input.position.lat, input.position.lng, primary.lat, primary.lng);
-        if (!nearest || d < nearest.distanceM) nearest = { place, distanceM: d };
+        if (d <= LOOKUP_CONFIRM_RADIUS_M) plausible.push({ place, distanceM: d });
       }
-      if (nearest && nearest.distanceM <= LOOKUP_CONFIRM_RADIUS_M) {
+      plausible.sort((a, b) => a.distanceM - b.distanceM);
+      // Abroad, proximity never touches the shelf (spec §6):
+      // a deictic question there goes to the live path.
+      if (plausible.length > 0 && verdict !== 'outside') {
+        const nearest = plausible[0];
         const confident = gps === 'strong' && nearest.distanceM <= LOOKUP_CONFIDENT_RADIUS_M;
-        // Abroad, proximity never touches the shelf (spec §6):
-        // a deictic question there goes to the live path.
-        if (verdict !== 'outside') {
-          if (confident) return { place: nearest.place, identity: false, visionFailed: false };
-          return { place: null, identity: false, visionFailed: false, confirmPlace: nearest.place };
+        if (confident) return { place: nearest.place, identity: false, visionFailed: false };
+        // The bounded interview: two or more plausible places
+        // are a chip question, not a guess between them; one
+        // keeps the single confirmation it has always had.
+        if (plausible.length >= 2) {
+          return {
+            place: null,
+            identity: false,
+            visionFailed: false,
+            chipPlaces: plausible.slice(0, LOOKUP_CHIP_MAX).map(c => c.place),
+            chipPlausible: plausible.length,
+          };
         }
+        return { place: null, identity: false, visionFailed: false, confirmPlace: nearest.place };
       }
     }
     return { place: null, identity: false, visionFailed: false };
@@ -1280,6 +1594,8 @@ export class LookupSession {
       shelfHit: boolean;
       audio: LookupAudioPlan | null;
       confirmPlaceName?: string | null;
+      chipCandidates?: LookupChipCandidate[] | null;
+      clarifyCategories?: LookupPhotoCategory[] | null;
       usedAngle?: string;
       place?: ShelfPlace | null;
     },
@@ -1299,6 +1615,8 @@ export class LookupSession {
       showTourDoor: false,
       showMoreDoor: false,
       confirmPlaceName: draft.confirmPlaceName ?? null,
+      chipCandidates: draft.chipCandidates ?? null,
+      clarifyCategories: draft.clarifyCategories ?? null,
       usedAngle: draft.usedAngle,
       place: draft.place ?? null,
     };

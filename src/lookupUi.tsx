@@ -31,6 +31,7 @@ import {
 } from 'lucide-react';
 import {
   LookupSession,
+  LOOKUP_PHOTO_CATEGORIES,
   lookupAudioPreference,
   setLookupAudioPreference,
   localLookupPrefStore,
@@ -42,6 +43,7 @@ import {
   type LookupImage,
   type LookupInputKind,
   type LookupModeChoice,
+  type LookupPhotoCategory,
 } from './core/lookup';
 import { emitEvent } from './core/backend';
 import { reverseArea } from './core/facts';
@@ -295,6 +297,38 @@ export function LookupSeat(props: {
     }
   };
 
+  // The bounded interview's taps: a chip pick (or "none of
+  // these") and a category pick each resolve the pending ask
+  // the same way the confirmation's buttons do — the answer
+  // lands in the thread under the original question.
+  const resolveChipTap = async (entry: ThreadEntry, placeKey: string | null) => {
+    if (pending) return;
+    setPending(true);
+    try {
+      const answer = await session.resolveChip(placeKey);
+      if (answer) {
+        setThread(t => [...t, { id: answer.id, questionLabel: entry.questionLabel, answer }]);
+        maybeAutoPlay(answer);
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const resolveCategoryTap = async (entry: ThreadEntry, category: LookupPhotoCategory) => {
+    if (pending) return;
+    setPending(true);
+    try {
+      const answer = await session.resolvePhotoCategory(category);
+      if (answer) {
+        setThread(t => [...t, { id: answer.id, questionLabel: entry.questionLabel, answer }]);
+        maybeAutoPlay(answer);
+      }
+    } finally {
+      setPending(false);
+    }
+  };
+
   const tapMoreDoor = async (entry: ThreadEntry) => {
     if (pending) return;
     session.noteMoreDoorTapped();
@@ -445,6 +479,8 @@ export function LookupSeat(props: {
             busy={pending}
             onPlay={() => void playAnswer(entry.answer)}
             onConfirm={accepted => void resolveConfirm(entry, accepted)}
+            onChip={placeKey => void resolveChipTap(entry, placeKey)}
+            onCategory={category => void resolveCategoryTap(entry, category)}
             onMore={() => void tapMoreDoor(entry)}
             onTourDoor={() => {
               session.noteTourDoor('tapped');
@@ -564,6 +600,8 @@ function AnswerCard(props: {
   busy: boolean;
   onPlay: () => void;
   onConfirm: (accepted: boolean) => void;
+  onChip: (placeKey: string | null) => void;
+  onCategory: (category: LookupPhotoCategory) => void;
   onMore: () => void;
   onTourDoor: () => void;
   onDismissDoor: () => void;
@@ -596,6 +634,49 @@ function AnswerCard(props: {
             >
               No, something else
             </button>
+          </div>
+        )}
+
+        {answer.path === 'chips' && answer.chipCandidates && (
+          <div className="mt-3 flex flex-col gap-2">
+            {answer.chipCandidates.map(candidate => (
+              <button
+                key={candidate.placeKey}
+                type="button"
+                disabled={props.busy}
+                onClick={() => props.onChip(candidate.placeKey)}
+                className="w-full rounded-full bg-ink px-4 py-2.5 text-sm font-bold text-cream transition hover:bg-sagedeep disabled:opacity-40"
+              >
+                {candidate.placeName}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={props.busy}
+              onClick={() => props.onChip(null)}
+              className="w-full rounded-full bg-cream2 px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-sage/25 disabled:opacity-40"
+            >
+              None of these
+            </button>
+          </div>
+        )}
+
+        {answer.path === 'clarify' && answer.clarifyCategories && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            {answer.clarifyCategories.map(id => {
+              const category = LOOKUP_PHOTO_CATEGORIES.find(c => c.id === id);
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  disabled={props.busy}
+                  onClick={() => props.onCategory(id)}
+                  className="rounded-full bg-ink px-3.5 py-2 text-sm font-bold text-cream transition hover:bg-sagedeep disabled:opacity-40"
+                >
+                  {category?.label ?? id}
+                </button>
+              );
+            })}
           </div>
         )}
 
