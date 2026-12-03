@@ -11106,17 +11106,22 @@ export async function runScenarios(Tour, extras) {
     check('daily ledger: uses accumulate', lookup.lookupUsesToday(dayStore, t0) === 2);
     check('daily ledger: a new day reads zero', lookup.lookupUsesToday(dayStore, t0 + 26 * 3600_000) === 0);
     const prefStore = lkMemStore(null);
-    check('audio preference: audio by default', lookup.lookupAudioPreference(prefStore) === 'audio');
+    check('audio preference: unchecked (text) by default — Erik’s audio gate', lookup.lookupAudioPreference(prefStore) === 'text');
+    lookup.setLookupAudioPreference(prefStore, 'audio');
+    check('audio preference: a checked box is remembered', lookup.lookupAudioPreference(prefStore) === 'audio');
     lookup.setLookupAudioPreference(prefStore, 'text');
     check('audio preference: the quiet preference is remembered', lookup.lookupAudioPreference(prefStore) === 'text');
   }
 
   suite('LK-1 shelf hit: the condensed answer, library-first');
   {
+    // The box is checked in this world: LK-1 pins the render
+    // under a checked box; LK-16 pins the unchecked refusal.
     const w = makeLookupWorld({
       index: lkIndexOf(lkBalboaRows),
       rows: lkBalboaRows,
       generate: () => 'CONDENSED ANSWER',
+      prefStore: lkMemStore('audio'),
     });
     const answer = await w.session.ask({
       kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
@@ -11650,6 +11655,105 @@ export async function runScenarios(Tour, extras) {
     check('the denial was filed as the retry’s outcome',
       wE.events.some(e => e.type === 'lookup_vision_retry' && e.payload.outcome === 'cap_denied'));
     check('the denied retry never reached the lane', wE.calls.vision.length === 1);
+  }
+
+  suite('LK-16 the audio gate: no synthesis behind an unchecked box (Erik’s rule, Dec 2, 2026)');
+  {
+    // A fresh device: the box was never checked. The condensed
+    // form is the waste path Erik named — under the old
+    // default-on box every such answer auto-rendered a
+    // synthesis whether or not anyone ever listened.
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    check('a fresh device’s box is unchecked', lookup.lookupAudioPreference(w.deps.prefStore) === 'text');
+    w.session.warm();
+    const answer = await w.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the answer still carries its audio plan', answer.audio?.kind === 'synth');
+    check('opening and asking spent no synthesis', w.calls.synth.length === 0);
+    const refused = await w.session.renderAudio(answer);
+    check('a render behind the unchecked box is refused', refused === null);
+    check('the refused render synthesized nothing', w.calls.synth.length === 0);
+    check('the refused render booked no TTS spend', !w.calls.spend.includes('lookup-tts'), JSON.stringify(w.calls.spend));
+
+    // The Listen tap: the flip the UI performs (the same
+    // exported writer the header toggle uses), then exactly
+    // one render of the answer text.
+    lookup.setLookupAudioPreference(w.deps.prefStore, 'audio');
+    check('the tap’s flip checks the box', lookup.lookupAudioPreference(w.deps.prefStore) === 'audio');
+    const rendered = await w.session.renderAudio(answer);
+    check('the render follows the flip', rendered !== null && 'blob' in rendered);
+    check('exactly one synthesis for the tapped render',
+      w.calls.synth.length === 1 && w.calls.synth[0] === 'CONDENSED ANSWER', JSON.stringify(w.calls.synth));
+
+    // A live answer behind the unchecked box: the same refusal.
+    const wLive = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    const live = await wLive.session.ask({
+      kind: 'text', text: 'Tell me about the Griffith Observatory', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the live answer carries a synth plan', live.path === 'live' && live.audio?.kind === 'synth', live.path);
+    check('its render is refused too', (await wLive.session.renderAudio(live)) === null && wLive.calls.synth.length === 0);
+
+    // A facts-supplemented condensed answer: the same refusal.
+    const wFacts = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+      facts: () => ({
+        name: 'Balboa Park', address: '1549 El Prado', rating: 4.8, userRatings: 12000,
+        openNow: true, summary: null, mapsUrl: 'https://maps.test/balboa', lat: LK_BALBOA.lat, lng: LK_BALBOA.lng,
+      }),
+    });
+    const supplemented = await wFacts.session.ask({
+      kind: 'text', text: 'What time does Balboa Park open?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the supplemented answer is one synth plan',
+      supplemented.path === 'shelf-condensed' && supplemented.audio?.kind === 'synth', supplemented.path);
+    check('its render is refused behind the box',
+      (await wFacts.session.renderAudio(supplemented)) === null && wFacts.calls.synth.length === 0);
+
+    // Box checked from the start: today’s behavior stands —
+    // and a follow-up submit still synthesizes nothing on its
+    // own (no speculative render, checked box or not).
+    const wOn = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+      prefStore: lkMemStore('audio'),
+    });
+    const first = await wOn.session.ask({
+      kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    const firstRender = await wOn.session.renderAudio(first);
+    check('a checked box renders as before',
+      firstRender !== null && 'blob' in firstRender && wOn.calls.synth.length === 1);
+    const second = await wOn.session.ask({
+      kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a follow-up submit synthesizes nothing speculatively', wOn.calls.synth.length === 1);
+    const secondRender = await wOn.session.renderAudio(second);
+    check('the follow-up renders on its own ask', secondRender !== null && wOn.calls.synth.length === 2);
+
+    // Shelf audio is not a render: the already-rendered file
+    // serves its URL behind the unchecked box with zero
+    // synthesis, and the heard-ledger rule is untouched.
+    const wShelf = makeLookupWorld({ index: lkIndexOf(lkCasaRows), rows: lkCasaRows });
+    const shelf = await wShelf.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_CASA), area: { neighborhood: 'Old Town', city: 'San Diego' },
+    });
+    const shelfRender = await wShelf.session.renderAudio(shelf);
+    check('shelf audio serves its URL behind the unchecked box',
+      shelfRender !== null && 'url' in shelfRender && wShelf.calls.synth.length === 0);
+    wShelf.session.audioSettled(shelf, true);
+    check('a completed shelf playback still spends the telling', wShelf.heard.length === 1);
   }
 
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)

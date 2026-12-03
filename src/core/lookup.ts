@@ -22,7 +22,15 @@
 //      at the place, and the audio is rendered on demand (or
 //      automatically under the remembered audio preference) —
 //      a quick search never waits on audio rendering. Audio is
-//      never a rendering prerequisite.
+//      never a rendering prerequisite. THE AUDIO GATE (Erik,
+//      Dec 2, 2026: "ensure audio is only rendered if the box
+//      is checked to hear audio, or else we are wasting
+//      money"): synthesis happens ONLY under a checked box —
+//      the box is unchecked by default, and a Listen tap behind
+//      an unchecked box IS the user checking it (the UI flips
+//      the preference, visibly, before any render). Behind an
+//      unchecked box an answer is text (+ link) only and zero
+//      synthesis is spent, on every form.
 //   2. TOUR HANDOFF. The text return carries the start-tour
 //      door; on yes, the seat ASKS the mode (walking /
 //      passenger / driving) and starts a FREEFORM tour from
@@ -208,8 +216,10 @@ export interface LookupNearbyPlace {
  * How an answer's audio is obtained (Amendment 1): a shelf
  * plan plays the telling's rendered audio at its bucket URL;
  * a synth plan renders the answer text through the TTS lane
- * on demand. Neither is touched while the answer is composed —
- * the text return never waits on either.
+ * on demand — and only under the checked audio box (Erik's
+ * gate, Dec 2, 2026; see renderAudio). Neither is touched
+ * while the answer is composed — the text return never waits
+ * on either.
  */
 export type LookupAudioPlan =
   | {
@@ -570,16 +580,21 @@ export function recordLookupUse(store: SpendLedgerStore, nowMs: number): number 
 export type LookupAudioPreference = 'audio' | 'text';
 
 /**
- * The remembered answer-form preference (spec Open Question 2,
- * adopted: audio on by default, the device remembers a quiet
- * preference). Default 'audio'; a stored 'text' is the one-tap
- * quiet the seat's toggle writes.
+ * The remembered answer-form preference — the seat's audio
+ * box. Erik's gate (Dec 2, 2026) supersedes the spec's
+ * audio-on-by-default posture: the box is CHECKED only when
+ * the device has stored 'audio', which happens two ways — the
+ * Hear-answers toggle, or a Listen tap (the tap IS the user
+ * checking the box; lookupUi flips it before rendering).
+ * Default is 'text' (unchecked): a fresh device renders no
+ * audio until its owner asks for sound, and a stored 'text'
+ * (the toggle's quiet) stands until the box is checked again.
  */
 export function lookupAudioPreference(store: SpendLedgerStore): LookupAudioPreference {
   try {
-    return store.read() === 'text' ? 'text' : 'audio';
+    return store.read() === 'audio' ? 'audio' : 'text';
   } catch {
-    return 'audio';
+    return 'text';
   }
 }
 
@@ -1550,15 +1565,22 @@ export class LookupSession {
 
   /**
    * Render an answer's audio (Amendment 1): shelf plans are
-   * already rendered — the URL is the whole render. Synth
-   * plans go through the TTS lane under the spend gate; any
-   * failure is a quiet null (the text return already served;
-   * audio is never a prerequisite).
+   * already rendered — the URL is the whole render, no
+   * synthesis spent, and its playback keeps the opt-in posture
+   * the UI holds. Synth plans go through the TTS lane under
+   * two gates, in order: Erik's AUDIO GATE first (Dec 2,
+   * 2026) — behind an unchecked box the render is a quiet
+   * null and NO spend is booked; the UI's Listen tap checks
+   * the box before calling, so a refusal here means a caller
+   * skipped the flip, never a user error — then the spend
+   * gate. Any failure is a quiet null (the text return already
+   * served; audio is never a prerequisite).
    */
   async renderAudio(answer: LookupAnswer): Promise<{ url: string } | { blob: Blob } | null> {
     const plan = answer.audio;
     if (!plan) return null;
     if (plan.kind === 'shelf') return { url: plan.url };
+    if (lookupAudioPreference(this.deps.prefStore) !== 'audio') return null;
     if (this.deps.ttsQuotaTripped()) return null;
     if (!this.deps.beginSpend(SPEND_SURFACE_LOOKUP_TTS)) return null;
     try {

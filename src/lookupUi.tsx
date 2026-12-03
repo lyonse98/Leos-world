@@ -9,7 +9,12 @@
 // shape: the TEXT renders the moment it exists; the link and
 // the audio ride beside it, and the audio renders only when
 // asked (or automatically under the remembered preference) —
-// a quick search never waits on a synthesis.
+// a quick search never waits on a synthesis. Erik's audio
+// gate (Dec 2, 2026) governs the asking: the preference box
+// ("Hear answers") is unchecked by default, and behind an
+// unchecked box nothing renders — a Listen tap IS the user
+// checking the box, so the tap flips the toggle (visibly)
+// before the render it asked for.
 //
 // Photos are looked at, not kept (spec §7): the picker hands
 // the image to a canvas re-encode (which strips EXIF as a side
@@ -216,6 +221,16 @@ export function LookupSeat(props: {
       return;
     }
     stopAudio(false);
+    // Erik's audio gate (Dec 2, 2026): a Listen tap behind an
+    // unchecked box IS the user checking the box — flip the
+    // preference on (the header toggle shows it) and only then
+    // render. Behind an unchecked box nothing synthesizes:
+    // renderAudio refuses synth plans outright, so this flip
+    // is the one door into a render.
+    if (audioPref === 'text') {
+      setAudioPref('audio');
+      setLookupAudioPreference(localLookupPrefStore, 'audio');
+    }
     setAudioFailedFor(null);
     setAudioState({ answerId: answer.id, phase: 'loading' });
     const rendered = await session.renderAudio(answer);
