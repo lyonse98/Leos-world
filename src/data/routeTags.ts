@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (4976 rows, Nov 1 tone/topic tagging). The route
+// (4977 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -76,7 +76,6 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "bostonia|neighborhood_intro": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
   "buang-ly-lands-on-the-midway|filler_hosted": { topics: ["Navy Century","Flight"], tone: "grand", toneSecondary: "warm" },
   "bum-the-town-dog|filler_hosted": { topics: ["Folklore"], tone: "light", toneSecondary: "warm" },
-  "bum-the-town-dog--v-heavy|filler_hosted": { topics: ["Folklore"], tone: "warm", toneSecondary: "light" },
   "cabrillo national monument|landmark_event": { topics: ["Coast"], tone: "somber", toneSecondary: "grand" },
   "cabrillo national monument|landmark_origin": { topics: ["Coast"], tone: "reflective", toneSecondary: "somber" },
   "cabrillo national monument|landmark_surroundings": { topics: ["Navy Century"], tone: "grand", toneSecondary: "reflective" },
@@ -89,7 +88,6 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "carmel mountain ranch|neighborhood_intro_greet": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
   "carmel valley|neighborhood_intro": { topics: ["Faith","Boom & Bust"], tone: "warm", toneSecondary: "reflective" },
   "carne-asada-fries|filler_hosted": { topics: ["Food & Drink"], tone: "light", toneSecondary: "warm" },
-  "carne-asada-fries--v-heavy|filler_hosted": { topics: ["Food & Drink"], tone: "warm", toneSecondary: "light" },
   "casa de oro|neighborhood_intro": { topics: [], tone: "warm", toneSecondary: "light" },
   "cedar creek falls|landmark_event": { topics: ["Water"], tone: "reflective", toneSecondary: "somber" },
   "cedar creek falls|landmark_origin": { topics: ["Water","San Diego River"], tone: "reflective", toneSecondary: "grand" },
@@ -436,7 +434,6 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "initial point of boundary|landmark_origin": { topics: ["Border / CaliBaja"], tone: "reflective", toneSecondary: "grand" },
   "initial point of boundary|landmark_surroundings": { topics: ["Border / CaliBaja"], tone: "reflective", toneSecondary: "warm" },
   "it-s-the-del-mar-fair|filler_hosted": { topics: [], tone: "warm", toneSecondary: "light" },
-  "it-s-the-del-mar-fair--v-heavy|filler_hosted": { topics: [], tone: "warm", toneSecondary: "light" },
   "jamul & rancho jamul|landmark_event": { topics: ["Boom & Bust","Highway"], tone: "warm", toneSecondary: "reflective" },
   "jamul & rancho jamul|landmark_origin": { topics: ["Boom & Bust","Deep Time"], tone: "warm", toneSecondary: "reflective" },
   "jamul & rancho jamul|landmark_surroundings": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: "reflective" },
@@ -797,7 +794,6 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "solana beach|neighborhood_intro": { topics: ["Rail","Coast"], tone: "warm", toneSecondary: null },
   "sorrento valley|neighborhood_intro": { topics: ["The Cure"], tone: "reflective", toneSecondary: "warm" },
   "souplantation-mourned|filler_hosted": { topics: ["Food & Drink","Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
-  "souplantation-mourned--v-heavy|filler_hosted": { topics: ["Food & Drink","Boom & Bust"], tone: "warm", toneSecondary: "reflective" },
   "south bay drive-in theatre|landmark_cultural": { topics: ["Film"], tone: "warm", toneSecondary: "light" },
   "south bay drive-in theatre|landmark_origin": { topics: ["Film"], tone: "warm", toneSecondary: "light" },
   "south bay drive-in theatre|landmark_recent": { topics: ["Film"], tone: "warm", toneSecondary: "reflective" },
@@ -913,7 +909,6 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "star of india|landmark_origin": { topics: ["Coast"], tone: "grand", toneSecondary: "warm" },
   "star of india|landmark_people": { topics: ["Coast"], tone: "somber", toneSecondary: "reflective" },
   "street-scene|filler_hosted": { topics: ["Music"], tone: "warm", toneSecondary: "reflective" },
-  "street-scene--v-heavy|filler_hosted": { topics: ["Music"], tone: "warm", toneSecondary: "reflective" },
   "sunny jim cave|landmark_legends": { topics: ["Coast","Folklore"], tone: "warm", toneSecondary: "light" },
   "sunny jim cave|landmark_origin": { topics: ["Coast"], tone: "light", toneSecondary: "warm" },
   "sunny jim cave|landmark_people": { topics: ["Coast"], tone: "light", toneSecondary: "warm" },
@@ -925,7 +920,6 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "sweetwater dam|landmark_origin": { topics: ["Boom & Bust"], tone: "grand", toneSecondary: "reflective" },
   "sweetwater dam|landmark_surroundings": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "grand" },
   "tacos-el-gordo-s-lines|filler_hosted": { topics: ["Food & Drink","Border / CaliBaja"], tone: "light", toneSecondary: "warm" },
-  "tacos-el-gordo-s-lines--v-heavy|filler_hosted": { topics: ["Food & Drink","Border / CaliBaja"], tone: "light", toneSecondary: "warm" },
   "talmadge|neighborhood_intro": { topics: ["Film","Boom & Bust"], tone: "warm", toneSecondary: "reflective" },
   "taylor guitars|landmark_building": { topics: ["Music"], tone: "warm", toneSecondary: "light" },
   "taylor guitars|landmark_origin": { topics: ["Music"], tone: "warm", toneSecondary: null },
@@ -1072,16 +1066,13 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "the-aqueduct-branches|filler_hosted": { topics: ["Water"], tone: "grand", toneSecondary: null },
   "the-bamboo-pole|filler_hosted": { topics: ["Coast","Food & Drink"], tone: "somber", toneSecondary: "reflective" },
   "the-berto-s-universe|filler_hosted": { topics: ["Food & Drink","Border / CaliBaja"], tone: "light", toneSecondary: "warm" },
-  "the-berto-s-universe--v-heavy|filler_hosted": { topics: ["Food & Drink","Border / CaliBaja"], tone: "warm", toneSecondary: "light" },
   "the-california-burrito-origin-fight|filler_hosted": { topics: ["Food & Drink"], tone: "warm", toneSecondary: "light" },
   "the-freeway-through-balboa-park-vote|filler_hosted": { topics: ["Highway"], tone: "reflective", toneSecondary: null },
   "the-giant-dipper-that-survived|filler_hosted": { topics: ["Coast"], tone: "grand", toneSecondary: "reflective" },
-  "the-giant-dipper-that-survived--v-heavy|filler_hosted": { topics: ["Coast"], tone: "light", toneSecondary: "warm" },
   "the-impossible-railroad|filler_hosted": { topics: ["Rail","Desert"], tone: "grand", toneSecondary: "reflective" },
   "the-kgb-sky-show|filler_hosted": { topics: ["Music"], tone: "light", toneSecondary: "warm" },
   "the-merge-as-daily-ritual|filler_hosted": { topics: ["Highway"], tone: "reflective", toneSecondary: null },
   "the-san-diego-chicken|filler_hosted": { topics: ["Sport"], tone: "warm", toneSecondary: "light" },
-  "the-san-diego-chicken--v-heavy|filler_hosted": { topics: ["Sport"], tone: "light", toneSecondary: "warm" },
   "the-san-vicente-dam-raise|filler_hosted": { topics: ["Water","How It Works"], tone: "grand", toneSecondary: "reflective" },
   "the-spirit-built-in-60-days|filler_hosted": { topics: ["Flight"], tone: "grand", toneSecondary: "reflective" },
   "the-tuna-clippers-go-to-war|filler_hosted": { topics: ["Navy Century","Food & Drink"], tone: "warm", toneSecondary: "reflective" },
@@ -1160,9 +1151,7 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "wireless valley|filler": { topics: [], tone: "grand", toneSecondary: null },
   "wireless valley|filler_hosted": { topics: [], tone: "reflective", toneSecondary: null },
   "wonderland-park|filler_hosted": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "grand" },
-  "wonderland-park--v-heavy|filler_hosted": { topics: ["Boom & Bust"], tone: "light", toneSecondary: "reflective" },
   "zonies|filler_hosted": { topics: ["Coast"], tone: "warm", toneSecondary: "light" },
-  "zonies--v-heavy|filler_hosted": { topics: ["Coast"], tone: "light", toneSecondary: null },
   "museum of us|landmark_origin": { topics: ["Expositions & the Canal"], tone: "reflective", toneSecondary: "warm" },
   "museum of us|landmark_building": { topics: ["Expositions & the Canal"], tone: "grand", toneSecondary: "reflective" },
   "museum of us|landmark_people": { topics: ["Deep Time"], tone: "reflective", toneSecondary: "warm" },
@@ -4988,6 +4977,18 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "valencia park|neighborhood_intro_greet (short cut)": { topics: ["Faith"], tone: "warm", toneSecondary: "reflective" },
   "valley center|neighborhood_intro_greet (short cut)": { topics: ["Folklore"], tone: "warm", toneSecondary: "light" },
   "vista|neighborhood_intro_greet (short cut)": { topics: [], tone: "reflective", toneSecondary: "warm" },
+  "bonita|neighborhood_intro_greet": { topics: ["Water"], tone: "warm", toneSecondary: "reflective" },
+  "encinitas|neighborhood_intro_greet": { topics: ["Surf"], tone: "warm", toneSecondary: "light" },
+  "lakeside|neighborhood_intro_greet": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: "light" },
+  "lincoln park|neighborhood_intro_greet": { topics: [], tone: "warm", toneSecondary: "reflective" },
+  "north park|neighborhood_intro_greet": { topics: ["Food & Drink"], tone: "warm", toneSecondary: "light" },
+  "rancho santa fe|neighborhood_intro_greet": { topics: ["Rail"], tone: "reflective", toneSecondary: "warm" },
+  "bonita|neighborhood_intro_greet (short cut)": { topics: ["Water"], tone: "warm", toneSecondary: "reflective" },
+  "encinitas|neighborhood_intro_greet (short cut)": { topics: ["Surf"], tone: "warm", toneSecondary: "light" },
+  "lakeside|neighborhood_intro_greet (short cut)": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: "light" },
+  "lincoln park|neighborhood_intro_greet (short cut)": { topics: [], tone: "warm", toneSecondary: "reflective" },
+  "north park|neighborhood_intro_greet (short cut)": { topics: ["Food & Drink"], tone: "warm", toneSecondary: "light" },
+  "rancho santa fe|neighborhood_intro_greet (short cut)": { topics: ["Rail"], tone: "reflective", toneSecondary: "warm" },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {

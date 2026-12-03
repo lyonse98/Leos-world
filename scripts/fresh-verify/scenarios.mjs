@@ -10737,10 +10737,17 @@ export async function runScenarios(Tour, extras) {
     // regenerated, 4,850 after the same day's data repair
     // retired 164 duplicate registrations (30 seat-by-copy
     // corridor rows + 2 corridor twins + 69 byte-identical
-    // greets + 59 greet short cuts + 4 greet twins). The
+    // greets + 59 greet short cuts + 4 greet twins), 4,976
+    // after the same day's greet-variants production
+    // registered its 126 rows (63 real greets + 63 short
+    // cuts), 4,988 after the held-greet completion added
+    // the 6 freshness-held neighborhoods' greets + cuts,
+    // 4,977 after the same day's filler-pairs retirement
+    // removed the 11 --v-heavy variant rows (Erik's ruling
+    // on the data repair's variant-overlap class). The
     // assertion's teeth are the equality itself — map and
     // CSV registration must never drift.
-    check('every registered shelf row carries the tag (4,976)', Object.keys(STORY_REGIONS).length === 4976, `count=${Object.keys(STORY_REGIONS).length}`);
+    check('every registered shelf row carries the tag (4,977)', Object.keys(STORY_REGIONS).length === 4977, `count=${Object.keys(STORY_REGIONS).length}`);
     check('a shelf story reads back san-diego', regionForStory('balboa park', 'landmark_origin') === 'san-diego');
     check('a shelf filler reads back san-diego', regionForStory("america's finest city", 'filler') === 'san-diego');
     check('a hosted filler reads back san-diego', regionForStory('beth-sarim', 'filler_hosted') === 'san-diego');

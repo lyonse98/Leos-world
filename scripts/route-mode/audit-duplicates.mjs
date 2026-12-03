@@ -31,6 +31,11 @@
 //   registrations awaiting Erik's delete paste land here, as
 //   do runtime-promoted rows awaiting registration; rows
 //   registered but absent from the library are hard fails).
+//   UPDATE (Dec 2, 2026, filler-pairs retirement): Erik ruled
+//   on the variant-overlap class — the 11 filler --v-heavy
+//   registrations are retired (12 pairs resolved), so this
+//   family no longer lists as expected output; a containment
+//   listing of this class from here on is a new defect.
 //   --write-hashes (with --texts or --live): rebuild the
 //   registry from the pull for the CSV's key set.
 //

@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-story-regions.mjs from story-tags.csv
-// (4976 rows, region tagging, Dec 2, 2026). The shell
+// (4977 rows, region tagging, Dec 2, 2026). The shell
 // joins library-index rows to this map at runtime, so no DB
 // change is needed for the geo-fence to know a story's home
 // region: when the driver is confidently outside a story's
@@ -75,7 +75,6 @@ export const STORY_REGIONS: Record<string, string> = {
   "bostonia|neighborhood_intro": "san-diego",
   "buang-ly-lands-on-the-midway|filler_hosted": "san-diego",
   "bum-the-town-dog|filler_hosted": "san-diego",
-  "bum-the-town-dog--v-heavy|filler_hosted": "san-diego",
   "cabrillo national monument|landmark_event": "san-diego",
   "cabrillo national monument|landmark_origin": "san-diego",
   "cabrillo national monument|landmark_surroundings": "san-diego",
@@ -88,7 +87,6 @@ export const STORY_REGIONS: Record<string, string> = {
   "carmel mountain ranch|neighborhood_intro_greet": "san-diego",
   "carmel valley|neighborhood_intro": "san-diego",
   "carne-asada-fries|filler_hosted": "san-diego",
-  "carne-asada-fries--v-heavy|filler_hosted": "san-diego",
   "casa de oro|neighborhood_intro": "san-diego",
   "cedar creek falls|landmark_event": "san-diego",
   "cedar creek falls|landmark_origin": "san-diego",
@@ -435,7 +433,6 @@ export const STORY_REGIONS: Record<string, string> = {
   "initial point of boundary|landmark_origin": "san-diego",
   "initial point of boundary|landmark_surroundings": "san-diego",
   "it-s-the-del-mar-fair|filler_hosted": "san-diego",
-  "it-s-the-del-mar-fair--v-heavy|filler_hosted": "san-diego",
   "jamul & rancho jamul|landmark_event": "san-diego",
   "jamul & rancho jamul|landmark_origin": "san-diego",
   "jamul & rancho jamul|landmark_surroundings": "san-diego",
@@ -796,7 +793,6 @@ export const STORY_REGIONS: Record<string, string> = {
   "solana beach|neighborhood_intro": "san-diego",
   "sorrento valley|neighborhood_intro": "san-diego",
   "souplantation-mourned|filler_hosted": "san-diego",
-  "souplantation-mourned--v-heavy|filler_hosted": "san-diego",
   "south bay drive-in theatre|landmark_cultural": "san-diego",
   "south bay drive-in theatre|landmark_origin": "san-diego",
   "south bay drive-in theatre|landmark_recent": "san-diego",
@@ -912,7 +908,6 @@ export const STORY_REGIONS: Record<string, string> = {
   "star of india|landmark_origin": "san-diego",
   "star of india|landmark_people": "san-diego",
   "street-scene|filler_hosted": "san-diego",
-  "street-scene--v-heavy|filler_hosted": "san-diego",
   "sunny jim cave|landmark_legends": "san-diego",
   "sunny jim cave|landmark_origin": "san-diego",
   "sunny jim cave|landmark_people": "san-diego",
@@ -924,7 +919,6 @@ export const STORY_REGIONS: Record<string, string> = {
   "sweetwater dam|landmark_origin": "san-diego",
   "sweetwater dam|landmark_surroundings": "san-diego",
   "tacos-el-gordo-s-lines|filler_hosted": "san-diego",
-  "tacos-el-gordo-s-lines--v-heavy|filler_hosted": "san-diego",
   "talmadge|neighborhood_intro": "san-diego",
   "taylor guitars|landmark_building": "san-diego",
   "taylor guitars|landmark_origin": "san-diego",
@@ -1071,16 +1065,13 @@ export const STORY_REGIONS: Record<string, string> = {
   "the-aqueduct-branches|filler_hosted": "san-diego",
   "the-bamboo-pole|filler_hosted": "san-diego",
   "the-berto-s-universe|filler_hosted": "san-diego",
-  "the-berto-s-universe--v-heavy|filler_hosted": "san-diego",
   "the-california-burrito-origin-fight|filler_hosted": "san-diego",
   "the-freeway-through-balboa-park-vote|filler_hosted": "san-diego",
   "the-giant-dipper-that-survived|filler_hosted": "san-diego",
-  "the-giant-dipper-that-survived--v-heavy|filler_hosted": "san-diego",
   "the-impossible-railroad|filler_hosted": "san-diego",
   "the-kgb-sky-show|filler_hosted": "san-diego",
   "the-merge-as-daily-ritual|filler_hosted": "san-diego",
   "the-san-diego-chicken|filler_hosted": "san-diego",
-  "the-san-diego-chicken--v-heavy|filler_hosted": "san-diego",
   "the-san-vicente-dam-raise|filler_hosted": "san-diego",
   "the-spirit-built-in-60-days|filler_hosted": "san-diego",
   "the-tuna-clippers-go-to-war|filler_hosted": "san-diego",
@@ -1159,9 +1150,7 @@ export const STORY_REGIONS: Record<string, string> = {
   "wireless valley|filler": "san-diego",
   "wireless valley|filler_hosted": "san-diego",
   "wonderland-park|filler_hosted": "san-diego",
-  "wonderland-park--v-heavy|filler_hosted": "san-diego",
   "zonies|filler_hosted": "san-diego",
-  "zonies--v-heavy|filler_hosted": "san-diego",
   "museum of us|landmark_origin": "san-diego",
   "museum of us|landmark_building": "san-diego",
   "museum of us|landmark_people": "san-diego",
@@ -4987,6 +4976,18 @@ export const STORY_REGIONS: Record<string, string> = {
   "valencia park|neighborhood_intro_greet (short cut)": "san-diego",
   "valley center|neighborhood_intro_greet (short cut)": "san-diego",
   "vista|neighborhood_intro_greet (short cut)": "san-diego",
+  "bonita|neighborhood_intro_greet": "san-diego",
+  "encinitas|neighborhood_intro_greet": "san-diego",
+  "lakeside|neighborhood_intro_greet": "san-diego",
+  "lincoln park|neighborhood_intro_greet": "san-diego",
+  "north park|neighborhood_intro_greet": "san-diego",
+  "rancho santa fe|neighborhood_intro_greet": "san-diego",
+  "bonita|neighborhood_intro_greet (short cut)": "san-diego",
+  "encinitas|neighborhood_intro_greet (short cut)": "san-diego",
+  "lakeside|neighborhood_intro_greet (short cut)": "san-diego",
+  "lincoln park|neighborhood_intro_greet (short cut)": "san-diego",
+  "north park|neighborhood_intro_greet (short cut)": "san-diego",
+  "rancho santa fe|neighborhood_intro_greet (short cut)": "san-diego",
 };
 
 /**
