@@ -207,7 +207,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 465;
+const MIN_CHECKS = 466;
 
 let passed = 0;
 let failed = 0;
@@ -2085,14 +2085,19 @@ check('qa gate: passenger + flag on is the only open cell', () => {
   assert.equal(rm.qaGateOpen(true, 'passenger'), true);
 });
 
-// Runner-level Q&A: bundle routePlayback (the backend's env reads
-// are defined away; no network is touched — synth + answer
-// generation are stubs, the audio port is a real-timer fake).
+// Runner-level Q&A: bundle the runner entry (routePlayback +
+// the routeMode namespace — runner-entry.ts) so the harness
+// shares ONE routeMode instance with the runner; the
+// suggestion park is module state and the standalone `rm`
+// bundle's copy is a different switch. (The backend's env
+// reads are defined away; no network is touched — synth +
+// answer generation are stubs, the audio port is a real-timer
+// fake.)
 const rpOut = join(mkdtempSync(join(tmpdir(), 'route-playback-')), 'routePlayback.mjs');
 execFileSync(
   join(repoRoot, 'node_modules', '.bin', 'esbuild'),
   [
-    join(repoRoot, 'src', 'core', 'routePlayback.ts'),
+    join(here, 'runner-entry.ts'),
     '--bundle',
     '--format=esm',
     '--platform=node',
@@ -2281,6 +2286,56 @@ const passengerBed = {
   enabled: true,
   declaredMode: 'passenger',
 };
+
+await checkAsync('pk runner: THE PARK — supply wired and a Passenger bed, yet no suggestion can be produced (Dec 2, 2026)', async () => {
+  // Erik's ruling (Dec 2, 2026): mid-tour suggestions are
+  // parked until the Ask Miles seat stands well on its own.
+  // This check runs in the SHIPPED state (the sg / up blocks
+  // below un-park locally to exercise the machinery): with
+  // the park on, the full gate inputs — supply dep wired, bed
+  // declaring Passenger — still produce nothing: the ask is
+  // refused and files nothing, and across a full driven plan
+  // no proposal arms, speaks, or trays.
+  assert.equal(rp.routeMode.suggestionsParked(), true, 'the park ships on');
+  assert.equal(rp.routeMode.suggestionGateOpen(true, 'passenger'), false, 'the App gate is closed while parked');
+  const audio = new RealFakeAudio(400);
+  const events = [];
+  const heard = [];
+  const runner = new rp.RoutePlanRunner({
+    audio,
+    synthUrl: async t => 'blob:audio/' + encodeURIComponent(t.slice(0, 16)),
+    onEvent: (t, p) => events.push({ t, p }),
+    onStoryHeard: u => heard.push(u.id),
+    suggestionCandidates: async () => [sgRouteCandidate()],
+    bed: passengerBed,
+  });
+  await runner.start(qaPlan());
+  assert.equal(runner.view().suggestion.available, false, 'the channel reports unavailable while parked');
+  assert.equal(runner.submitSuggestionAsk('food'), false, 'the ask is refused');
+  assert.equal(events.filter(e => e.t === 'suggestion_asked').length, 0, 'nothing filed');
+  await until(() => heard.includes('s1|landmark_origin'), 's1 sounded');
+  runner.onPosition({ lat: 32.78, lng: -117.25 });
+  await until(() => heard.includes('s2|landmark_origin'), 's2 sounded');
+  runner.onPosition({ lat: 32.87, lng: -117.25 });
+  await until(() => heard.includes('s3|landmark_origin'), 's3 sounded');
+  runner.onPosition(dest);
+  await until(() => runner.view().closeoutDone, 'closeout');
+  assert.equal(
+    events.filter(e => e.t.startsWith('proposal_')).length,
+    0,
+    'no proposal armed, spoke, or trayed across the drive',
+  );
+  assert.equal(runner.view().proposalsSpoken, 0);
+  runner.endTour();
+});
+
+// THE PARK (Dec 2, 2026): the sg / up runner blocks below
+// exercise the suggestion + proposal machinery BEHIND the
+// park — un-parked for their duration, restored after the
+// last proposal block. The pk check above pins the shipped
+// (parked) behavior. The flip lands on rp.routeMode — the
+// runner's own module instance (see runner-entry.ts).
+rp.routeMode.suggestionPark.parked = false;
 
 await checkAsync('sg runner: no supply dep (driving) → ask refused, nothing filed', async () => {
   const audio = new RealFakeAudio();
@@ -2764,6 +2819,11 @@ await checkAsync('pm runner: a place seated in today\'s own plan is never propos
   runner.endTour();
 });
 
+// THE PARK, restored (Dec 2, 2026): the sg / up section ran
+// un-parked to exercise the machinery; everything after this
+// line runs in the shipped state again (DUO-19/20 flip it
+// locally for their own duration, below).
+rp.routeMode.suggestionPark.parked = true;
 
 // ---- route-outcome profile inference (v16.2 Slice 7): the
 // runner's story settles feed the profile's inferred layer —
@@ -11873,6 +11933,11 @@ await checkAsync('DUO-18 runner: no Earl dep wired (solo build) — the duo item
   runner.endTour();
 });
 
+// DUO-19/20 exercise the suggestion channel (Earl reacts to
+// a pick): they run un-parked, like the sg / up section, and
+// restore the shipped state after themselves (Dec 2, 2026).
+rp.routeMode.suggestionPark.parked = false;
+
 await checkAsync('DUO-19 runner: an unsponsored suggestion pick earns exactly one Earl reaction beat, after Miles', async () => {
   const audio = new RealFakeAudio(300);
   const events = [];
@@ -11914,6 +11979,9 @@ await checkAsync('DUO-20 runner: the same ask without the Earl dep files no duo 
   assert.equal(events.filter(e => e.t === 'duo_line').length, 0, 'solo build: the suggestion channel is exactly as it was');
   runner.endTour();
 });
+
+// THE PARK, restored after DUO-19/20 (Dec 2, 2026).
+rp.routeMode.suggestionPark.parked = true;
 
 // ---- Slice 9.5 (Nov 18, 2026): true mid-story insertion.
 // The turn beat lands at the scripted seam: the member's

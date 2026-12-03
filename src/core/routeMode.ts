@@ -124,6 +124,42 @@ export function qaGateOpen(flagEnabled: boolean, mode: TourMode): boolean {
   return flagEnabled && routeQaAvailable(mode);
 }
 
+/** THE PARK (Erik's ruling, Dec 2, 2026): mid-tour suggestions
+ *  are PARKED. The solicited channel (Slice 4) and the
+ *  unsolicited proposals (Slices 5–6) do not fire in any tour,
+ *  in any mode, until the Ask Miles seat (the QA-mode surface)
+ *  is standing well on its own — the seat is the only
+ *  suggestions engine while the park stands. Erik's words:
+ *  "park the mid tour suggestions until we get this QA mode
+ *  going separately well. this will be our only suggestions
+ *  engine rn" — read with his grading ruling of the same
+ *  evening: "leave the grading to google places."
+ *
+ *  ONE switch in ONE place. Every gate that can open the
+ *  channel consults suggestionsParked() before its own fence:
+ *  this module's suggestionGateOpen (the App's surfaces and
+ *  the route runner's supply wiring), tour.ts's
+ *  suggestionAvailable (freeform asks + the freeform proposal
+ *  seam engine, which keys off the same availability), and
+ *  routePlayback.ts's suggestionAvailable (route asks + the
+ *  route proposal seam engine). The machinery behind the
+ *  gates — suggestions.ts, proposals.ts, the pool — is
+ *  untouched, and un-parking is flipping `parked` to false
+ *  below, one line.
+ *
+ *  The flag is an exported object on the localProposalStore
+ *  pattern, not a bare const: the verification harnesses flip
+ *  it to exercise the machinery behind the park and restore
+ *  it; production code never writes it. Q&A is a different
+ *  channel and is NOT parked — qaGateOpen and the engines'
+ *  question paths never consult this switch. */
+export const suggestionPark: { parked: boolean } = { parked: true };
+
+/** Is the mid-tour suggestion channel parked? (See suggestionPark.) */
+export function suggestionsParked(): boolean {
+  return suggestionPark.parked;
+}
+
 /** Solicited suggestions (v16.2 Slice 4; the fence was RULED
  *  Nov 13, 2026): the suggestion channel is available in
  *  Passenger/Walking and unavailable in Driving — the same
@@ -138,11 +174,15 @@ export function routeSuggestionsAvailable(mode: TourMode): boolean {
 }
 
 /** The full suggestion gate, mirroring qaGateOpen: flag on AND
- *  declared Passenger/Walking. In Driving the ask surface does
- *  not exist at any layer — no pill, no sheet, and the engines
- *  refuse the ask even if a surface were somehow mounted. */
+ *  declared Passenger/Walking — and, outermost, the park
+ *  (Dec 2, 2026): while suggestionPark stands, this gate is
+ *  closed for every mode, so no ask surface mounts and the
+ *  route runner's supply dep is never wired. In Driving the
+ *  ask surface does not exist at any layer — no pill, no
+ *  sheet, and the engines refuse the ask even if a surface
+ *  were somehow mounted. */
 export function suggestionGateOpen(flagEnabled: boolean, mode: TourMode): boolean {
-  return flagEnabled && routeSuggestionsAvailable(mode);
+  return !suggestionsParked() && flagEnabled && routeSuggestionsAvailable(mode);
 }
 
 /**

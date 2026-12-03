@@ -133,6 +133,7 @@ import {
   owedLine,
   progressAlongPath,
   SHORT_CUT_SUFFIX,
+  suggestionsParked,
   type BridgeContext,
   type BridgeEpisodeState,
   type GeoPoint,
@@ -4271,7 +4272,15 @@ export class RoutePlanRunner {
    * must not be a negative check on an ambient dep.
    */
   private suggestionAvailable(): boolean {
-    return !!this.deps.suggestionCandidates && this.deps.bed?.declaredMode === 'passenger';
+    // The PARK (routeMode.ts, Erik's ruling, Dec 2, 2026) is
+    // the outermost fence: while it stands the channel is
+    // closed even with supply wired and a Passenger bed —
+    // which closes the solicited ask below AND the proposal
+    // seam engine (evaluateProposalSeam keys off this same
+    // availability). Un-parking is the one-line flip there.
+    return (
+      !suggestionsParked() && !!this.deps.suggestionCandidates && this.deps.bed?.declaredMode === 'passenger'
+    );
   }
 
   /**

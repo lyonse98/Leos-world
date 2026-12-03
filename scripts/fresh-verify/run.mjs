@@ -64,6 +64,7 @@ const extras = {
   EVENT_FEEDS: engine.EVENT_FEEDS,
   suggestions: engine.suggestions,
   proposals: engine.proposals,
+  routeMode: engine.routeMode,
   liveSpend: engine.liveSpend,
   composeRoutePlan: engine.composeRoutePlan,
   hashString: engine.hashString,

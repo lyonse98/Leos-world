@@ -45,7 +45,7 @@ import {
 } from './placeMemory';
 import { normalizePlaceName, type RouteDriveRecord } from './routeHistory';
 import { localSpendLedgerStore, spendCapReached } from './liveSpend';
-import type { TourMode } from './routeMode';
+import { suggestionsParked, type TourMode } from './routeMode';
 import { tagsFor } from '../data/routeTags';
 import {
   identifyTaleInText,
@@ -7489,10 +7489,16 @@ export class Tour {
    * The suggestion gate, engine side: the DECLARED mode — and
    * only the declared mode — opens the channel. No dep (the
    * flag-off landing) or a Driving declaration closes it, and
-   * nothing about speed or movement is consulted.
+   * nothing about speed or movement is consulted. Outermost
+   * fence: the PARK (routeMode.ts, Erik's ruling, Dec 2,
+   * 2026) — while it stands, this gate is closed in every
+   * mode, which closes both invocation paths that read it:
+   * the solicited ask below and the unsolicited proposal seam
+   * engine (evaluateProposalSeam keys off this same
+   * availability, so no proposal arms or speaks either).
    */
   suggestionAvailable(): boolean {
-    return this.declaredModeFn?.() === 'passenger';
+    return !suggestionsParked() && this.declaredModeFn?.() === 'passenger';
   }
 
   /**

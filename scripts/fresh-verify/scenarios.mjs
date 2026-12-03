@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, taleLockout } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, taleLockout } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -8530,6 +8530,67 @@ export async function runScenarios(Tour, extras) {
   }
 
   // ---------------------------------------------------------------
+  // PK suite (Dec 2, 2026): THE PARK. Erik's ruling — mid-tour
+  // suggestions are parked until the Ask Miles seat (QA mode)
+  // stands well on its own; the seat is the only suggestions
+  // engine while the park stands. This suite runs in the
+  // SHIPPED state (it precedes the SG section's un-park below):
+  // with the park on, a declared Passenger/Walking freeform
+  // tour with a full, fresh pool standing can produce NO
+  // suggestion — the solicited ask is refused and files
+  // nothing, and across many sounded story boundaries no
+  // unsolicited proposal arms, speaks, or reaches the tray.
+  // Q&A, a different channel, is NOT parked: the same tour
+  // still takes a question. The route invocation path is
+  // pinned in the route harness (scripts/route-mode/run.mjs).
+  suite('PK-1 the park: shipped on, the App gate closed for every mode, and a Passenger freeform tour produces no suggestion — while Q&A still answers');
+  {
+    check('the park ships ON (the shipped default is the parked state)',
+      routeMode.suggestionPark.parked === true && routeMode.suggestionsParked() === true);
+    check('the App gate is closed for Passenger/Walking and Driving alike while parked',
+      routeMode.suggestionGateOpen(true, 'passenger') === false &&
+      routeMode.suggestionGateOpen(true, 'driving') === false &&
+      routeMode.suggestionGateOpen(false, 'passenger') === false);
+
+    resetLocalStorage();
+    const pkCandidate = {
+      placeId: 'pk-tacos', name: 'Pk Test Tacos', lat: 32.853, lng: -117.18, kind: 'eat',
+      types: ['mexican_restaurant', 'restaurant'], rating: 4.2, userRatings: 300, address: null,
+      editorial: null, distanceM: 900, anchorKind: 'position', openNow: true,
+      closesAtMs: 10 * 60 * 60 * 1000, opensAtMs: null, hoursFetchedAt: 0,
+      hasShelfStory: false, score: 40, detourMinutes: null, event: null,
+    };
+    const world = makeWorld(Tour, {
+      candidates: [makeCandidate('Balboa Park'), makeCandidate('North Park'), makeCandidate('Hillcrest')],
+      library: ['Balboa Park', 'North Park', 'Hillcrest'],
+      eventCandidates: [pkCandidate],
+      declaredMode: 'passenger',
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 15_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    check('a Passenger/Walking ride reports the channel unavailable while parked',
+      tour.suggestionAvailable() === false && tour.view().suggestion.available === false);
+    check('and refuses the solicited ask, filing nothing',
+      tour.submitSuggestionAsk('food') === false &&
+      world.eventsOf('suggestion_asked').length === 0 &&
+      world.eventsOf('suggestion_answered').length === 0);
+    tour.onPosition({ lat: UTC.lat + 0.003, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+    for (let i = 0; i < 80; i++) {
+      await world.clock.advance(5_000);
+    }
+    check('across many sounded boundaries, no proposal was offered or sounded',
+      tour.view().diagnostics.proposalsSpoken === 0 &&
+      world.eventsOf('proposal_offered').length === 0 &&
+      world.eventsOf('proposal_playback').length === 0,
+      JSON.stringify(world.eventsOf('proposal_offered').map(e => e.payload)));
+    check('and nothing reached the tray store',
+      proposals.loadProposalRecords(proposals.localProposalStore).length === 0);
+    check('Q&A is not parked: the same tour still takes a question',
+      tour.submitQuestion('What is this place?') === true);
+    tour.endTour();
+  }
+
+  // ---------------------------------------------------------------
   // SG suites (Nov 16, 2026): solicited suggestions, v16.2
   // Slice 4. The channel: a Passenger/Walking listener asks for
   // a stop; the answer is composed from the Slice 2 pool by the
@@ -8559,6 +8620,14 @@ export async function runScenarios(Tour, extras) {
     suggestions.composeSuggestion(pool, {
       intent: 'any', nowMs: SG_NOW, match: SG_NO_MATCH, constraints: SG_NO_CONSTRAINTS, ...over,
     });
+
+  // THE PARK (Dec 2, 2026): the SG / UP / PM suites below
+  // exercise the suggestion + proposal MACHINERY behind the
+  // park — they un-park for their duration and restore the
+  // shipped state after PM-6. PK-1 above pins the shipped
+  // (parked) behavior; nothing outside this section may rely
+  // on the channel being open.
+  routeMode.suggestionPark.parked = false;
 
   suite('SG-1 the mode gate: no declared mode or a Driving declaration closes the channel; Passenger/Walking opens it');
   {
@@ -9471,6 +9540,11 @@ export async function runScenarios(Tour, extras) {
       proposals.loadProposalRecords(proposals.localProposalStore).length === 0);
     tour.endTour();
   }
+
+  // THE PARK, restored (Dec 2, 2026): the SG / UP / PM section
+  // ran un-parked to exercise the machinery; everything after
+  // this line runs in the shipped state again.
+  routeMode.suggestionPark.parked = true;
 
   // ---------------------------------------------------------------
   // SP suites (Nov 16, 2026): the live-spend sub-cap, v16.2
