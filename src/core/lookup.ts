@@ -96,6 +96,44 @@
 //      Miles holds a story about can be the pick, and the
 //      answer carries its story door (the seat's own
 //      more-door, its subject seated for askMore).
+// THE QA IMPROVEMENTS BUILD (Dec 3, 2026 — Erik, from the
+// six-ideas list: "for 5, lets dk all 6"; five of the six
+// land here, the sixth — shelf-gap harvesting — is the QA
+// log's own harvest):
+//   #2 OPEN-NOW TRUTHFULNESS. A time-claim ask ("open right
+//      now", "open late") is answered from Places' hours
+//      EVIDENCE (placesHours.ts: the place's own periods,
+//      the freshness arithmetic). A place is "open" only on
+//      evidence; unknown hours are SAID plainly, never
+//      implied either way; the kitchen's close is spoken
+//      where the data carries it. Filtering to open places
+//      happens only when the ask demands it, and Places'
+//      order among the survivors is preserved — filtering on
+//      the ask's own terms is not re-grading.
+//   #3 ANCHOR PIVOT. A suggestion-shaped follow-up about the
+//      carried subject ("what's near it?") re-centers the
+//      Places search on the SUBJECT's ground, not the
+//      walker's, and the answer names the pivot in the open.
+//      The pivot is an independent resolution, judged by the
+//      standing inheritance rules like any near ask.
+//   #4 FRONT-LOADED ANSWERS. Composed answers open with the
+//      place's name and the verdict in the FIRST sentence —
+//      text and, when rendered, spoken; detail follows. The
+//      verdict's language stays inside the claim fence:
+//      Places' evidence only. (A shelf telling played as-is
+//      is the library's own prose and is not recomposed —
+//      the standing no-pre-render posture.)
+//   #5 SHAREABLE ANSWER CARD. lookupUi composes a Miles
+//      card from the answer in hand (shareCard.ts) and hands
+//      it to the system share sheet — on-device, no upload,
+//      nothing pre-rendered.
+//   #6 ON-DEVICE LOOKUP HISTORY (lookupHistory.ts). Settled
+//      lookups persist on the device only, so "that taco
+//      place from Tuesday" resolves to the stored lookup and
+//      re-presents it — day-attributed, never re-asserted as
+//      current; asking more seats the subject and the
+//      ordinary paths re-verify its facts live. Its clear
+//      control stands with the tours' in Your Miles.
 //
 // This module is the seat's engine: a no-tour, no-mode session
 // (context + follow-up thread) over injectable seams, in the
@@ -161,6 +199,23 @@ import { shortCutTwinIdFor } from '../data/shortCuts';
 import type { SeatContextCarry, TourMode } from './routeMode';
 import { taleIdForRow, type ToldTaleCarry } from './taleLockout';
 import { calculateDistance, estimateSpeechDurationS } from '../utils/geo';
+import {
+  hoursEvidenceFromWire,
+  UNKNOWN_HOURS_EVIDENCE,
+  type PlaceHoursEvidence,
+  type PlacesOpeningHoursWire,
+  type PlacesSecondaryHoursWire,
+} from './placesHours';
+import {
+  findHistoryMatch,
+  historyDayPhrase,
+  isHistoryReferenceQuestion,
+  loadLookupHistory,
+  localLookupHistoryStore,
+  recordLookupHistory,
+  type LookupHistoryEntry,
+} from './lookupHistory';
+import { firstSentencesOf } from './shareCard';
 
 // ------------------------------------------------------------ constants (the spec's numbers, named once)
 
@@ -260,6 +315,7 @@ export type LookupPath =
   | 'confirm'
   | 'chips'
   | 'clarify'
+  | 'history'
   | 'failed';
 export type GpsQuality = 'strong' | 'weak' | 'absent';
 
@@ -276,6 +332,14 @@ export interface LookupPlaceFacts {
   rating: number | null;
   userRatings: number | null;
   openNow: boolean | null;
+  /**
+   * The hours evidence behind openNow (Dec 3, 2026,
+   * placesHours.ts): close / next-opening / kitchen labels in
+   * spoken form. Optional — a facts source that carries no
+   * hours leaves it absent, and every consumer reads absence
+   * as UNKNOWN, never as a claim.
+   */
+  hours?: PlaceHoursEvidence | null;
   summary: string | null;
   mapsUrl: string | null;
   lat: number;
@@ -298,6 +362,11 @@ export interface LookupNearbyPlace {
    * own places, so it can be the pick and carry its story door.
    */
   shelfKnown?: boolean;
+  /** Hours evidence (Dec 3, 2026); absent/null = hours unknown, spoken as such. */
+  hours?: PlaceHoursEvidence | null;
+  /** The candidate's own ground, when the source carried it (the history store's coordinates). */
+  lat?: number | null;
+  lng?: number | null;
 }
 
 /**
@@ -416,6 +485,13 @@ export interface LookupDeps {
   dayStore: SpendLedgerStore;
   /** Raw-string store for the remembered audio preference. */
   prefStore: SpendLedgerStore;
+  /**
+   * Raw-string store for the on-device lookup history
+   * (Dec 3, 2026, lookupHistory.ts). Optional — a seat
+   * without it records nothing and resolves no references:
+   * byte-identical to the seat before the history existed.
+   */
+  historyStore?: SpendLedgerStore;
   now(): number;
   audioUrlFor(audioPath: string): string;
 }
@@ -507,6 +583,40 @@ export function isSuggestionShapedQuestion(q: string): boolean {
 export function isOpenTellQuestion(q: string): boolean {
   const t = q.trim();
   return t === '' || OPEN_TELL_RE.test(t);
+}
+
+const OPEN_NOW_CLAIM_RE =
+  /\b(?:open|closed|closes?|closing)\b[^.?!]{0,24}\b(?:now|tonight|today|late|yet)\b|\bopen\s+(?:right\s+)?now\b|\bstill open\b|\bwhen\b[^.?!]{0,20}\b(?:closes?|close|opens?|open)\b|\bwhat time\b[^.?!]{0,20}\b(?:closes?|close|opens?|open)\b|\bkitchen\b[^.?!]{0,24}\b(?:close|closes|closing|open|opens)\b/i;
+
+/**
+ * Time-claim shaped (Dec 3, 2026, idea #2): the question
+ * makes a claim about NOW — "open right now", "still open",
+ * "open late", "when does the kitchen close" — and so must
+ * be answered from hours evidence, with unknown hours spoken
+ * as unknown. A bare hours question ("what time does it
+ * open?") is facts-shaped already; this test is the narrower
+ * one that arms the open-now filter and the plain-unknown
+ * sentence.
+ */
+export function isOpenNowShapedQuestion(q: string): boolean {
+  return OPEN_NOW_CLAIM_RE.test(q);
+}
+
+const PIVOT_RE =
+  /\b(?:near|around|by|beside|next to|close to)\s+(?:it|that|there|this place)\b|\baround there\b|\bnear there\b/i;
+
+/**
+ * Pivot shaped (Dec 3, 2026, idea #3): a question whose
+ * center is the SUBJECT, not the walker — "what's near
+ * it?", "anything good around there?". The shape carries
+ * its own nearness (near / around / next to), so it does
+ * not need the near test's blessing: "around there" is a
+ * pivot phrase the near regex never learned. "Around HERE"
+ * never matches: here's ground is the walker's, and the
+ * ordinary near path already owns it.
+ */
+export function isPivotShapedQuestion(q: string): boolean {
+  return PIVOT_RE.test(q);
 }
 
 const PROPER_PHRASE_RE = /[A-Z][a-z]+(?:\s+(?:of|the|de|la|di)\s+|\s+)[A-Z][a-z]+/;
@@ -657,12 +767,29 @@ export function shelfHasDepth(place: ShelfPlace, usedAngle: string): boolean {
   return nextShelfRow(place, usedAngle) !== null;
 }
 
+/**
+ * A facts object's hours evidence, normalized (Dec 3, 2026):
+ * the evidence object when the source carried one, else a
+ * synthesis from the legacy openNow field alone — known
+ * exactly when openNow itself is known, with no labels (a
+ * label is a claim, and only periods can carry one).
+ */
+export function factsHoursOf(facts: LookupPlaceFacts): PlaceHoursEvidence {
+  if (facts.hours) return facts.hours;
+  return { ...UNKNOWN_HOURS_EVIDENCE, openNow: facts.openNow, known: facts.openNow !== null };
+}
+
 /** The one-line facts supplement a condensed answer may carry (spec §3: sources continue, never blend silently). */
-export function composeFactsLine(facts: LookupPlaceFacts): string {
+export function composeFactsLine(facts: LookupPlaceFacts, opts: { timeClaim?: boolean } = {}): string {
+  const ev = factsHoursOf(facts);
   const bits: string[] = [];
   if (facts.address) bits.push(facts.address);
-  if (facts.openNow === true) bits.push('open now');
-  if (facts.openNow === false) bits.push('closed right now');
+  if (ev.openNow === true) bits.push(ev.closesAtLabel ? `open now (till ${ev.closesAtLabel})` : 'open now');
+  if (ev.openNow === false) {
+    bits.push(ev.opensAtLabel ? `closed right now (opens ${ev.opensAtLabel})` : 'closed right now');
+  }
+  if (ev.openNow === true && ev.kitchenClosesAtLabel) bits.push(`kitchen till ${ev.kitchenClosesAtLabel}`);
+  if (opts.timeClaim === true && !ev.known) bits.push('hours not listed by Google');
   if (facts.rating !== null) {
     // Fix 4 (Dec 3, 2026): the numbers are Google's and wear
     // Google's name wherever they appear.
@@ -676,19 +803,44 @@ export function composeFactsLine(facts: LookupPlaceFacts): string {
   return `From the listing: ${bits.join(' · ')}.`;
 }
 
-/** A Places facts answer rendered as text (spec §3 Step 2: short, plain, no pretend telling). */
-export function composeFactsText(facts: LookupPlaceFacts): string {
-  const sentences: string[] = [facts.name + '.'];
-  if (facts.address) sentences.push(facts.address + '.');
+/**
+ * A Places facts answer rendered as text (spec §3 Step 2:
+ * short, plain, no pretend telling) — FRONT-LOADED since
+ * Dec 3, 2026 (idea #4): the first sentence carries the
+ * name and the verdict (open state with its hour, the
+ * rating), and the detail follows. Under a time-claim
+ * question, unknown hours are said plainly in the answer
+ * itself (idea #2): "Google doesn't list their hours" is a
+ * sentence, never an implication.
+ */
+export function composeFactsText(facts: LookupPlaceFacts, opts: { timeClaim?: boolean } = {}): string {
+  const ev = factsHoursOf(facts);
+  const verdict: string[] = [];
+  if (ev.openNow === true) verdict.push(ev.closesAtLabel ? `open now, till ${ev.closesAtLabel}` : 'open now');
+  if (ev.openNow === false) {
+    verdict.push(ev.opensAtLabel ? `closed right now — opens ${ev.opensAtLabel}` : 'closed right now');
+  }
   if (facts.rating !== null) {
-    sentences.push(
+    // Fix 4 (Dec 3, 2026): the numbers are Google's and wear
+    // Google's name wherever they appear — here, inside the
+    // front-loaded verdict, the rating bit closes the first
+    // sentence.
+    verdict.push(
       facts.userRatings !== null
-        ? `Rated ${facts.rating} on Google, from ${facts.userRatings.toLocaleString('en-US')} reviews.`
-        : `Rated ${facts.rating} on Google.`,
+        ? `Rated ${facts.rating} on Google, from ${facts.userRatings.toLocaleString('en-US')} reviews`
+        : `Rated ${facts.rating} on Google`,
     );
   }
-  if (facts.openNow === true) sentences.push('Open now.');
-  if (facts.openNow === false) sentences.push('Closed right now.');
+  const sentences: string[] = [
+    verdict.length > 0 ? `${facts.name} — ${verdict.join(' · ')}.` : `${facts.name}.`,
+  ];
+  if (facts.address) sentences.push(facts.address + '.');
+  if (ev.openNow === true && ev.kitchenClosesAtLabel) {
+    sentences.push(`The kitchen closes at ${ev.kitchenClosesAtLabel}.`);
+  }
+  if (opts.timeClaim === true && !ev.known) {
+    sentences.push("Google doesn't list their hours, so I can't say whether they're open.");
+  }
   if (facts.summary) sentences.push(facts.summary);
   return sentences.join(' ');
 }
@@ -878,10 +1030,25 @@ function areaLineOf(area: { neighborhood: string | null; city: string | null } |
 
 const LOOKUP_RULES = `LOOKUP RULES (this surface only — they sit on top of your standing instructions):
 - You are answering a person standing somewhere, phone in hand — not telling a tour story. Target about 110 to 160 words of spoken prose, no lists.
+- Open with the answer: the FIRST sentence names the place — or, for a what's-near answer, the pick — and gives the verdict; the color and the detail follow. No preamble, no throat-clearing. The verdict may only characterize what the sources given support (a rating as given, open or closed as given, a story the library holds) — never an invented grade or a claim beyond them.
+- Open, closed, and closing-time claims come ONLY from hours evidence given with a place. Where no hours are given for a place, do not guess in either direction: say its hours aren't listed.
 - Facts come only from the sources given below when sources are given; your own memory may frame and connect but may not originate a date, a name, a number, or a quote. When no sources are given and you are not sure of a fact, say you don't know it and offer the nearest true thing you do know.
 - Ratings and review counts are GOOGLE's grading and Google's only: state them exactly as given, never invent or round one, and name Google when you state one ("rated 4.6 on Google"). Miles invents no grade of his own — no score, no ranking beyond the order the listing itself returned.
 - Quality praise must ride that evidence: call a place the best, top-rated, a favorite, or the pick of the bunch only when it is the highest-rated place in the given list. A place may be recommended for a NON-quality reason — nearest, open now, it fits the walker's tastes, Miles holds its story — and then the reason is what you say, never a grade the evidence doesn't carry.
 - Scope: places and being somewhere — what a thing is, its story, what's near, where locals go, what's on. If the question is not about a place or being somewhere, reply with EXACTLY this line and nothing else: "${LOOKUP_DEFLECTION}"`;
+
+/** One place's hours evidence as a prompt phrase (Dec 3, 2026): the claim exactly as the evidence carries it. */
+function hoursPhraseOf(ev: PlaceHoursEvidence | null | undefined): string {
+  if (!ev || !ev.known) return 'hours not listed';
+  if (ev.openNow === true) {
+    return (
+      `open now${ev.closesAtLabel ? `, closes ${ev.closesAtLabel}` : ''}` +
+      `${ev.kitchenClosesAtLabel ? `; kitchen closes ${ev.kitchenClosesAtLabel}` : ''}`
+    );
+  }
+  if (ev.openNow === false) return `closed right now${ev.opensAtLabel ? `, opens ${ev.opensAtLabel}` : ''}`;
+  return 'hours not listed';
+}
 
 function livePrompt(args: {
   question: string;
@@ -895,6 +1062,10 @@ function livePrompt(args: {
   profileLine?: string;
   /** The pick briefing (Dec 3, 2026): the seat's chosen candidate and its non-quality reason; empty off the near path. */
   pickLine?: string;
+  /** The anchor pivot's briefing (Dec 3, 2026): set only when the near search was re-centered on the subject. */
+  pivotName?: string | null;
+  /** The open-now demand's briefing (Dec 3, 2026): set only under a time-claim ask. */
+  openDemandNote?: string | null;
 }): string {
   const lines: string[] = [`LOOKUP QUESTION FROM A WALKER: ${args.question}`, '', args.areaLine];
   if (args.subjectName) lines.push(`The question is about: ${args.subjectName}.`);
@@ -902,10 +1073,11 @@ function livePrompt(args: {
   if (args.profileLine) lines.push(args.profileLine);
   if (args.facts) {
     const f = args.facts;
+    const ev = factsHoursOf(f);
     lines.push(
       `PLACE FACTS (from the listing — a source you may use): ${f.name}${f.address ? `, ${f.address}` : ''}` +
         `${f.rating !== null ? `, rated ${f.rating} on Google` : ''}` +
-        `${f.openNow === true ? ', open now' : f.openNow === false ? ', closed right now' : ''}` +
+        `${ev.known ? `, ${hoursPhraseOf(ev)}` : f.openNow === true ? ', open now' : f.openNow === false ? ', closed right now' : ''}` +
         `${f.summary ? `. ${f.summary}` : ''}`,
     );
   }
@@ -916,12 +1088,18 @@ function livePrompt(args: {
         `- ${p.name}${p.types.length ? ` (${p.types[0].replace(/_/g, ' ')})` : ''}` +
           `${p.rating !== null
             ? `, rated ${p.rating} on Google${p.userRatings != null ? ` from ${p.userRatings.toLocaleString('en-US')} reviews` : ''}`
-            : ''}, ${Math.round(p.distanceM)} m away` +
+            : ''}, ${Math.round(p.distanceM)} m away, ${hoursPhraseOf(p.hours)}` +
           `${p.shelfKnown ? ' — Miles holds a story about this place' : ''}`,
       );
     }
   }
   if (args.pickLine) lines.push(args.pickLine);
+  if (args.pivotName) {
+    lines.push(
+      `THE PIVOT: the walker is asking about the area around ${args.pivotName} — the places above stand around ${args.pivotName}, and their distances are measured from it, not from the walker. Name the pivot in the open ("Around ${args.pivotName}…") so the answer never pretends these places surround the walker.`,
+    );
+  }
+  if (args.openDemandNote) lines.push(args.openDemandNote);
   lines.push('', LOOKUP_RULES);
   return lines.join('\n');
 }
@@ -938,11 +1116,60 @@ function condensedPrompt(args: {
     `LOOKUP QUESTION FROM A WALKER: ${q}`,
     '',
     args.areaLine,
-    `Below is Miles's researched library story of ${args.row.place_name} — it is your ONLY factual source for this answer. Compose a lookup-length answer: about 110 to 160 words of spoken prose, no lists, that answers the walker's question from the story. Compress and reorder freely; add no fact, date, name, number, or quote the story does not contain. If the story does not cover the question, say plainly in one sentence that the library doesn't say, and stop.`,
+    `Below is Miles's researched library story of ${args.row.place_name} — it is your ONLY factual source for this answer. Compose a lookup-length answer: about 110 to 160 words of spoken prose, no lists, that answers the walker's question from the story. Open with the place's name and the point of the answer in the first sentence — no preamble. Compress and reorder freely; add no fact, date, name, number, or quote the story does not contain. If the story does not cover the question, say plainly in one sentence that the library doesn't say, and stop.`,
   ];
   if (args.toldTaleNote) lines.push('', args.toldTaleNote);
   lines.push('', 'LIBRARY STORY:', args.row.story_text);
   return lines.join('\n');
+}
+
+/**
+ * The open-now demand (Dec 3, 2026, idea #2): what a
+ * time-claim ask does to a nearby pool. Filtering happens
+ * ONLY on evidence — when at least one candidate's hours
+ * judge it open or closed, the pool narrows to the
+ * evidenced-open, Places' order preserved among the
+ * survivors (filtering on the ask's own terms is not
+ * re-grading); the closed and the unknown are counted, not
+ * silently dropped, so the answer can speak for them. When
+ * NO candidate carries evidence, nothing is filtered and
+ * nothing may be claimed — the composition is briefed to
+ * say the hours aren't listed.
+ */
+export interface OpenNowDemand<T extends LookupNearbyPlace = LookupNearbyPlace> {
+  applied: boolean;
+  evidenced: boolean;
+  pool: T[];
+  closed: T[];
+  unknownCount: number;
+}
+
+export function openNowDemand<T extends LookupNearbyPlace>(pool: T[], question: string): OpenNowDemand<T> {
+  const none: OpenNowDemand<T> = { applied: false, evidenced: false, pool, closed: [], unknownCount: 0 };
+  if (!isOpenNowShapedQuestion(question)) return none;
+  const evidenced = pool.some(p => p.hours != null && p.hours.openNow !== null);
+  if (!evidenced) return { ...none, unknownCount: pool.length };
+  return {
+    applied: true,
+    evidenced: true,
+    pool: pool.filter(p => p.hours?.openNow === true),
+    closed: pool.filter(p => p.hours?.openNow === false),
+    unknownCount: pool.filter(p => !p.hours || p.hours.openNow === null).length,
+  };
+}
+
+/** The plain-unknown sentence for set-aside places: unknown hours, spoken as unknown. */
+export function unknownHoursSentence(count: number): string {
+  return count === 1
+    ? "One more place nearby doesn't list its hours, so I can't swear either way for it."
+    : `${count} more places nearby don't list their hours, so I can't swear either way for them.`;
+}
+
+/** A shelf place's ground: its primary telling's coordinates, or null when it holds no telling. */
+export function shelfPlacePoint(place: ShelfPlace): { lat: number; lng: number; name: string } | null {
+  const primary = primaryShelfRow(place);
+  if (!primary) return null;
+  return { lat: primary.lat, lng: primary.lng, name: place.placeName };
 }
 
 /**
@@ -1302,6 +1529,33 @@ interface SubjectResolution {
   namedPlaceName?: string;
   /** A proximity candidate in the confirm-first band: the ask returns the confirmation, not an answer. */
   confirmPlace?: ShelfPlace;
+  /**
+   * The anchor pivot (Dec 3, 2026): a near-shaped follow-up
+   * about the carried subject — the Places search re-centers
+   * on this point (the subject's own ground), not the
+   * walker's position.
+   */
+  pivot?: { lat: number; lng: number; name: string } | null;
+  /**
+   * A stored lookup the question references (Dec 3, 2026,
+   * lookupHistory.ts): a pure reference re-presents it; a
+   * reference carrying its own ask seats its subject instead
+   * (the branch in resolveSubject decides which).
+   */
+  historyEntry?: LookupHistoryEntry | null;
+}
+
+/**
+ * The point an answer stands behind, for the session's
+ * subject-point bookkeeping and the history store: the
+ * place's name, its shelf key when it has one, and its
+ * ground when known.
+ */
+export interface LookupHistoryPoint {
+  name: string;
+  placeKey: string | null;
+  lat: number | null;
+  lng: number | null;
 }
 
 /** The session's internal answer: the public answer plus the door-judging fields. */
@@ -1316,6 +1570,7 @@ type LookupAnswerDraft = LookupAnswer & {
    * through the seat's own askMore.
    */
   storyDoorPlace?: ShelfPlace | null;
+  historyPoint?: LookupHistoryPoint | null;
 };
 
 /**
@@ -1336,6 +1591,16 @@ export class LookupSession {
   private indexCache: LibraryIndexEntry[] = [];
   private placesCache: Map<string, ShelfPlace> | null = null;
   private subject: ShelfPlace | null = null;
+  /**
+   * The standing subject's ground, whatever kind of subject
+   * it is (Dec 3, 2026): a shelf place's primary-row
+   * coordinates, or a Places subject's listing coordinates.
+   * This is the pivot's center when a follow-up asks what
+   * stands near IT. It lives and dies with the subject —
+   * snapshotted and cleared beside it in resolveSubject,
+   * re-seated by produceAnswer from the answer's own point.
+   */
+  private subjectPoint: { lat: number; lng: number; name: string } | null = null;
   private anchor: { lat: number; lng: number } | null = null;
   /**
    * The seat door's carry (Dec 3, 2026): set only by
@@ -1401,7 +1666,10 @@ export class LookupSession {
     if (place) {
       this.subject = place;
       const primary = primaryShelfRow(place);
-      if (primary) this.anchor = { lat: primary.lat, lng: primary.lng };
+      if (primary) {
+        this.anchor = { lat: primary.lat, lng: primary.lng };
+        this.subjectPoint = { lat: primary.lat, lng: primary.lng, name: place.placeName };
+      }
     }
     this.deps.emit('lookup_seeded_from_tour', {
       place_key: place?.placeKey ?? null,
@@ -1820,6 +2088,12 @@ export class LookupSession {
     // a place.
     const carried = this.subject;
     this.subject = null;
+    // The subject's ground is snapshotted and cleared with
+    // it (Dec 3, 2026): the pivot below may still read the
+    // snapshot, but nothing stale survives the ask — a point
+    // stands again only when an answer re-seats it.
+    const carriedPoint = this.subjectPoint;
+    this.subjectPoint = null;
 
     // A photo names the subject first (spec §2): identification
     // feeds the shelf match; a confident name is an identity.
@@ -1859,6 +2133,31 @@ export class LookupSession {
       return { place: places.get(namedKey) as ShelfPlace, identity: true, visionFailed: false };
     }
 
+    // A reference to an earlier lookup (Dec 3, 2026,
+    // lookupHistory.ts): "that taco place from Tuesday". The
+    // store is consulted only on a reference-shaped question,
+    // and only a MATCH resolves — a miss leaves the question
+    // on its ordinary path, byte for byte. A pure reference
+    // re-presents the stored lookup; a reference carrying its
+    // own ask (facts-shaped, near-shaped) seats the stored
+    // subject and the ordinary paths answer it — with Places
+    // facts re-verified live, because a stored lead is
+    // history, not evidence.
+    const historyEntry = this.matchHistoryEntry(input.text);
+    if (historyEntry) {
+      if (isFactsShapedQuestion(input.text) || isNearShapedQuestion(input.text)) {
+        if (historyEntry.placeKey && places.get(historyEntry.placeKey)) {
+          return {
+            place: places.get(historyEntry.placeKey) as ShelfPlace,
+            identity: true,
+            visionFailed: false,
+          };
+        }
+        return { place: null, identity: true, visionFailed: false, namedPlaceName: historyEntry.subjectName };
+      }
+      return { place: null, identity: false, visionFailed: false, historyEntry };
+    }
+
     // A material move from the session's anchor ends any
     // inheritance (spec §3); it does not end a fresh
     // resolution, which reads the new position on its own.
@@ -1867,6 +2166,21 @@ export class LookupSession {
       input.position !== null &&
       calculateDistance(this.anchor.lat, this.anchor.lng, input.position.lat, input.position.lng) >
         LOOKUP_REANCHOR_M;
+
+    // THE ANCHOR PIVOT (Dec 3, 2026): a near ask ABOUT the
+    // carried subject — "what's near it?", "anything good
+    // around there?" — re-centers on the subject's ground.
+    // The snapshotted subject (or its surviving point) is
+    // the center; the resolution is otherwise the near
+    // path's own, an independent resolution like any other.
+    // It stands ahead of the plain near branch and of
+    // anaphora: "what's near it?" contains a pronoun, but it
+    // does not ask about the subject — it asks what stands
+    // around it.
+    if (isPivotShapedQuestion(input.text)) {
+      const pivot = (carried ? shelfPlacePoint(carried) : null) ?? carriedPoint;
+      if (pivot) return { place: null, identity: false, visionFailed: false, pivot };
+    }
 
     // A suggestion-shaped ask resolves on its own Places-near
     // path, never against the carried subject. This is Erik's
@@ -1966,27 +2280,129 @@ export class LookupSession {
     // reaches the shelf.
     const shelfAllowed = place !== null && (verdict !== 'outside' || resolution.identity);
     let answer: LookupAnswerDraft | null = null;
+    // A stored lookup, re-presented (Dec 3, 2026): the
+    // history answer stands ahead of the answering order —
+    // the walker asked about an earlier answer, not about
+    // the place afresh.
+    if (resolution.historyEntry) {
+      answer = await this.historyAnswer(resolution.historyEntry, input, followupIndex);
+    }
     // A suggestion-shaped question is grounded in Places
     // (spec §3 Step 2), never condensed from one place's
     // story — even when a subject stands.
-    if (place && shelfAllowed && !isSuggestionShapedQuestion(input.text)) {
+    if (!answer && place && shelfAllowed && !isSuggestionShapedQuestion(input.text)) {
       answer = await this.answerFromShelf(place, input, followupIndex, opts.preferDepth === true);
     }
     if (!answer) {
-      answer = await this.answerLive(place, resolution.namedPlaceName ?? null, input, followupIndex);
+      answer = await this.answerLive(
+        place,
+        resolution.namedPlaceName ?? null,
+        input,
+        followupIndex,
+        resolution.pivot ?? null,
+      );
     }
     // Session bookkeeping: a real answer with a subject seats
     // the subject and the anchor for follow-ups.
-    const real = answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live';
+    const real = answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live' || answer.path === 'history';
     if (real && place) this.subject = place;
     // The near path's story door (Dec 3, 2026): the pick was
     // a shelf place — it seats as the subject too, so the
     // more-door's askMore tells its story.
     if (real && answer.storyDoorPlace) this.subject = answer.storyDoorPlace;
+    if (answer.path === 'history' && answer.place) this.subject = answer.place;
+    // The answer's own point re-seats the subject's ground
+    // (Dec 3, 2026): the next "what's near it?" pivots on
+    // where THIS answer stood.
+    if (real && answer.historyPoint && answer.historyPoint.lat !== null && answer.historyPoint.lng !== null) {
+      this.subjectPoint = {
+        lat: answer.historyPoint.lat,
+        lng: answer.historyPoint.lng,
+        name: answer.historyPoint.name,
+      };
+    }
     if (input.position) this.anchor = { lat: input.position.lat, lng: input.position.lng };
     this.applyDoors(answer, place, verdict, followupIndex);
     this.fileAnswered(answer, startedAt);
+    this.recordHistory(answer, input);
     return answer;
+  }
+
+  /**
+   * The history store's read (Dec 3, 2026): a reference-shaped
+   * question consults the on-device store, and only a match
+   * resolves. No store wired, no entries, no match — the
+   * question proceeds exactly as it did before the store
+   * existed.
+   */
+  private matchHistoryEntry(text: string): LookupHistoryEntry | null {
+    const store = this.deps.historyStore;
+    if (!store || !text.trim()) return null;
+    if (!isHistoryReferenceQuestion(text)) return null;
+    const entries = loadLookupHistory(store);
+    if (entries.length === 0) return null;
+    return findHistoryMatch(entries, text, this.deps.now());
+  }
+
+  /**
+   * The re-presentation (Dec 3, 2026): the stored lookup,
+   * spoken as what it is — a lookup from its day, its lead
+   * quoted as the answer's own opening. Nothing stored is
+   * re-asserted as current: the day attribution is in the
+   * text, the Maps door is a fresh name search, and any
+   * follow-up ask about the place seats its subject (the
+   * draft's place / point) and re-verifies through the
+   * ordinary paths.
+   */
+  private async historyAnswer(
+    entry: LookupHistoryEntry,
+    input: LookupAskInput,
+    followupIndex: number,
+  ): Promise<LookupAnswerDraft> {
+    this.deps.emit('lookup_history_hit', { place_name: entry.subjectName });
+    const places = await this.loadPlaces();
+    const place = entry.placeKey ? (places.get(entry.placeKey) ?? null) : null;
+    const text = `${entry.subjectName} — ${historyDayPhrase(entry.atMs, this.deps.now())}: ${entry.lead}`;
+    return this.makeAnswer(input, followupIndex, {
+      text,
+      path: 'history',
+      sourceLabel: entry.sourceLabel,
+      placeName: entry.subjectName,
+      placeLink: mapsLinkFor(entry.subjectName, null),
+      shelfHit: place !== null,
+      audio: { kind: 'synth', text },
+      place,
+      historyPoint: {
+        name: entry.subjectName,
+        placeKey: entry.placeKey,
+        lat: entry.lat,
+        lng: entry.lng,
+      },
+    });
+  }
+
+  /**
+   * File a settled lookup in the on-device history (Dec 3,
+   * 2026): real answers only, and only when the answer stood
+   * behind a place. A history re-presentation is NOT filed
+   * again — the store records lookups, not their echoes.
+   */
+  private recordHistory(answer: LookupAnswerDraft, input: LookupAskInput): void {
+    const store = this.deps.historyStore;
+    if (!store || !answer.historyPoint) return;
+    const real =
+      answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live';
+    if (!real) return;
+    recordLookupHistory(store, {
+      subjectName: answer.historyPoint.name,
+      placeKey: answer.historyPoint.placeKey,
+      lat: answer.historyPoint.lat,
+      lng: answer.historyPoint.lng,
+      question: input.text,
+      lead: firstSentencesOf(answer.text, 1),
+      sourceLabel: answer.sourceLabel,
+      atMs: this.deps.now(),
+    });
   }
 
   private async answerFromShelf(
@@ -2087,7 +2503,7 @@ export class LookupSession {
     let facts: LookupPlaceFacts | null = null;
     if (isFactsShapedQuestion(question)) {
       facts = await this.placesFactsFor(place.placeName);
-      const line = facts ? composeFactsLine(facts) : '';
+      const line = facts ? composeFactsLine(facts, { timeClaim: isOpenNowShapedQuestion(question) }) : '';
       if (line) {
         text = `${text}\n\n${line}`;
         if (this.settleCtx) this.settleCtx.factsSupplementUsed = true;
@@ -2103,6 +2519,7 @@ export class LookupSession {
       audio: { kind: 'synth', text },
       usedAngle: row.angle,
       place,
+      historyPoint: { name: place.placeName, placeKey: place.placeKey, lat: row.lat, lng: row.lng },
     });
   }
 
@@ -2154,6 +2571,7 @@ export class LookupSession {
       },
       usedAngle: row.angle,
       place,
+      historyPoint: { name: place.placeName, placeKey: place.placeKey, lat: row.lat, lng: row.lng },
     });
   }
 
@@ -2172,11 +2590,20 @@ export class LookupSession {
    * Places is charged under its standing spend surface; the
    * shelf half is the device's own index and charges nothing.
    */
-  private async nearPool(input: LookupAskInput, verdict: GeoFenceVerdict): Promise<NearCandidate[]> {
+  private async nearPool(
+    input: LookupAskInput,
+    verdict: GeoFenceVerdict,
+    center?: { lat: number; lng: number },
+  ): Promise<NearCandidate[]> {
+    // The search ground: the walker's position, or — under
+    // the anchor pivot (Dec 3, 2026) — the subject's ground,
+    // whose in-range shelf places join the pool on the same
+    // terms.
+    const ground = center ?? input.position;
     let places: LookupNearbyPlace[] = [];
     if (this.deps.beginSpend(SPEND_SURFACE_LOOKUP_PLACES)) {
       try {
-        places = await this.deps.searchNearby(input.position!, LOOKUP_NEAR_RADIUS_M);
+        places = await this.deps.searchNearby(ground!, LOOKUP_NEAR_RADIUS_M);
       } catch {
         this.deps.emit('lookup_failed', { stage: 'places', path: 'live' });
       }
@@ -2188,7 +2615,7 @@ export class LookupSession {
       shelfPlace: null,
       fromShelf: false,
     }));
-    if (verdict === 'outside' || !input.position) return pool;
+    if (verdict === 'outside' || !ground) return pool;
     const shelf = await this.loadPlaces();
     const matched = new Set<string>();
     for (const c of pool) {
@@ -2208,7 +2635,7 @@ export class LookupSession {
       if (this.rejectedProximityKeys.has(place.placeKey)) continue;
       const primary = primaryShelfRow(place);
       if (!primary) continue;
-      const d = calculateDistance(input.position.lat, input.position.lng, primary.lat, primary.lng);
+      const d = calculateDistance(ground.lat, ground.lng, primary.lat, primary.lng);
       if (d > LOOKUP_NEAR_RADIUS_M) continue;
       own.push({
         name: place.placeName,
@@ -2260,17 +2687,28 @@ export class LookupSession {
     pick: NearPick | null,
     input: LookupAskInput,
     followupIndex: number,
+    opts: {
+      demand?: OpenNowDemand<NearCandidate> | null;
+      pivot?: { lat: number; lng: number; name: string } | null;
+    } = {},
   ): LookupAnswerDraft {
+    const demand = opts.demand ?? null;
+    const header = opts.pivot ? `Around ${opts.pivot.name}` : 'Worth a look near you';
     const placesBits = pool
       .filter(c => !c.fromShelf)
       .slice(0, 5)
-      .map(
-        p =>
-          `${p.name} — ${Math.round(p.distanceM)} m away${p.rating !== null ? `, rated ${p.rating} on Google` : ''}`,
-      );
+      .map(p => {
+        let item = `${p.name} — ${Math.round(p.distanceM)} m away${p.rating !== null ? `, rated ${p.rating} on Google` : ''}`;
+        if (p.hours?.openNow === true) {
+          item += p.hours.closesAtLabel ? `, open now till ${p.hours.closesAtLabel}` : ', open now';
+        } else if (p.hours?.openNow === false) {
+          item += ', closed right now';
+        }
+        return item;
+      });
     let text: string;
     if (placesBits.length > 0) {
-      text = `Worth a look near you: ${placesBits.join('. ')}.`;
+      text = `${header}: ${placesBits.join('. ')}.`;
       if (pick?.candidate.fromShelf) {
         text += ` And ${pick.candidate.name} is close by — I've got its story.`;
       }
@@ -2278,7 +2716,17 @@ export class LookupSession {
       const shelfBits = pool
         .slice(0, 5)
         .map(p => `${p.name} — ${Math.round(p.distanceM)} m away, and I've got its story`);
-      text = `Worth a look near you: ${shelfBits.join('. ')}.`;
+      text = `${header}: ${shelfBits.join('. ')}.`;
+    }
+    // The open-now demand's bookkeeping, spoken in the open
+    // (Dec 3, 2026): the set-aside unknowns are named as
+    // unknowns, and an evidence-free pool under a time claim
+    // says so rather than implying either way.
+    if (demand && demand.applied && demand.unknownCount > 0) {
+      text += ` ${unknownHoursSentence(demand.unknownCount)}`;
+    }
+    if (demand && !demand.evidenced && demand.unknownCount > 0) {
+      text += " Their hours aren't listed, so I can't swear any of them is open right now.";
     }
     const answer = this.makeAnswer(input, followupIndex, {
       text,
@@ -2290,44 +2738,81 @@ export class LookupSession {
       audio: { kind: 'synth', text },
     });
     if (pick) this.applyNearPick(answer, pick);
+    const first = pick?.candidate ?? pool[0];
+    if (first) {
+      const firstRow = first.shelfPlace ? primaryShelfRow(first.shelfPlace) : null;
+      answer.historyPoint = {
+        name: first.name,
+        placeKey: first.shelfPlace?.placeKey ?? null,
+        lat: firstRow?.lat ?? first.lat ?? null,
+        lng: firstRow?.lng ?? first.lng ?? null,
+      };
+    }
     return answer;
   }
+
 
   private async answerLive(
     shelfPlace: ShelfPlace | null,
     namedPlaceName: string | null,
     input: LookupAskInput,
     followupIndex: number,
+    pivot: { lat: number; lng: number; name: string } | null = null,
   ): Promise<LookupAnswerDraft> {
     const question = input.text.trim() === '' && input.image ? "What's this? Tell me about this place." : input.text;
     const subjectName = shelfPlace?.placeName ?? namedPlaceName ?? null;
     const areaLine = areaLineOf(input.area);
 
-    // The suggestion desk (Dec 3, 2026 — fixes 1/3/4 + the
-    // profile/shelf wiring): "what's near / what's on / where
-    // should we eat" is answered from the near pool — Places'
-    // candidates in Google's order, graded by Google alone,
-    // with the shelf's in-range places standing in the pool
-    // and the profile's declared tastes steering the pick and
-    // the framing. The events feed's calendar layer joins
-    // this path when Erik takes the Ticketmaster step (his
-    // Dec 2 bundling) — until then Places carries "what's on".
+    // The suggestion desk (Dec 3, 2026 — the seat fixes'
+    // fixes 1/3/4 + the profile/shelf wiring, merged with the
+    // QA improvements' open-now demand and anchor pivot):
+    // "what's near / what's on / where should we eat" is
+    // answered from the near pool — Places' candidates in
+    // Google's order, graded by Google alone, with the shelf's
+    // in-range places standing in the pool and the profile's
+    // declared tastes steering the pick and the framing. The
+    // search center is the walker's position — or, under the
+    // anchor pivot, the SUBJECT's ground. A time-claim ask
+    // filters the pool on hours evidence before anything
+    // composes or picks: a closed place never reaches the
+    // composition as a recommendation, and Places' order
+    // among the survivors is preserved (filtering on the
+    // ask's own terms is not re-grading; shelf rows carry no
+    // hours evidence, so under a time claim they stand aside
+    // with the unknowns — open is claimed only on evidence).
     // A suggestion ask is NEVER answered from ungrounded
     // memory: no pool and no subject → the honest empty; no
-    // fix → the seat asks for the ground it needs.
-    if (isSuggestionShapedQuestion(question) && input.position) {
+    // fix → the seat asks for the ground it needs (below).
+    if (
+      (isSuggestionShapedQuestion(question) || isNearShapedQuestion(question) || isPivotShapedQuestion(question)) &&
+      (input.position || pivot)
+    ) {
+      const center = pivot ?? (input.position as { lat: number; lng: number });
       const verdict = geoFenceVerdict({
-        lat: input.position.lat,
-        lng: input.position.lng,
+        lat: center.lat,
+        lng: center.lng,
         city: input.area?.city ?? null,
       });
-      const pool = await this.nearPool(input, verdict);
-      if (pool.length > 0) {
+      const rawPool = await this.nearPool(input, verdict, center);
+      if (rawPool.length > 0) {
+        // The open-now demand (Dec 3, 2026): a time-claim ask
+        // filters the pool on hours evidence before the pick
+        // or the composition see it.
+        const demand = openNowDemand(rawPool, question);
+        if (demand.applied && demand.pool.length === 0) {
+          return this.noOpenNearbyAnswer(demand, pivot, input, followupIndex);
+        }
+        const pool = demand.pool;
         const interests = this.deps.profileInterests
           ? this.deps.profileInterests()
           : EMPTY_PROFILE_INTERESTS;
         const pick = chooseNearPick(pool, interests, question);
         const presented = presentNearPool(pool, pick);
+        const openDemandNote = !isOpenNowShapedQuestion(question)
+          ? null
+          : demand.applied
+            ? `THE OPEN-NOW DEMAND: the walker asked for places open right now. The list above holds ONLY places whose own hours say they are open now — ${demand.closed.length} closed and ${demand.unknownCount} without listed hours were set aside; do not name the set-aside places as open, or name them at all unless the walker asks. Speak of the listed places' openness exactly as their hours state it.`
+            : `THE OPEN-NOW DEMAND: the walker asked about places open right now, but none of the places above lists hours — do not call any of them open or closed; say plainly that their hours aren't listed, so you can't swear to them.`;
         const composed = await this.composeLive(
           question,
           areaLine,
@@ -2339,6 +2824,8 @@ export class LookupSession {
           {
             profileLine: profileBriefLine(interests),
             pickLine: pick ? pickBriefLine(pick) : '',
+            pivotName: pivot?.name ?? null,
+            openDemandNote,
           },
         );
         if (composed && composed.path === 'deflected') return composed;
@@ -2350,11 +2837,21 @@ export class LookupSession {
           const violation = unsupportedQualityClaim(composed.text, presented);
           if (!violation) {
             if (pick) this.applyNearPick(composed, pick);
+            const first = pick?.candidate ?? pool[0];
+            if (first) {
+              const firstRow = first.shelfPlace ? primaryShelfRow(first.shelfPlace) : null;
+              composed.historyPoint = {
+                name: first.name,
+                placeKey: first.shelfPlace?.placeKey ?? null,
+                lat: firstRow?.lat ?? first.lat ?? null,
+                lng: firstRow?.lng ?? first.lng ?? null,
+              };
+            }
             return composed;
           }
           this.deps.emit('lookup_claim_fenced', { reason: violation });
         }
-        return this.nearListAnswer(pool, pick, input, followupIndex);
+        return this.nearListAnswer(pool, pick, input, followupIndex, { demand, pivot });
       }
       if (!subjectName) {
         const text = LOOKUP_NO_NEARBY_TEXT;
@@ -2390,7 +2887,7 @@ export class LookupSession {
     let facts: LookupPlaceFacts | null = null;
     if (subjectName) facts = await this.placesFactsFor(subjectName);
     if (facts && isFactsShapedQuestion(question)) {
-      const text = composeFactsText(facts);
+      const text = composeFactsText(facts, { timeClaim: isOpenNowShapedQuestion(question) });
       return this.makeAnswer(input, followupIndex, {
         text,
         path: 'places',
@@ -2399,6 +2896,7 @@ export class LookupSession {
         placeLink: mapsLinkFor(facts.name, facts.mapsUrl),
         shelfHit: false,
         audio: { kind: 'synth', text },
+        historyPoint: { name: facts.name, placeKey: null, lat: facts.lat, lng: facts.lng },
       });
     }
 
@@ -2415,6 +2913,41 @@ export class LookupSession {
     });
   }
 
+
+
+  /**
+   * The open-now demand with no evidenced-open survivor
+   * (Dec 3, 2026): a deterministic answer — there is nothing
+   * to recommend, so nothing is composed. The nearest closed
+   * place's reopening is spoken when the evidence carries
+   * it, and the unknowns are spoken for, plainly.
+   */
+  private noOpenNearbyAnswer(
+    demand: OpenNowDemand,
+    pivot: { lat: number; lng: number; name: string } | null,
+    input: LookupAskInput,
+    followupIndex: number,
+  ): LookupAnswerDraft {
+    const sentences: string[] = [
+      pivot
+        ? `Nothing I can check around ${pivot.name} is open right now.`
+        : 'Nothing I can check near you is open right now.',
+    ];
+    const reopen = demand.closed.find(p => p.hours?.opensAtLabel);
+    if (reopen) sentences.push(`${reopen.name} opens ${reopen.hours?.opensAtLabel}.`);
+    if (demand.unknownCount > 0) sentences.push(unknownHoursSentence(demand.unknownCount));
+    const text = sentences.join(' ');
+    return this.makeAnswer(input, followupIndex, {
+      text,
+      path: 'places',
+      sourceLabel: 'Live answer',
+      placeName: null,
+      placeLink: null,
+      shelfHit: false,
+      audio: { kind: 'synth', text },
+    });
+  }
+
   /** One live composition through the QA lane, with the fence's classification read off its output. */
   private async composeLive(
     question: string,
@@ -2424,7 +2957,12 @@ export class LookupSession {
     nearby: LookupNearbyPlace[],
     input: LookupAskInput,
     followupIndex: number,
-    nearBrief: { profileLine?: string; pickLine?: string } = {},
+    nearBrief: {
+      profileLine?: string;
+      pickLine?: string;
+      pivotName?: string | null;
+      openDemandNote?: string | null;
+    } = {},
   ): Promise<LookupAnswerDraft | null> {
     if (!this.deps.beginSpend(SPEND_SURFACE_LOOKUP_ANSWER)) return null;
     let text: string;
@@ -2439,6 +2977,8 @@ export class LookupSession {
           toldTalesLine: this.tourToldTalesLine(),
           profileLine: nearBrief.profileLine,
           pickLine: nearBrief.pickLine,
+          pivotName: nearBrief.pivotName ?? null,
+          openDemandNote: nearBrief.openDemandNote ?? null,
         }),
       );
     } catch {
@@ -2465,6 +3005,11 @@ export class LookupSession {
       placeLink: facts ? mapsLinkFor(facts.name, facts.mapsUrl) : subjectName ? mapsLinkFor(subjectName, null) : null,
       shelfHit: false,
       audio: { kind: 'synth', text },
+      historyPoint: facts
+        ? { name: facts.name, placeKey: null, lat: facts.lat, lng: facts.lng }
+        : subjectName
+          ? { name: subjectName, placeKey: null, lat: null, lng: null }
+          : null,
     });
   }
 
@@ -2495,7 +3040,7 @@ export class LookupSession {
     followupIndex: number,
   ): void {
     const real =
-      answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live';
+      answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live' || answer.path === 'history';
     if (!real || followupIndex >= 2) return;
     if (verdict === 'inside' && !this.tourDoorShown && !this.tourDoorDismissed) {
       answer.showTourDoor = true;
@@ -2537,6 +3082,11 @@ export class LookupSession {
   /** The UI files the more door's tap (its ask rides askMore). */
   noteMoreDoorTapped(): void {
     this.deps.emit('lookup_more_door', { action: 'tapped' });
+  }
+
+  /** The UI files a share-card hand-off (Dec 3, 2026): a scalar count, nothing about the answer. */
+  noteAnswerShared(): void {
+    this.deps.emit('lookup_answer_shared', {});
   }
 
   /**
@@ -2596,6 +3146,7 @@ export class LookupSession {
       clarifyCategories?: LookupPhotoCategory[] | null;
       usedAngle?: string;
       place?: ShelfPlace | null;
+      historyPoint?: LookupHistoryPoint | null;
     },
   ): LookupAnswerDraft {
     this.answerSeq += 1;
@@ -2617,6 +3168,7 @@ export class LookupSession {
       clarifyCategories: draft.clarifyCategories ?? null,
       usedAngle: draft.usedAngle,
       place: draft.place ?? null,
+      historyPoint: draft.historyPoint ?? null,
     };
   }
 
@@ -2654,6 +3206,11 @@ export class LookupSession {
   private fileQaRecord(answer: LookupAnswerDraft, startedAt: number): void {
     const log = this.deps.logQa;
     if (!log || !this.settleCtx) return;
+    // A history re-presentation is not a new lookup (Dec 3,
+    // 2026): the on-device history's answers never file as
+    // new QA rows — the log records questions asked, and this
+    // question was asked on its own day, under its own row.
+    if (answer.path === 'history') return;
     try {
       let clarification = clarificationFromAnswer(answer);
       const isClarifyAsk =
@@ -2723,7 +3280,11 @@ interface PlacesTextResult {
   formattedAddress?: string;
   rating?: number;
   userRatingCount?: number;
-  regularOpeningHours?: { openNow?: boolean };
+  regularOpeningHours?: PlacesOpeningHoursWire;
+  currentOpeningHours?: PlacesOpeningHoursWire;
+  currentSecondaryOpeningHours?: PlacesSecondaryHoursWire[];
+  regularSecondaryOpeningHours?: PlacesSecondaryHoursWire[];
+  utcOffsetMinutes?: number;
   editorialSummary?: { text?: string };
   googleMapsUri?: string;
 }
@@ -2739,7 +3300,7 @@ async function searchPlaceFactsProd(query: string): Promise<LookupPlaceFacts | n
           'Content-Type': 'application/json',
           'X-Goog-Api-Key': key,
           'X-Goog-FieldMask':
-            'places.displayName,places.location,places.formattedAddress,places.rating,places.userRatingCount,places.regularOpeningHours,places.editorialSummary,places.googleMapsUri',
+            'places.displayName,places.location,places.formattedAddress,places.rating,places.userRatingCount,places.regularOpeningHours,places.currentOpeningHours,places.currentSecondaryOpeningHours,places.regularSecondaryOpeningHours,places.utcOffsetMinutes,places.editorialSummary,places.googleMapsUri',
         },
         body: JSON.stringify({ textQuery: query, maxResultCount: 1 }),
       });
@@ -2757,12 +3318,26 @@ async function searchPlaceFactsProd(query: string): Promise<LookupPlaceFacts | n
     if (!p?.displayName?.text || p.location?.latitude === undefined || p.location?.longitude === undefined) {
       return null; // a key answered with nothing usable — definitive for this query
     }
+    // The hours evidence (Dec 3, 2026, placesHours.ts): the
+    // place's own periods judged at the fetch instant — the
+    // openNow the seat speaks is computed, not merely quoted.
+    const hours = hoursEvidenceFromWire({
+      regular: p.regularOpeningHours ?? null,
+      current: p.currentOpeningHours ?? null,
+      secondary: [
+        ...(p.currentSecondaryOpeningHours ?? []),
+        ...(p.regularSecondaryOpeningHours ?? []),
+      ],
+      utcOffsetMinutes: p.utcOffsetMinutes ?? null,
+      nowMs: Date.now(),
+    });
     return {
       name: p.displayName.text,
       address: p.formattedAddress ?? null,
       rating: p.rating ?? null,
       userRatings: p.userRatingCount ?? null,
-      openNow: p.regularOpeningHours?.openNow ?? null,
+      openNow: hours.openNow,
+      hours,
       summary: p.editorialSummary?.text ?? null,
       mapsUrl: p.googleMapsUri ?? null,
       lat: p.location.latitude,
@@ -2796,12 +3371,15 @@ export function productionLookupDeps(
       // The seat's own type set (Dec 3, 2026, fix 2): the
       // shared STORY_TYPES fence stays exactly as freeform
       // discovery needs it; the seat asks with SEAT_NEAR_TYPES.
+      // The seat also asks for hours evidence (Dec 3, 2026):
+      // the key walk's includeHours widens ITS mask only —
+      // freeform discovery's searches are unchanged.
       const candidates: Candidate[] = await searchNearbyWithKeyWalk(
         center,
         radiusM,
         lookupPlacesKeys(),
         fetch,
-        { includedTypes: SEAT_NEAR_TYPES },
+        { includedTypes: SEAT_NEAR_TYPES, includeHours: true },
       );
       return candidates.map(c => ({
         name: c.name,
@@ -2810,6 +3388,9 @@ export function productionLookupDeps(
         userRatings: c.userRatings,
         address: c.address,
         distanceM: c.distanceM,
+        hours: c.hours ?? null,
+        lat: c.lat,
+        lng: c.lng,
       }));
     },
     // The profile wiring (Dec 3, 2026): the declared tastes
@@ -2851,6 +3432,7 @@ export function productionLookupDeps(
     },
     dayStore: localLookupDayStore,
     prefStore: localLookupPrefStore,
+    historyStore: localLookupHistoryStore,
     now: () => Date.now(),
     audioUrlFor: (audioPath: string) => bucketUrl(audioPath),
   };

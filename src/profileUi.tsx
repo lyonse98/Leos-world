@@ -7,8 +7,13 @@
 // fence in core/profile.ts).
 
 import { useRef, useState } from 'react';
-import { Download, History, Trash2, Upload, X } from 'lucide-react';
+import { Download, History, MessagesSquare, Trash2, Upload, X } from 'lucide-react';
 import { clearListeningHistory } from './core/historyReset';
+import {
+  clearLookupHistory,
+  loadLookupHistory,
+  localLookupHistoryStore,
+} from './core/lookupHistory';
 import {
   ACTIVITY_OPTIONS,
   BUDGET_COMFORT_OPTIONS,
@@ -401,6 +406,9 @@ export function YourMilesScreen({
   const [confirmWipe, setConfirmWipe] = useState(false);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [historyMsg, setHistoryMsg] = useState<string | null>(null);
+  const [confirmClearLookups, setConfirmClearLookups] = useState(false);
+  const [lookupMsg, setLookupMsg] = useState<string | null>(null);
+  const [lookupCount, setLookupCount] = useState<number>(() => loadLookupHistory(localLookupHistoryStore).length);
   const fileRef = useRef<HTMLInputElement | null>(null);
 
   const refresh = () => {
@@ -536,6 +544,61 @@ export function YourMilesScreen({
             <button
               type="button"
               onClick={() => setConfirmClearHistory(false)}
+              className="mt-2 w-full py-2 text-center text-sm font-bold text-inksoft underline underline-offset-2"
+            >
+              Keep my history
+            </button>
+          </div>
+        </div>
+      )}
+
+      <p className="mt-8 text-base font-extrabold text-ink">Lookup history</p>
+      <p className="text-xs leading-relaxed text-inksoft">
+        Ask Miles remembers the places you have looked up — on this phone only, never sent
+        anywhere — so you can ask for “that taco place from Tuesday” and get it back. Clear
+        the lookup history and those references are gone; your listening history above is
+        its own store, with its own clear.
+      </p>
+      <button
+        type="button"
+        onClick={() => {
+          setLookupMsg(null);
+          setLookupCount(loadLookupHistory(localLookupHistoryStore).length);
+          setConfirmClearLookups(true);
+        }}
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-cream2 px-4 py-3 text-sm font-bold text-ink transition hover:bg-sage/25"
+      >
+        <MessagesSquare className="h-4 w-4" /> Clear lookup history
+        {lookupCount > 0 ? ` (${lookupCount} saved)` : ''}
+      </button>
+      {lookupMsg && (
+        <p className="mt-2 text-center text-xs font-semibold text-inksoft">{lookupMsg}</p>
+      )}
+
+      {confirmClearLookups && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/45 px-6">
+          <div className="w-full max-w-sm rounded-[2rem] bg-cream p-6 text-ink shadow-2xl shadow-ink/30">
+            <p className="text-base font-extrabold">Clear lookup history?</p>
+            <p className="mt-2 text-sm leading-relaxed text-inksoft">
+              Miles will forget the places you have looked up with Ask Miles, and “that place
+              from Tuesday” will have nothing to point at. This clears lookup history only —
+              your listening history and tastes stay — and it cannot be undone.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                clearLookupHistory(localLookupHistoryStore);
+                setLookupCount(0);
+                setConfirmClearLookups(false);
+                setLookupMsg('Lookup history cleared — Ask Miles starts fresh.');
+              }}
+              className="mt-5 w-full rounded-full bg-red-800 px-6 py-3.5 text-sm font-bold text-cream shadow-lg shadow-red-800/25 transition active:scale-[0.99]"
+            >
+              Clear history
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmClearLookups(false)}
               className="mt-2 w-full py-2 text-center text-sm font-bold text-inksoft underline underline-offset-2"
             >
               Keep my history

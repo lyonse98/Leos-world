@@ -34,11 +34,13 @@ import {
   Mic,
   Play,
   Send,
+  Share2,
   Square,
   Volume2,
   VolumeX,
   X,
 } from 'lucide-react';
+import { composeShareCard, type ShareCardData } from './core/shareCard';
 import {
   LookupSession,
   LOOKUP_PHOTO_CATEGORIES,
@@ -290,7 +292,7 @@ export function LookupSeat(props: {
 
   const maybeAutoPlay = (answer: LookupAnswer) => {
     const real =
-      answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live';
+      answer.path === 'shelf-audio' || answer.path === 'shelf-condensed' || answer.path === 'places' || answer.path === 'live' || answer.path === 'history';
     if (audioPref !== 'audio' || !real || !answer.audio) return;
     void playAnswer(answer);
   };
@@ -394,6 +396,48 @@ export function LookupSeat(props: {
     session.noteTourStarted(mode);
     setModeAskFor(null);
     props.onStartTour(mode);
+  };
+
+  // ---------------------------------------------------------- the share card (Dec 3, 2026, idea #5)
+
+  /**
+   * Share one answer as an image: the card is composed from
+   * the answer in hand (shareCard.ts) and drawn on a canvas
+   * here — on-device, at the tap, nothing uploaded and
+   * nothing pre-rendered — then handed to the system share
+   * sheet. Where file sharing isn't offered, the same image
+   * downloads; where sharing isn't offered at all, the text
+   * rides the sheet instead. A dismissed sheet is not a
+   * failure and says so nowhere.
+   */
+  const shareAnswer = async (answer: LookupAnswer) => {
+    session.noteAnswerShared();
+    const card = composeShareCard(answer);
+    try {
+      const blob = await drawShareCardBlob(card);
+      if (blob) {
+        const file = new File([blob], 'ask-miles.png', { type: 'image/png' });
+        const nav = navigator as Navigator & { canShare?: (data: ShareData) => boolean };
+        if (typeof nav.canShare === 'function' && nav.canShare({ files: [file] })) {
+          await nav.share({ files: [file], title: card.title });
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'ask-miles.png';
+        a.click();
+        URL.revokeObjectURL(url);
+        return;
+      }
+      throw new Error('no canvas');
+    } catch {
+      try {
+        await navigator.share({ title: card.title, text: `${card.title} — ${card.lead}` });
+      } catch {
+        /* no share surface at all — the answer stands on screen */
+      }
+    }
   };
 
   // ---------------------------------------------------------- photo + dictation inputs
@@ -523,6 +567,7 @@ export function LookupSeat(props: {
             onChip={placeKey => void resolveChipTap(entry, placeKey)}
             onCategory={category => void resolveCategoryTap(entry, category)}
             onMore={() => void tapMoreDoor(entry)}
+            onShare={() => void shareAnswer(entry.answer)}
             onTourDoor={() => {
               session.noteTourDoor('tapped');
               setModeAskFor(entry.answer.id);
@@ -644,6 +689,7 @@ function AnswerCard(props: {
   onChip: (placeKey: string | null) => void;
   onCategory: (category: LookupPhotoCategory) => void;
   onMore: () => void;
+  onShare: () => void;
   onTourDoor: () => void;
   onDismissDoor: () => void;
   onModeChoice: (choice: LookupModeChoice) => void;
@@ -755,6 +801,19 @@ function AnswerCard(props: {
                   : 'Listen'}
             </button>
           )}
+          {(answer.path === 'shelf-audio' ||
+            answer.path === 'shelf-condensed' ||
+            answer.path === 'places' ||
+            answer.path === 'live' ||
+            answer.path === 'history') && (
+            <button
+              type="button"
+              onClick={props.onShare}
+              className="flex items-center gap-1 rounded-full bg-cream2 px-2.5 py-1 text-[11px] font-bold text-ink transition hover:bg-sage/25"
+            >
+              <Share2 className="h-3 w-3" /> Share
+            </button>
+          )}
           {props.audioFailed && (
             <span className="text-[11px] font-semibold text-inksoft">Audio unavailable — the text stands.</span>
           )}
@@ -824,6 +883,77 @@ function AnswerCard(props: {
       </div>
     </div>
   );
+}
+
+// ------------------------------------------------------------ the share card's drawing
+
+/**
+ * Draw the share card (1200×630) on a canvas and return it
+ * as a PNG blob. Pure drawing: the card's text comes from
+ * shareCard.ts's composition of the actual answer; the
+ * palette is the app's own (cream ground, ink text, sage
+ * band). No image assets, no network — the brand is type.
+ */
+async function drawShareCardBlob(card: ShareCardData): Promise<Blob | null> {
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1200;
+    canvas.height = 630;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return null;
+    ctx.fillStyle = '#f3ede1';
+    ctx.fillRect(0, 0, 1200, 630);
+    ctx.fillStyle = '#6d8a63';
+    ctx.fillRect(0, 0, 1200, 14);
+    ctx.fillStyle = '#15222d';
+    ctx.textBaseline = 'top';
+
+    const wrap = (text: string, maxWidth: number): string[] => {
+      const words = text.split(/\s+/);
+      const lines: string[] = [];
+      let line = '';
+      for (const word of words) {
+        const trial = line ? `${line} ${word}` : word;
+        if (ctx.measureText(trial).width > maxWidth && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = trial;
+        }
+      }
+      if (line) lines.push(line);
+      return lines;
+    };
+
+    ctx.font = '800 30px system-ui, sans-serif';
+    ctx.fillStyle = '#4f6b47';
+    ctx.fillText('MILES', 72, 56);
+
+    ctx.font = '800 68px system-ui, sans-serif';
+    ctx.fillStyle = '#15222d';
+    const titleLines = wrap(card.title, 1056).slice(0, 2);
+    titleLines.forEach((line, i) => ctx.fillText(line, 72, 110 + i * 80));
+
+    ctx.font = '400 37px system-ui, sans-serif';
+    ctx.fillStyle = '#3d4c59';
+    const leadStart = 110 + titleLines.length * 80 + 26;
+    wrap(card.lead, 1056)
+      .slice(0, 5)
+      .forEach((line, i) => ctx.fillText(line, 72, leadStart + i * 52));
+
+    if (card.sourceLabel) {
+      ctx.font = '700 26px system-ui, sans-serif';
+      ctx.fillStyle = '#4f6b47';
+      ctx.fillText(card.sourceLabel.toUpperCase(), 72, 520);
+    }
+    ctx.font = '600 26px system-ui, sans-serif';
+    ctx.fillStyle = '#3d4c59';
+    ctx.fillText(card.footer, 72, 562);
+
+    return await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/png'));
+  } catch {
+    return null;
+  }
 }
 
 // ------------------------------------------------------------ photo handling

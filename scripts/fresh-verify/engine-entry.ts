@@ -48,6 +48,9 @@ export { geoFenceVerdict, rowFencedByGeoFence, SAN_DIEGO_CITIES } from '../../sr
 export * as taleLockout from '../../src/core/taleLockout';
 export * as lookup from '../../src/core/lookup';
 export * as lookupQaLog from '../../src/core/lookupQaLog';
+export * as placesHours from '../../src/core/placesHours';
+export * as lookupHistory from '../../src/core/lookupHistory';
+export * as shareCard from '../../src/core/shareCard';
 export { regionForStory, STORY_REGIONS, HOME_REGION } from '../../src/data/storyRegions';
 export { COMMENTARY_CLIPS, isSdFlavoredClip } from '../../src/content/commentary';
 export { isTesterUnlocked, tryTesterUnlock, TESTER_ACCESS_CODE } from '../../src/core/accessGate';

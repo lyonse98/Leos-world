@@ -17,6 +17,12 @@ import { houseImportanceFor } from '../data/houseImportance';
 import { isHousePlaceName } from './houseClass';
 import { findNamedArea } from '../services/namedAreas';
 import { calculateDistance } from '../utils/geo';
+import {
+  hoursEvidenceFromWire,
+  type PlaceHoursEvidence,
+  type PlacesOpeningHoursWire,
+  type PlacesSecondaryHoursWire,
+} from './placesHours';
 
 export interface GeoPoint {
   lat: number;
@@ -59,6 +65,14 @@ export interface Candidate {
   score: number;
   registry: RegistryRecord | null;
   distanceM: number;
+  /**
+   * Hours evidence (Dec 3, 2026, placesHours.ts): populated
+   * only when the search asked for it (the lookup seat's
+   * open-now build — searchNearbyWithKeyWalk's includeHours).
+   * Discovery's own searches never ask, so their candidates
+   * carry none and their field mask is unchanged.
+   */
+  hours?: PlaceHoursEvidence | null;
 }
 
 /**
@@ -168,6 +182,11 @@ interface PlacesResult {
   userRatingCount?: number;
   types?: string[];
   formattedAddress?: string;
+  regularOpeningHours?: PlacesOpeningHoursWire;
+  currentOpeningHours?: PlacesOpeningHoursWire;
+  currentSecondaryOpeningHours?: PlacesSecondaryHoursWire[];
+  regularSecondaryOpeningHours?: PlacesSecondaryHoursWire[];
+  utcOffsetMinutes?: number;
 }
 
 /**
@@ -189,7 +208,17 @@ async function searchNearbyPass(
   keys: string[],
   fetchFn: typeof fetch,
   includedTypes: readonly string[] = STORY_TYPES,
+  opts: { includeHours?: boolean } = {},
 ): Promise<Candidate[] | null> {
+  // The hours fields ride the mask ONLY when the caller asks
+  // (Dec 3, 2026): they are Atmosphere-tier fields, and
+  // freeform discovery — this walk's original caller — must
+  // not pay for evidence it never reads. The seat asks.
+  const fieldMask =
+    'places.displayName,places.location,places.rating,places.userRatingCount,places.types,places.formattedAddress' +
+    (opts.includeHours
+      ? ',places.regularOpeningHours,places.currentOpeningHours,places.currentSecondaryOpeningHours,places.regularSecondaryOpeningHours,places.utcOffsetMinutes'
+      : '');
   for (const key of keys) {
     let res: Response;
     try {
@@ -198,8 +227,7 @@ async function searchNearbyPass(
         headers: {
           'Content-Type': 'application/json',
           'X-Goog-Api-Key': key,
-          'X-Goog-FieldMask':
-            'places.displayName,places.location,places.rating,places.userRatingCount,places.types,places.formattedAddress',
+          'X-Goog-FieldMask': fieldMask,
         },
         body: JSON.stringify({
           includedTypes,
@@ -243,6 +271,20 @@ async function searchNearbyPass(
         score: 0,
         registry: null,
         distanceM: calculateDistance(center.lat, center.lng, lat, lng),
+        ...(opts.includeHours
+          ? {
+              hours: hoursEvidenceFromWire({
+                regular: p.regularOpeningHours ?? null,
+                current: p.currentOpeningHours ?? null,
+                secondary: [
+                  ...(p.currentSecondaryOpeningHours ?? []),
+                  ...(p.regularSecondaryOpeningHours ?? []),
+                ],
+                utcOffsetMinutes: p.utcOffsetMinutes ?? null,
+                nowMs: Date.now(),
+              }),
+            }
+          : {}),
       });
     }
     return out;
@@ -270,15 +312,22 @@ export async function searchNearbyWithKeyWalk(
      * the Ask Miles seat passes SEAT_NEAR_TYPES, its own set.
      */
     includedTypes?: readonly string[];
+    /**
+     * Hours evidence on the mask (Dec 3, 2026, QA
+     * improvements): Atmosphere-tier fields the seat reads
+     * for open-now truthfulness; standing callers never ask.
+     */
+    includeHours?: boolean;
   } = {},
 ): Promise<Candidate[]> {
   if (keys.length === 0) return [];
   const sleep = opts.sleep ?? placesSleep;
   const includedTypes = opts.includedTypes ?? STORY_TYPES;
-  const first = await searchNearbyPass(center, radiusM, keys, fetchFn, includedTypes);
+  const passOpts = { includeHours: opts.includeHours === true };
+  const first = await searchNearbyPass(center, radiusM, keys, fetchFn, includedTypes, passOpts);
   if (first !== null) return first;
   await sleep(PLACES_RETRY_DELAY_MS);
-  const second = await searchNearbyPass(center, radiusM, keys, fetchFn, includedTypes);
+  const second = await searchNearbyPass(center, radiusM, keys, fetchFn, includedTypes, passOpts);
   return second ?? [];
 }
 

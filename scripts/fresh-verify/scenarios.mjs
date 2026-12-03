@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, taleLockout } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, taleLockout, placesHours, lookupHistory, shareCard } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -11054,6 +11054,10 @@ export async function runScenarios(Tour, extras) {
       recordHeard: (name, text, lat, lng) => heard.push({ name, text, lat, lng }),
       dayStore: opts.dayStore ?? lkMemStore(null),
       prefStore: opts.prefStore ?? lkMemStore(null),
+      // The lookup-history store (Dec 3, 2026): wired only
+      // when a suite asks for it — an unwired world is the
+      // pre-history seat, byte for byte.
+      ...(opts.historyStore ? { historyStore: opts.historyStore } : {}),
       now: () => opts.nowMs ?? Date.now(),
       audioUrlFor: p => `https://audio.test/${p}`,
     };
@@ -12590,6 +12594,421 @@ export async function runScenarios(Tour, extras) {
         JSON.stringify(sightPick?.candidate.name));
     }
   }
+
+  // ---------------------------------------------------------- LK-30..LK-35 — the QA improvements build (Dec 3, 2026; renumbered from LK-28..LK-33 at the re-stack — LK-28 is the QA log's, LK-29 the seat fixes')
+  // Erik, from the six-ideas list: "for 5, lets dk all 6".
+  // Five land here: open-now truthfulness (LK-30, LK-35),
+  // the anchor pivot (LK-31), front-loaded answers (LK-32),
+  // the shareable card (LK-33), and on-device lookup history
+  // (LK-34). The sixth — shelf-gap harvesting — is the QA
+  // log's own harvest and stands in that build's suites.
+
+  const lkHoursOpen = (closes = '11 PM', kitchen = null) => ({
+    openNow: true, closesAtLabel: closes, opensAtLabel: null, kitchenClosesAtLabel: kitchen, known: true,
+  });
+  const lkHoursClosed = (opens = '9 AM') => ({
+    openNow: false, closesAtLabel: null, opensAtLabel: opens, kitchenClosesAtLabel: null, known: true,
+  });
+  const lkHoursUnknown = {
+    openNow: null, closesAtLabel: null, opensAtLabel: null, kitchenClosesAtLabel: null, known: false,
+  };
+
+  suite('LK-30 open-now truthfulness: evidence filters, unknowns are spoken, closed is never open');
+  {
+    check('time-claim: “open right now”', lookup.isOpenNowShapedQuestion('Are there taco places open right now around here?') === true);
+    check('time-claim: “still open”', lookup.isOpenNowShapedQuestion('Is it still open?') === true);
+    check('time-claim: “open late”', lookup.isOpenNowShapedQuestion('And is it open late?') === true);
+    check('time-claim: “when does the kitchen close”', lookup.isOpenNowShapedQuestion('When does the kitchen close?') === true);
+    check('time-claim: a story ask is not', lookup.isOpenNowShapedQuestion('Tell me about this place') === false);
+
+    const pool = [
+      { name: 'ClosedCarl', types: ['restaurant'], rating: 4.9, address: null, distanceM: 100, hours: lkHoursClosed() },
+      { name: 'OpenOlivia', types: ['restaurant'], rating: 4.7, address: null, distanceM: 300, hours: lkHoursOpen('11 PM', '10:30 PM') },
+      { name: 'UnknownUmar', types: ['restaurant'], rating: 4.5, address: null, distanceM: 500, hours: lkHoursUnknown },
+    ];
+    const demand = lookup.openNowDemand(pool, 'What is open right now near here?');
+    check('the demand applies on evidence', demand.applied === true && demand.evidenced === true);
+    check('the survivors are the evidenced-open, in Places’ order',
+      demand.pool.length === 1 && demand.pool[0].name === 'OpenOlivia', JSON.stringify(demand.pool.map(p => p.name)));
+    check('the closed and the unknown are counted, not dropped silently',
+      demand.closed.length === 1 && demand.unknownCount === 1);
+    const noClaim = lookup.openNowDemand(pool, 'What is near here?');
+    check('no time claim, no filter — the pool stands whole', noClaim.applied === false && noClaim.pool.length === 3);
+    const blind = lookup.openNowDemand([pool[2]], 'What is open right now near here?');
+    check('no evidence anywhere: nothing filtered, nothing claimable',
+      blind.applied === false && blind.evidenced === false && blind.unknownCount === 1);
+
+    // The filtered fallback: the closed place never reaches
+    // the list; the survivor carries its hours; the unknown
+    // is spoken for.
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      nearby: pool,
+      generate: () => { throw new Error('lane down'); },
+    });
+    const filtered = await w.session.ask({
+      kind: 'text', text: 'What taco places are open right now around here?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the filtered answer is the places list', filtered.path === 'places', filtered.path);
+    check('the open survivor leads with its hours', filtered.text.includes('OpenOlivia') && filtered.text.includes('open now till 11 PM'), filtered.text);
+    check('the closed place is never named, let alone called open', !filtered.text.includes('ClosedCarl'), filtered.text);
+    check('the unknown is spoken as unknown',
+      filtered.text.includes("doesn't list its hours") || filtered.text.includes("don't list their hours"), filtered.text);
+
+    // Nothing evidenced-open: a deterministic answer, no
+    // composition at all.
+    const w2 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      nearby: [pool[0], { ...pool[2], name: 'ClosedCora', hours: lkHoursClosed(null) }],
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const noneOpen = await w2.session.ask({
+      kind: 'text', text: 'What is open right now near here?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('nothing open: the plain answer stands', noneOpen.text.startsWith('Nothing I can check near you is open right now.'), noneOpen.text);
+    check('nothing open: the nearest reopening is spoken from evidence', noneOpen.text.includes('ClosedCarl opens 9 AM'), noneOpen.text);
+    check('nothing open: no composition was spent on it', w2.calls.generate.length === 0);
+
+    // No evidence anywhere: the composition proceeds, briefed
+    // that no openness may be claimed.
+    const w3 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      nearby: [{ name: 'Tacos El Gordo', types: ['restaurant'], rating: 4.6, address: null, distanceM: 320 }],
+      generate: prompt => (prompt.includes('NEARBY PLACES') ? 'NEARBY ANSWER' : 'A composed answer.'),
+    });
+    const blind2 = await w3.session.ask({
+      kind: 'text', text: 'Are there taco places open right now around here?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('no evidence: the composition still answers', blind2.path === 'live' && blind2.text === 'NEARBY ANSWER', blind2.path);
+    const blindPrompt = w3.calls.generate[w3.calls.generate.length - 1] ?? '';
+    check('no evidence: the composition is briefed to claim no openness',
+      blindPrompt.includes('none of the places above lists hours'), blindPrompt.slice(0, 200));
+
+    // The single-place supplement under a time claim: hours
+    // labels ride the facts line.
+    const w4 = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      generate: () => 'CONDENSED ANSWER',
+      facts: () => ({
+        name: 'Wat Thai Buddhist Temple', address: '1 Temple Way', rating: 4.9, userRatings: 800,
+        openNow: true, hours: lkHoursOpen('11 PM', '10:30 PM'), summary: null,
+        mapsUrl: 'https://maps.test/temple', lat: LK_TEMPLE.lat, lng: LK_TEMPLE.lng,
+      }),
+    });
+    await w4.session.ask({ kind: 'text', text: 'Tell me about this temple', position: lkAt(LK_TEMPLE), area: lkSdArea });
+    const supp = await w4.session.ask({ kind: 'text', text: 'And is it open late?', position: lkAt(LK_TEMPLE), area: lkSdArea });
+    check('the supplement carries the close', supp.text.includes('open now (till 11 PM)'), supp.text);
+    check('the supplement carries the kitchen close', supp.text.includes('kitchen till 10:30 PM'), supp.text);
+  }
+
+  suite('LK-31 the anchor pivot: a follow-up about the subject searches from the subject');
+  {
+    const LK_NORTH = { lat: LK_TEMPLE.lat + 0.00225, lng: LK_TEMPLE.lng }; // the walker, ≈250 m from the temple
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      nearby: [{ name: 'Temple Cafe', types: ['cafe'], rating: 4.4, address: null, distanceM: 80 }],
+      generate: prompt => (prompt.includes('NEARBY PLACES') ? 'NEARBY ANSWER' : 'CONDENSED ANSWER'),
+    });
+    const q1 = await w.session.ask({ kind: 'text', text: 'Tell me about this temple', position: lkAt(LK_TEMPLE), area: lkSdArea });
+    check('Q1: the temple is the subject', q1.placeName === 'Wat Thai Buddhist Temple', q1.placeName ?? 'none');
+    const q2 = await w.session.ask({ kind: 'text', text: "What's worth seeing near it?", position: lkAt(LK_NORTH), area: lkSdArea });
+    check('Q2: the near ask answers', q2.path === 'live' && q2.text === 'NEARBY ANSWER', q2.path);
+    check('Q2: the search centered on the SUBJECT, not the walker',
+      w.calls.nearby.length === 1 && w.calls.nearby[0].c.lat === LK_TEMPLE.lat && w.calls.nearby[0].c.lng === LK_TEMPLE.lng,
+      JSON.stringify(w.calls.nearby));
+    const pivotPrompt = w.calls.generate[w.calls.generate.length - 1] ?? '';
+    check('Q2: the composition is briefed with the pivot', pivotPrompt.includes('THE PIVOT') && pivotPrompt.includes('Around Wat Thai Buddhist Temple'), pivotPrompt.slice(0, 200));
+
+    // The control: "near here" stays the walker's ground.
+    const w2 = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      nearby: [{ name: 'Temple Cafe', types: ['cafe'], rating: 4.4, address: null, distanceM: 80 }],
+      generate: prompt => (prompt.includes('NEARBY PLACES') ? 'NEARBY ANSWER' : 'CONDENSED ANSWER'),
+    });
+    await w2.session.ask({ kind: 'text', text: 'Tell me about this temple', position: lkAt(LK_TEMPLE), area: lkSdArea });
+    await w2.session.ask({ kind: 'text', text: "What's worth seeing near here?", position: lkAt(LK_NORTH), area: lkSdArea });
+    check('control: “near here” centers on the walker',
+      w2.calls.nearby.length === 1 && w2.calls.nearby[0].c.lat === LK_NORTH.lat && w2.calls.nearby[0].c.lng === LK_NORTH.lng,
+      JSON.stringify(w2.calls.nearby));
+    const controlPrompt = w2.calls.generate[w2.calls.generate.length - 1] ?? '';
+    check('control: no pivot briefing rides it', !controlPrompt.includes('THE PIVOT'));
+
+    // The fallback names the pivot in the open.
+    const w3 = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      nearby: [{ name: 'Temple Cafe', types: ['cafe'], rating: 4.4, address: null, distanceM: 80 }],
+      generate: prompt => {
+        if (prompt.includes('NEARBY PLACES')) throw new Error('lane down');
+        return 'CONDENSED ANSWER';
+      },
+    });
+    await w3.session.ask({ kind: 'text', text: 'Tell me about this temple', position: lkAt(LK_TEMPLE), area: lkSdArea });
+    const fb = await w3.session.ask({ kind: 'text', text: 'Anything good around there?', position: lkAt(LK_NORTH), area: lkSdArea });
+    check('the fallback heads itself with the pivot', fb.text.startsWith('Around Wat Thai Buddhist Temple: '), fb.text);
+  }
+
+  suite('LK-32 front-loaded answers: name + verdict in the first sentence');
+  {
+    const sents = shareCard.splitSentences('Rated 4.8 from 12,000 reviews. Open now. One more thing');
+    check('the sentence splitter is decimal-safe', sents.length === 3 && sents[0].includes('4.8'), JSON.stringify(sents));
+
+    const openFacts = {
+      name: 'Kitchen Test Cafe', address: '1 Test Way', rating: 4.6, userRatings: 900,
+      openNow: true, hours: lkHoursOpen('11 PM', '10:30 PM'), summary: 'A test summary.',
+      mapsUrl: null, lat: LK_BALBOA.lat, lng: LK_BALBOA.lng,
+    };
+    const factsText = lookup.composeFactsText(openFacts, { timeClaim: true });
+    const firstSentence = shareCard.firstSentencesOf(factsText, 1);
+    check('the facts answer leads with name + verdict',
+      firstSentence.startsWith('Kitchen Test Cafe — ') && firstSentence.includes('open now, till 11 PM') && firstSentence.includes('Rated 4.6 on Google'),
+      firstSentence);
+    check('the kitchen close is spoken where the data carries it', factsText.includes('The kitchen closes at 10:30 PM.'), factsText);
+    const closedText = lookup.composeFactsText({ ...openFacts, openNow: false, hours: lkHoursClosed('tomorrow at 9 AM') });
+    check('a closed place leads with its reopening',
+      shareCard.firstSentencesOf(closedText, 1).includes('closed right now — opens tomorrow at 9 AM'), closedText);
+    const unknownText = lookup.composeFactsText({ ...openFacts, openNow: null, hours: lkHoursUnknown }, { timeClaim: true });
+    check('under a time claim, unknown hours are said plainly',
+      unknownText.includes("Google doesn't list their hours"), unknownText);
+    const unknownQuiet = lookup.composeFactsText({ ...openFacts, openNow: null, hours: lkHoursUnknown });
+    check('without a time claim, unknown hours stay unspoken — never implied either way',
+      !unknownQuiet.includes("doesn't list their hours"), unknownQuiet);
+
+    // The composition briefings carry the front-load rule.
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    await w.session.ask({ kind: 'text', text: 'When was this park built?', position: lkAt(LK_BALBOA), area: lkSdArea });
+    check('the condensed briefing front-loads',
+      (w.calls.generate[0] ?? '').includes("Open with the place's name and the point of the answer in the first sentence"),
+      (w.calls.generate[0] ?? '').slice(0, 120));
+    const w2 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    await w2.session.ask({ kind: 'text', text: 'Tell me about the Griffith Observatory', position: lkAt(LK_BALBOA), area: lkSdArea });
+    check('the live briefing front-loads',
+      (w2.calls.generate[0] ?? '').includes('the FIRST sentence names the place'),
+      (w2.calls.generate[0] ?? '').slice(0, 200));
+
+    // A facts answer end-to-end (photo-named, off the shelf):
+    // its first sentence is name + verdict.
+    const w3 = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      vision: () => '{"name":"Griffith Observatory","what":"an observatory","confidence":"high"}',
+      facts: () => ({
+        name: 'Griffith Observatory', address: '2800 E Observatory Rd', rating: 4.8, userRatings: 21000,
+        openNow: true, hours: lkHoursOpen('10 PM'), summary: null, mapsUrl: 'https://maps.test/griffith',
+        lat: 34.118, lng: -118.300,
+      }),
+      generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const factsAnswer = await w3.session.ask({
+      kind: 'photo', text: 'Is it open right now?', image: { data: 'AAAA', mimeType: 'image/jpeg' },
+      position: lkAt(LK_LA), area: { neighborhood: null, city: 'Los Angeles' },
+    });
+    check('the facts answer stands', factsAnswer.path === 'places', factsAnswer.path);
+    check('its first sentence is name + verdict',
+      shareCard.firstSentencesOf(factsAnswer.text, 1).startsWith('Griffith Observatory — ') &&
+      shareCard.firstSentencesOf(factsAnswer.text, 1).includes('open now, till 10 PM'),
+      factsAnswer.text);
+  }
+
+  suite('LK-33 the shareable card: composed from the answer in hand');
+  {
+    const card = shareCard.composeShareCard({
+      placeName: 'Balboa Park',
+      text: 'Balboa Park is the cultural heart of the city. It holds seventeen museums and gardens. A third sentence follows.',
+      sourceLabel: 'From the library',
+    });
+    check('the card’s title is the answer’s place', card.title === 'Balboa Park');
+    check('the card’s lead is the answer’s own opening',
+      card.lead === 'Balboa Park is the cultural heart of the city. It holds seventeen museums and gardens.', card.lead);
+    check('the card carries the source label', card.sourceLabel === 'From the library');
+    check('the card signs with the brand line', card.footer === shareCard.SHARE_CARD_FOOTER);
+    const long = shareCard.composeShareCard({
+      placeName: null,
+      text: `${'A very long opening sentence about a place and its people, its harbor, its hills, and its long and storied history across the centuries of the city by the bay. '.repeat(4)}`,
+      sourceLabel: null,
+    });
+    check('a long lead is measured for the card’s face', long.lead.length <= 300 && long.lead.endsWith('…'), `${long.lead.length}`);
+    check('a place-less answer titles the seat', long.title === 'Ask Miles');
+
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'Balboa Park began in 1868. It is the nation’s largest urban cultural park.',
+    });
+    const answer = await w.session.ask({ kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea });
+    const fromAnswer = shareCard.composeShareCard(answer);
+    check('the card composes from the session’s actual answer',
+      fromAnswer.title === 'Balboa Park' && fromAnswer.lead === answer.text, fromAnswer.lead);
+    w.session.noteAnswerShared();
+    check('the share files one scalar event', w.events.some(e => e.type === 'lookup_answer_shared'));
+  }
+
+  suite('LK-34 lookup history: Tuesday resolves, clearing wipes, absence is byte-identical');
+  {
+    // The store itself (unit).
+    const store = lkMemStore(null);
+    check('a fresh store is empty', lookupHistory.loadLookupHistory(store).length === 0);
+    lookupHistory.recordLookupHistory(store, {
+      subjectName: 'Tacos El Gordo', placeKey: null, lat: 32.69, lng: -117.15,
+      question: 'Are there taco places open right now around here?',
+      lead: 'Worth a look near you: Tacos El Gordo — 320 m away, rated 4.6.',
+      sourceLabel: 'Live answer', atMs: new Date(2026, 11, 1, 12).getTime(),
+    });
+    check('a recorded lookup loads back', lookupHistory.loadLookupHistory(store).length === 1);
+    for (let i = 0; i < 55; i++) {
+      lookupHistory.recordLookupHistory(store, {
+        subjectName: `Place ${i}`, placeKey: null, lat: null, lng: null,
+        question: 'q', lead: 'A lead.', sourceLabel: null, atMs: new Date(2026, 11, 1, 13).getTime(),
+      });
+    }
+    const capped = lookupHistory.loadLookupHistory(store);
+    check('the store caps at its ceiling, newest first', capped.length === 50 && capped[0].subjectName === 'Place 54');
+    lookupHistory.clearLookupHistory(store);
+    check('clearing wipes the store fully', lookupHistory.loadLookupHistory(store).length === 0);
+
+    const TUE = new Date(2026, 11, 1, 12).getTime();
+    const THU = new Date(2026, 11, 3, 12).getTime();
+    check('a weekday reference names its day', lookupHistory.referencedDayKey('that taco place from Tuesday', THU) !== null &&
+      lookupHistory.referencedDayKey('that taco place from Tuesday', THU) === lookupHistory.referencedDayKey('anything today', TUE));
+    check('no day named, no day key', lookupHistory.referencedDayKey('that taco place', THU) === null);
+    check('reference detection: the Tuesday shape', lookupHistory.isHistoryReferenceQuestion('What was that taco place from Tuesday?') === true);
+    check('reference detection: an ordinary ask is not', lookupHistory.isHistoryReferenceQuestion('Are there taco places open right now around here?') === false);
+
+    // The session arc: Tuesday's lookup, Thursday's reference.
+    const histStore = lkMemStore(null);
+    const tueWorld = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      historyStore: histStore,
+      nowMs: TUE,
+      nearby: [{ name: 'Tacos El Gordo', types: ['restaurant'], rating: 4.6, address: '689 H Street', distanceM: 320, lat: 32.69, lng: -117.15 }],
+      generate: () => { throw new Error('lane down'); },
+    });
+    const tueAnswer = await tueWorld.session.ask({
+      kind: 'text', text: 'Are there taco places open right now around here?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Tuesday: the near answer stands', tueAnswer.path === 'places', tueAnswer.path);
+    const entries = lookupHistory.loadLookupHistory(histStore);
+    check('Tuesday: the lookup was filed on-device',
+      entries.length === 1 && entries[0].subjectName === 'Tacos El Gordo', JSON.stringify(entries.map(e => e.subjectName)));
+    check('Tuesday: the filed lead is the answer’s own first sentence',
+      entries[0]?.lead === shareCard.firstSentencesOf(tueAnswer.text, 1), entries[0]?.lead);
+
+    const thuWorld = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      historyStore: histStore,
+      nowMs: THU,
+      facts: () => ({
+        name: 'Tacos El Gordo', address: '689 H Street', rating: 4.6, userRatings: 3100,
+        openNow: true, hours: lkHoursOpen('11 PM'), summary: null, mapsUrl: 'https://maps.test/gordo',
+        lat: 32.69, lng: -117.15,
+      }),
+      generate: () => 'A composed answer.',
+    });
+    const ref = await thuWorld.session.ask({
+      kind: 'text', text: 'What was that taco place from Tuesday?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('Thursday: the reference resolves to the stored lookup', ref.path === 'history', ref.path);
+    check('Thursday: the re-presentation names the place and its day',
+      ref.text.includes('Tacos El Gordo') && ref.text.includes('from your Tuesday lookup'), ref.text);
+    check('Thursday: the hit was filed', thuWorld.events.some(e => e.type === 'lookup_history_hit'));
+    check('Thursday: the re-presentation was NOT filed as a new lookup',
+      lookupHistory.loadLookupHistory(histStore).length === 1);
+    const verify = await thuWorld.session.ask({
+      kind: 'text', text: 'Is that taco place from Tuesday open right now?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('asking more re-verifies live: the facts answer, not the stored lead',
+      verify.path === 'places' && thuWorld.calls.facts.includes('Tacos El Gordo'), verify.path);
+    check('the live answer carries today’s evidence', verify.text.includes('open now, till 11 PM'), verify.text);
+
+    // A wrong day is a miss; a cleared store is a miss; both
+    // fall back to the ordinary paths.
+    const wrongDay = await thuWorld.session.ask({
+      kind: 'text', text: 'What was that taco place from Monday?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('a reference to a day with no lookup misses', wrongDay.path !== 'history', wrongDay.path);
+    lookupHistory.clearLookupHistory(histStore);
+    const clearedWorld = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows), rows: lkTempleRows, historyStore: histStore, nowMs: THU,
+      generate: () => 'A composed answer.',
+    });
+    const afterClear = await clearedWorld.session.ask({
+      kind: 'text', text: 'What was that taco place from Tuesday?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('after clearing, the reference takes the ordinary path', afterClear.path !== 'history', afterClear.path);
+
+    // Byte-identity: no store wired vs an empty store wired.
+    const noStore = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const emptyStore = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, historyStore: lkMemStore(null), generate: () => 'CONDENSED ANSWER',
+    });
+    const a1 = await noStore.session.ask({ kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea });
+    const a2 = await emptyStore.session.ask({ kind: 'text', text: 'Tell me about Balboa Park', position: lkAt(LK_BALBOA), area: lkSdArea });
+    check('an empty history changes nothing', a1.text === a2.text && a1.path === a2.path);
+  }
+
+  suite('LK-35 hours evidence: the freshness arithmetic in spoken labels (unit)');
+  {
+    const OFFSET = -480; // San Diego (PST)
+    const WED_11AM_LOCAL = Date.UTC(2026, 11, 2, 19, 0); // Wed Dec 2, 2026, 11:00 local
+    const dayPeriod = (day, openH, closeH, closeDay = day) => ({
+      open: { day, hour: openH, minute: 0 }, close: { day: closeDay, hour: closeH, minute: 0 },
+    });
+    const ev = placesHours.hoursEvidenceFromWire({
+      regular: { periods: [dayPeriod(3, 9, 23)] },
+      utcOffsetMinutes: OFFSET,
+      nowMs: WED_11AM_LOCAL,
+    });
+    check('open on the place’s own periods', ev.openNow === true && ev.known === true);
+    check('the close is spoken in the place’s local hour', ev.closesAtLabel === '11 PM', ev.closesAtLabel ?? 'none');
+    const evClosed = placesHours.hoursEvidenceFromWire({
+      regular: { periods: [dayPeriod(3, 9, 23)] },
+      utcOffsetMinutes: OFFSET,
+      nowMs: Date.UTC(2026, 11, 2, 15, 0), // 07:00 local
+    });
+    check('closed before opening: the next opening is today’s', evClosed.openNow === false && evClosed.opensAtLabel === '9 AM', evClosed.opensAtLabel ?? 'none');
+    const evTomorrow = placesHours.hoursEvidenceFromWire({
+      regular: { periods: [dayPeriod(4, 9, 17)] },
+      utcOffsetMinutes: OFFSET,
+      nowMs: Date.UTC(2026, 11, 3, 4, 0), // Wed 20:00 local
+    });
+    check('the next opening tomorrow says so', evTomorrow.opensAtLabel === 'tomorrow at 9 AM', evTomorrow.opensAtLabel ?? 'none');
+    const evKitchen = placesHours.hoursEvidenceFromWire({
+      regular: { periods: [dayPeriod(3, 9, 23)] },
+      secondary: [{ secondaryHoursType: 'KITCHEN', periods: [{ open: { day: 3, hour: 9, minute: 0 }, close: { day: 3, hour: 22, minute: 30 } }] }],
+      utcOffsetMinutes: OFFSET,
+      nowMs: WED_11AM_LOCAL,
+    });
+    check('the kitchen’s close rides the evidence', evKitchen.kitchenClosesAtLabel === '10:30 PM', evKitchen.kitchenClosesAtLabel ?? 'none');
+    const evWireOnly = placesHours.hoursEvidenceFromWire({
+      regular: { openNow: true },
+      utcOffsetMinutes: OFFSET,
+      nowMs: WED_11AM_LOCAL,
+    });
+    check('the wire’s own openNow stands when no periods do — with no invented label',
+      evWireOnly.openNow === true && evWireOnly.known === true && evWireOnly.closesAtLabel === null);
+    const evNone = placesHours.hoursEvidenceFromWire({ utcOffsetMinutes: OFFSET, nowMs: WED_11AM_LOCAL });
+    check('no hours at all: unknown, and spoken as such', evNone.known === false && evNone.openNow === null);
+    check('the time label reads place-local', placesHours.timeLabel(Date.UTC(2026, 11, 2, 7, 30), OFFSET) === '11:30 PM');
+  }
+
 
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)
   // Erik's ruling: the first neighborhood welcome intro is
