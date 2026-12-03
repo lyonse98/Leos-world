@@ -10666,7 +10666,7 @@ export async function runScenarios(Tour, extras) {
     // greets + 59 greet short cuts + 4 greet twins). The
     // assertion's teeth are the equality itself — map and
     // CSV registration must never drift.
-    check('every registered shelf row carries the tag (4,850)', Object.keys(STORY_REGIONS).length === 4850, `count=${Object.keys(STORY_REGIONS).length}`);
+    check('every registered shelf row carries the tag (4,976)', Object.keys(STORY_REGIONS).length === 4976, `count=${Object.keys(STORY_REGIONS).length}`);
     check('a shelf story reads back san-diego', regionForStory('balboa park', 'landmark_origin') === 'san-diego');
     check('a shelf filler reads back san-diego', regionForStory("america's finest city", 'filler') === 'san-diego');
     check('a hosted filler reads back san-diego', regionForStory('beth-sarim', 'filler_hosted') === 'san-diego');

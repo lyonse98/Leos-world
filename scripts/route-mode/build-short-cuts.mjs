@@ -156,8 +156,9 @@ const out = `// GENERATED — do not hand-edit. Built by
 // programs' combined manifest + production ledgers
 // (short-cuts-2026-11-12/ + welcome-cuts-2026-11-15/work/
 // + corridor-multiplicity-2026-11-25/short-cuts-run/
-// combined-manifest.csv + combined-ledger.csv: ${pairs.length}
-// pairs, Nov 12 + Nov 15 + Nov 25, 2026).
+// + greet-variants-2026-12-02/ combined-manifest.csv +
+// combined-ledger.csv: ${pairs.length}
+// pairs, Nov 12 + Nov 15 + Nov 25 + Dec 2, 2026).
 //
 // Short cuts (Nov 12, 2026, Erik's ruling): the same story at
 // a second length — a library row whose angle is the base

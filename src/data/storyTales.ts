@@ -4,9 +4,9 @@
 // places, angles, and directions. Only rows in a multi-row tale are
 // listed; an unlisted row's tale is itself. Regenerate after any
 // library tranche (the builder fails closed if its inputs drift).
-// Shelf: 4850 rows · 2431 rows in 962 tales · largest tale 14 rows.
-// Inputs note: 164 diagnosis-snapshot texts excluded (registrations the
-// data repair retired from story-tags.csv); 77 defect pairs skipped as moot.
+// Shelf: 4976 rows · 2562 rows in 967 tales · largest tale 16 rows.
+// Inputs note: 48 diagnosis-snapshot texts excluded (registrations the
+// data repair retired from story-tags.csv); 11 defect pairs skipped as moot.
 
 export const STORY_TALES: Record<string, string> = {
  "30th st west: segment 2|corridor": "tale:30th-st-west-segment-2-corridor",
@@ -34,6 +34,8 @@ export const STORY_TALES: Record<string, string> = {
  "allied gardens|landmark_origin": "tale:allied-gardens-landmark-origin",
  "allied gardens|neighborhood_intro": "tale:allied-gardens-neighborhood-intro",
  "allied gardens|neighborhood_intro_entry": "tale:allied-gardens-neighborhood-intro",
+ "allied gardens|neighborhood_intro_greet": "tale:allied-gardens-neighborhood-intro",
+ "allied gardens|neighborhood_intro_greet (short cut)": "tale:allied-gardens-neighborhood-intro",
  "alonzo and sophia finley house|landmark_origin": "tale:alonzo-and-sophia-finley-house-landmark-origin",
  "alonzo and sophia finley house|landmark_people": "tale:alonzo-and-sophia-finley-house-landmark-origin",
  "alpine|landmark_cultural": "tale:alpine-landmark-cultural",
@@ -86,6 +88,8 @@ export const STORY_TALES: Record<string, string> = {
  "balboa park|landmark_surroundings (short cut)": "tale:balboa-park-landmark-surroundings",
  "balboa park|neighborhood_intro": "tale:balboa-park-neighborhood-intro",
  "balboa park|neighborhood_intro (short cut)": "tale:balboa-park-neighborhood-intro",
+ "balboa park|neighborhood_intro_greet": "tale:balboa-park-neighborhood-intro",
+ "balboa park|neighborhood_intro_greet (short cut)": "tale:balboa-park-neighborhood-intro",
  "balboa stadium|landmark_event": "tale:balboa-stadium-landmark-event",
  "balboa stadium|landmark_event (short cut)": "tale:balboa-stadium-landmark-event",
  "balboa stadium|landmark_event-woven-v1": "tale:balboa-stadium-landmark-event",
@@ -109,10 +113,14 @@ export const STORY_TALES: Record<string, string> = {
  "barrett junction|neighborhood_intro": "tale:barrett-junction-neighborhood-intro",
  "barrett junction|neighborhood_intro_entry": "tale:barrett-junction-neighborhood-intro",
  "barrio logan|neighborhood_intro": "tale:barrio-logan-neighborhood-intro",
+ "barrio logan|neighborhood_intro_greet": "tale:barrio-logan-neighborhood-intro",
+ "barrio logan|neighborhood_intro_greet (short cut)": "tale:barrio-logan-neighborhood-intro",
  "bay ho|neighborhood_intro": "tale:bay-ho-neighborhood-intro",
  "bay ho|neighborhood_intro_entry": "tale:bay-ho-neighborhood-intro",
  "bay park|neighborhood_intro": "tale:bay-park-neighborhood-intro",
  "bay park|neighborhood_intro_entry": "tale:bay-park-neighborhood-intro",
+ "bay park|neighborhood_intro_greet": "tale:bay-park-neighborhood-intro",
+ "bay park|neighborhood_intro_greet (short cut)": "tale:bay-park-neighborhood-intro",
  "bay terraces|neighborhood_intro": "tale:bay-terraces-neighborhood-intro",
  "bay terraces|neighborhood_intro (short cut)": "tale:bay-terraces-neighborhood-intro",
  "bay terraces|neighborhood_intro_entry": "tale:bay-terraces-neighborhood-intro",
@@ -149,6 +157,9 @@ export const STORY_TALES: Record<string, string> = {
  "bird rock|neighborhood_intro_entry": "tale:bird-rock-neighborhood-intro",
  "bird rock|neighborhood_intro_greet": "tale:bird-rock-neighborhood-intro",
  "bird rock|neighborhood_intro_greet (short cut)": "tale:bird-rock-neighborhood-intro",
+ "black mountain ranch|neighborhood_intro": "tale:black-mountain-ranch-neighborhood-intro",
+ "black mountain ranch|neighborhood_intro_greet": "tale:black-mountain-ranch-neighborhood-intro",
+ "black mountain ranch|neighborhood_intro_greet (short cut)": "tale:black-mountain-ranch-neighborhood-intro",
  "blossom valley|neighborhood_intro": "tale:blossom-valley-neighborhood-intro",
  "blossom valley|neighborhood_intro_entry": "tale:blossom-valley-neighborhood-intro",
  "bonita|neighborhood_intro": "tale:bonita-neighborhood-intro",
@@ -164,6 +175,8 @@ export const STORY_TALES: Record<string, string> = {
  "borrego springs|neighborhood_intro_greet (short cut)": "tale:borrego-springs-neighborhood-intro",
  "bostonia|neighborhood_intro": "tale:bostonia-neighborhood-intro",
  "bostonia|neighborhood_intro_entry": "tale:bostonia-neighborhood-intro",
+ "bostonia|neighborhood_intro_greet": "tale:bostonia-neighborhood-intro",
+ "bostonia|neighborhood_intro_greet (short cut)": "tale:bostonia-neighborhood-intro",
  "botanical building|landmark_origin": "tale:botanical-building-landmark-origin",
  "botanical building|landmark_origin-woven-v1": "tale:botanical-building-landmark-origin",
  "boulevard|neighborhood_intro": "tale:boulevard-neighborhood-intro",
@@ -221,6 +234,8 @@ export const STORY_TALES: Record<string, string> = {
  "canebrake|neighborhood_intro_entry": "tale:canebrake-neighborhood-intro",
  "cardiff-by-the-sea|neighborhood_intro": "tale:cardiff-by-the-sea-neighborhood-intro",
  "cardiff-by-the-sea|neighborhood_intro_entry": "tale:cardiff-by-the-sea-neighborhood-intro",
+ "cardiff-by-the-sea|neighborhood_intro_greet": "tale:cardiff-by-the-sea-neighborhood-intro",
+ "cardiff-by-the-sea|neighborhood_intro_greet (short cut)": "tale:cardiff-by-the-sea-neighborhood-intro",
  "carl and mary lundquist house|landmark_origin": "tale:carl-and-mary-lundquist-house-landmark-origin",
  "carl and mary lundquist house|landmark_origin (short cut)": "tale:carl-and-mary-lundquist-house-landmark-origin",
  "carl b and matilda g hays spec house no 1|landmark_origin": "tale:carl-b-and-matilda-g-hays-spec-house-no-1-landmark-origin",
@@ -246,6 +261,8 @@ export const STORY_TALES: Record<string, string> = {
  "carmel valley|neighborhood_intro": "tale:carmel-valley-landmark-origin",
  "carmel valley|neighborhood_intro (short cut)": "tale:carmel-valley-landmark-origin",
  "carmel valley|neighborhood_intro_entry": "tale:carmel-valley-landmark-origin",
+ "carmel valley|neighborhood_intro_greet": "tale:carmel-valley-landmark-origin",
+ "carmel valley|neighborhood_intro_greet (short cut)": "tale:carmel-valley-landmark-origin",
  "carne-asada-fries--v-heavy|filler_hosted": "tale:carne-asada-fries-v-heavy-filler-hosted",
  "carne-asada-fries|filler_hosted": "tale:carne-asada-fries-v-heavy-filler-hosted",
  "carne-asada-fries|filler_hosted-woven-v1": "tale:carne-asada-fries-v-heavy-filler-hosted",
@@ -261,6 +278,8 @@ export const STORY_TALES: Record<string, string> = {
  "casa de oro|neighborhood_intro": "tale:casa-de-oro-neighborhood-intro",
  "casa de oro|neighborhood_intro (short cut)": "tale:casa-de-oro-neighborhood-intro",
  "casa de oro|neighborhood_intro_entry": "tale:casa-de-oro-neighborhood-intro",
+ "casa de oro|neighborhood_intro_greet": "tale:casa-de-oro-neighborhood-intro",
+ "casa de oro|neighborhood_intro_greet (short cut)": "tale:casa-de-oro-neighborhood-intro",
  "casino theatre|landmark_origin": "tale:casino-theatre-landmark-origin",
  "casino theatre|landmark_origin (short cut)": "tale:casino-theatre-landmark-origin",
  "castle park|neighborhood_intro": "tale:castle-park-neighborhood-intro",
@@ -312,6 +331,8 @@ export const STORY_TALES: Record<string, string> = {
  "chula vista|neighborhood_intro": "tale:chula-vista-neighborhood-intro",
  "chula vista|neighborhood_intro (short cut)": "tale:chula-vista-neighborhood-intro",
  "chula vista|neighborhood_intro_entry": "tale:chula-vista-neighborhood-intro",
+ "chula vista|neighborhood_intro_greet": "tale:chula-vista-neighborhood-intro",
+ "chula vista|neighborhood_intro_greet (short cut)": "tale:chula-vista-neighborhood-intro",
  "city heights|landmark_building": "tale:city-heights-landmark-building",
  "city heights|landmark_building (short cut)": "tale:city-heights-landmark-building",
  "city heights|landmark_cultural": "tale:city-heights-landmark-cultural",
@@ -328,6 +349,8 @@ export const STORY_TALES: Record<string, string> = {
  "clairemont|neighborhood_intro": "tale:clairemont-neighborhood-intro",
  "clairemont|neighborhood_intro (short cut)": "tale:clairemont-neighborhood-intro",
  "clairemont|neighborhood_intro_entry": "tale:clairemont-neighborhood-intro",
+ "clairemont|neighborhood_intro_greet": "tale:clairemont-neighborhood-intro",
+ "clairemont|neighborhood_intro_greet (short cut)": "tale:clairemont-neighborhood-intro",
  "claude and edna bradley woolman / alexander schreiber house|landmark_origin": "tale:claude-and-edna-bradley-woolman-alexander-schreiber-house-landmark-origin",
  "claude and edna bradley woolman / alexander schreiber house|landmark_origin (short cut)": "tale:claude-and-edna-bradley-woolman-alexander-schreiber-house-landmark-origin",
  "clawson jones rental|landmark_origin": "tale:clawson-jones-rental-landmark-origin",
@@ -337,6 +360,8 @@ export const STORY_TALES: Record<string, string> = {
  "college area|neighborhood_intro": "tale:college-area-neighborhood-intro",
  "college area|neighborhood_intro (short cut)": "tale:college-area-neighborhood-intro",
  "college area|neighborhood_intro_entry": "tale:college-area-neighborhood-intro",
+ "college area|neighborhood_intro_greet": "tale:college-area-neighborhood-intro",
+ "college area|neighborhood_intro_greet (short cut)": "tale:college-area-neighborhood-intro",
  "combination store|landmark_origin": "tale:combination-store-landmark-origin",
  "combination store|landmark_origin (short cut)": "tale:combination-store-landmark-origin",
  "convair kearny mesa plant|landmark_building": "tale:convair-kearny-mesa-plant-landmark-building",
@@ -394,6 +419,8 @@ export const STORY_TALES: Record<string, string> = {
  "del cerro|neighborhood_intro": "tale:del-cerro-neighborhood-intro",
  "del cerro|neighborhood_intro (short cut)": "tale:del-cerro-neighborhood-intro",
  "del cerro|neighborhood_intro_entry": "tale:del-cerro-neighborhood-intro",
+ "del cerro|neighborhood_intro_greet": "tale:del-cerro-neighborhood-intro",
+ "del cerro|neighborhood_intro_greet (short cut)": "tale:del-cerro-neighborhood-intro",
  "del mar mesa|neighborhood_intro": "tale:del-mar-mesa-neighborhood-intro",
  "del mar mesa|neighborhood_intro_greet": "tale:del-mar-mesa-neighborhood-intro",
  "del mar mesa|neighborhood_intro_greet (short cut)": "tale:del-mar-mesa-neighborhood-intro",
@@ -434,6 +461,8 @@ export const STORY_TALES: Record<string, string> = {
  "downtown mammoth|landmark_surroundings (short cut)": "tale:downtown-mammoth-landmark-surroundings",
  "downtown san diego|neighborhood_intro": "tale:downtown-san-diego-neighborhood-intro",
  "downtown san diego|neighborhood_intro (short cut)": "tale:downtown-san-diego-neighborhood-intro",
+ "downtown san diego|neighborhood_intro_greet": "tale:downtown-san-diego-neighborhood-intro",
+ "downtown san diego|neighborhood_intro_greet (short cut)": "tale:downtown-san-diego-neighborhood-intro",
  "dr asa and agnes churchill spec house|landmark_origin": "tale:dr-asa-and-agnes-churchill-spec-house-landmark-origin",
  "dr asa and agnes churchill spec house|landmark_origin (short cut)": "tale:dr-asa-and-agnes-churchill-spec-house-landmark-origin",
  "dream theatre|landmark_origin": "tale:dream-theatre-landmark-origin",
@@ -454,6 +483,8 @@ export const STORY_TALES: Record<string, string> = {
  "eastlake|neighborhood_intro": "tale:eastlake-neighborhood-intro",
  "eastlake|neighborhood_intro (short cut)": "tale:eastlake-neighborhood-intro",
  "eastlake|neighborhood_intro_entry": "tale:eastlake-neighborhood-intro",
+ "eastlake|neighborhood_intro_greet": "tale:eastlake-neighborhood-intro",
+ "eastlake|neighborhood_intro_greet (short cut)": "tale:eastlake-neighborhood-intro",
  "ecke poinsettia ranches|landmark_origin": "tale:ecke-poinsettia-ranches-landmark-origin",
  "edgemoor barn|landmark_origin": "tale:edgemoor-barn-landmark-origin",
  "edgemoor barn|landmark_people": "tale:edgemoor-barn-landmark-origin",
@@ -468,6 +499,8 @@ export const STORY_TALES: Record<string, string> = {
  "el cajon|neighborhood_intro": "tale:el-cajon-neighborhood-intro",
  "el cajon|neighborhood_intro (short cut)": "tale:el-cajon-neighborhood-intro",
  "el cajon|neighborhood_intro_entry": "tale:el-cajon-neighborhood-intro",
+ "el cajon|neighborhood_intro_greet": "tale:el-cajon-neighborhood-intro",
+ "el cajon|neighborhood_intro_greet (short cut)": "tale:el-cajon-neighborhood-intro",
  "el camino real (carlsbad) east: segment 2|corridor": "tale:el-camino-real-carlsbad-east-segment-2-corridor",
  "el camino real (carlsbad) west: segment 2|corridor": "tale:el-camino-real-carlsbad-east-segment-2-corridor",
  "el campo santo cemetery|landmark_cultural": "tale:el-campo-santo-cemetery-landmark-cultural",
@@ -512,10 +545,14 @@ export const STORY_TALES: Record<string, string> = {
  "escondido|neighborhood_intro": "tale:escondido-neighborhood-intro",
  "escondido|neighborhood_intro (short cut)": "tale:escondido-neighborhood-intro",
  "escondido|neighborhood_intro_entry": "tale:escondido-neighborhood-intro",
+ "escondido|neighborhood_intro_greet": "tale:escondido-neighborhood-intro",
+ "escondido|neighborhood_intro_greet (short cut)": "tale:escondido-neighborhood-intro",
  "fairbanks ranch|neighborhood_intro": "tale:fairbanks-ranch-neighborhood-intro",
  "fairbanks ranch|neighborhood_intro_entry": "tale:fairbanks-ranch-neighborhood-intro",
  "fallbrook|neighborhood_intro": "tale:fallbrook-neighborhood-intro",
  "fallbrook|neighborhood_intro (short cut)": "tale:fallbrook-neighborhood-intro",
+ "fallbrook|neighborhood_intro_greet": "tale:fallbrook-neighborhood-intro",
+ "fallbrook|neighborhood_intro_greet (short cut)": "tale:fallbrook-neighborhood-intro",
  "fedmart-to-price-club|filler_hosted": "tale:fedmart-to-price-club-filler-hosted",
  "fedmart|landmark_origin": "tale:fedmart-to-price-club-filler-hosted",
  "filipino navy families|landmark_cultural": "tale:filipino-navy-families-landmark-cultural",
@@ -568,6 +605,8 @@ export const STORY_TALES: Record<string, string> = {
  "friendship park|landmark_surroundings-woven-v1": "tale:friendship-park-landmark-surroundings",
  "gaslamp quarter|neighborhood_intro": "tale:gaslamp-quarter-neighborhood-intro",
  "gaslamp quarter|neighborhood_intro_entry": "tale:gaslamp-quarter-neighborhood-intro",
+ "gaslamp quarter|neighborhood_intro_greet": "tale:gaslamp-quarter-neighborhood-intro",
+ "gaslamp quarter|neighborhood_intro_greet (short cut)": "tale:gaslamp-quarter-neighborhood-intro",
  "geisel library|landmark_building": "tale:geisel-library-landmark-building",
  "geisel library|landmark_building-woven-v1": "tale:geisel-library-landmark-building",
  "genesee ave east: segment 2|corridor": "tale:genesee-ave-east-segment-2-corridor",
@@ -627,6 +666,8 @@ export const STORY_TALES: Record<string, string> = {
  "grant hill|neighborhood_intro_greet-woven-v1": "tale:grant-hill-neighborhood-intro",
  "grantville|neighborhood_intro": "tale:grantville-neighborhood-intro",
  "grantville|neighborhood_intro_entry": "tale:grantville-neighborhood-intro",
+ "grantville|neighborhood_intro_greet": "tale:grantville-neighborhood-intro",
+ "grantville|neighborhood_intro_greet (short cut)": "tale:grantville-neighborhood-intro",
  "grossmont center|landmark_building": "tale:grossmont-center-landmark-building",
  "grossmont center|landmark_building (short cut)": "tale:grossmont-center-landmark-building",
  "grossmont center|landmark_building-woven-v1": "tale:grossmont-center-landmark-building",
@@ -639,7 +680,6 @@ export const STORY_TALES: Record<string, string> = {
  "grossmont hospital|landmark_origin (short cut)": "tale:grossmont-hospital-landmark-origin",
  "harry and eva hill house|landmark_origin": "tale:harry-and-eva-hill-house-landmark-origin",
  "harry and eva hill house|landmark_origin-woven-v1": "tale:harry-and-eva-hill-house-landmark-origin",
- "hatfield-the-rainmaker|filler_hosted": "tale:hatfield-the-rainmaker-filler-hosted",
  "heilman brothers spec house #1|landmark_origin": "tale:heilman-brothers-spec-house-1-landmark-origin",
  "heilman brothers spec house #1|landmark_origin (short cut)": "tale:heilman-brothers-spec-house-1-landmark-origin",
  "heilman villas|landmark_origin": "tale:heilman-villas-landmark-origin",
@@ -665,6 +705,9 @@ export const STORY_TALES: Record<string, string> = {
  "highland ave east: segment 2|corridor": "tale:highland-ave-east-segment-2-corridor",
  "highland ave west: segment 1|corridor": "tale:highland-ave-east-segment-1-corridor",
  "highland ave west: segment 2|corridor": "tale:highland-ave-east-segment-2-corridor",
+ "hillcrest|neighborhood_intro": "tale:hillcrest-neighborhood-intro",
+ "hillcrest|neighborhood_intro_greet": "tale:hillcrest-neighborhood-intro",
+ "hillcrest|neighborhood_intro_greet (short cut)": "tale:hillcrest-neighborhood-intro",
  "hodads|landmark_origin": "tale:hodads-landmark-origin",
  "hodads|landmark_people": "tale:hodads-landmark-origin",
  "holzwasser-walker scoot building and owl drug building|landmark_origin": "tale:holzwasser-walker-scoot-building-and-owl-drug-building-landmark-origin",
@@ -705,8 +748,8 @@ export const STORY_TALES: Record<string, string> = {
  "i-15 north: hidden meadows to bonsall|corridor-woven-v1": "tale:i-15-north-hidden-meadows-to-bonsall-corridor",
  "i-15 north: marine corps air station miramar to scripps ranch|corridor": "tale:i-15-north-marine-corps-air-station-miramar-to-scripps-ranch-corridor",
  "i-15 north: marine corps air station miramar to scripps ranch|corridor (short cut)": "tale:i-15-north-marine-corps-air-station-miramar-to-scripps-ranch-corridor",
- "i-15 north: mission valley to tierrasanta|corridor": "tale:beth-sarim-landmark-origin",
- "i-15 north: mission valley to tierrasanta|corridor (short cut)": "tale:beth-sarim-landmark-origin",
+ "i-15 north: mission valley to tierrasanta|corridor": "tale:i-15-north-mission-valley-to-tierrasanta-corridor",
+ "i-15 north: mission valley to tierrasanta|corridor (short cut)": "tale:i-15-north-mission-valley-to-tierrasanta-corridor",
  "i-15 north: rainbow to county line|corridor": "tale:i-15-north-rainbow-to-county-line-corridor",
  "i-15 north: rancho bernardo to escondido|corridor": "tale:i-15-north-rancho-bernardo-to-escondido-corridor",
  "i-15 north: rancho bernardo to escondido|corridor (short cut)": "tale:i-15-north-rancho-bernardo-to-escondido-corridor",
@@ -759,7 +802,6 @@ export const STORY_TALES: Record<string, string> = {
  "i-15 south: mission valley to city heights|corridor-2": "tale:i-15-south-mission-valley-to-city-heights-corridor-2",
  "i-15 south: mission valley to city heights|corridor-woven-v1": "tale:i-15-south-mission-valley-to-city-heights-corridor",
  "i-15 south: north escondido to escondido|corridor": "tale:i-15-north-escondido-to-north-escondido-corridor",
- "i-15 south: north escondido to escondido|corridor-2": "tale:i-15-north-san-pasqual-valley-to-escondido-sr-78-corridor",
  "i-15 south: rainbow to fallbrook|corridor": "tale:fallbrook-neighborhood-intro",
  "i-15 south: rainbow to fallbrook|corridor-woven-v1": "tale:fallbrook-neighborhood-intro",
  "i-15 south: rancho bernardo to rancho penasquitos|corridor": "tale:i-15-south-rancho-bernardo-to-rancho-penasquitos-corridor",
@@ -785,9 +827,9 @@ export const STORY_TALES: Record<string, string> = {
  "i-15 south: through scripps ranch|corridor": "tale:i-15-south-through-scripps-ranch-corridor",
  "i-15 south: through scripps ranch|corridor (short cut)": "tale:i-15-south-through-scripps-ranch-corridor",
  "i-15 south: through scripps ranch|corridor-woven-v1": "tale:i-15-south-through-scripps-ranch-corridor",
- "i-15 south: tierrasanta to mission valley|corridor": "tale:beth-sarim-landmark-origin",
- "i-15 south: tierrasanta to mission valley|corridor (short cut)": "tale:beth-sarim-landmark-origin",
- "i-15 south: tierrasanta to mission valley|corridor-woven-v1": "tale:beth-sarim-landmark-origin",
+ "i-15 south: tierrasanta to mission valley|corridor": "tale:i-15-north-mission-valley-to-tierrasanta-corridor",
+ "i-15 south: tierrasanta to mission valley|corridor (short cut)": "tale:i-15-north-mission-valley-to-tierrasanta-corridor",
+ "i-15 south: tierrasanta to mission valley|corridor-woven-v1": "tale:i-15-north-mission-valley-to-tierrasanta-corridor",
  "i-5 north: barrio logan to downtown|corridor": "tale:i-5-north-barrio-logan-to-downtown-corridor",
  "i-5 north: barrio logan to downtown|corridor (short cut)": "tale:i-5-north-barrio-logan-to-downtown-corridor",
  "i-5 north: barrio logan to downtown|corridor-3": "tale:i-5-north-barrio-logan-to-downtown-corridor-3",
@@ -892,7 +934,6 @@ export const STORY_TALES: Record<string, string> = {
  "i-5 south: mission hills to downtown|corridor": "tale:i-5-north-downtown-to-mission-hills-corridor",
  "i-5 south: mission hills to downtown|corridor-woven-v1": "tale:i-5-north-downtown-to-mission-hills-corridor",
  "i-5 south: national city to chula vista|corridor": "tale:i-5-south-national-city-to-chula-vista-corridor",
- "i-5 south: national city to chula vista|corridor-2": "tale:hatfield-the-rainmaker-filler-hosted",
  "i-5 south: national city to chula vista|corridor-woven-v1": "tale:i-5-south-national-city-to-chula-vista-corridor",
  "i-5 south: oceanside to carlsbad|corridor": "tale:i-5-south-oceanside-to-carlsbad-corridor",
  "i-5 south: oceanside to carlsbad|corridor-woven-v1": "tale:i-5-south-oceanside-to-carlsbad-corridor",
@@ -1031,6 +1072,8 @@ export const STORY_TALES: Record<string, string> = {
  "imperial ave west: segment 2|corridor (short cut)": "tale:imperial-ave-west-segment-2-corridor",
  "imperial beach|neighborhood_intro": "tale:imperial-beach-neighborhood-intro",
  "imperial beach|neighborhood_intro_entry": "tale:imperial-beach-neighborhood-intro",
+ "imperial beach|neighborhood_intro_greet": "tale:imperial-beach-neighborhood-intro",
+ "imperial beach|neighborhood_intro_greet (short cut)": "tale:imperial-beach-neighborhood-intro",
  "independent order of odd fellows building|landmark_origin": "tale:independent-order-of-odd-fellows-building-landmark-origin",
  "independent order of odd fellows building|landmark_origin (short cut)": "tale:independent-order-of-odd-fellows-building-landmark-origin",
  "ingle building|landmark_origin": "tale:ingle-building-landmark-origin",
@@ -1113,6 +1156,8 @@ export const STORY_TALES: Record<string, string> = {
  "kensington|neighborhood_intro": "tale:kensington-neighborhood-intro",
  "kensington|neighborhood_intro (short cut)": "tale:kensington-neighborhood-intro",
  "kensington|neighborhood_intro_entry": "tale:kensington-neighborhood-intro",
+ "kensington|neighborhood_intro_greet": "tale:kensington-neighborhood-intro",
+ "kensington|neighborhood_intro_greet (short cut)": "tale:kensington-neighborhood-intro",
  "kit carson|landmark_people": "tale:kit-carson-landmark-people",
  "kuchamaa|landmark_event": "tale:kuchamaa-landmark-event",
  "kuchamaa|landmark_origin": "tale:kuchamaa-landmark-event",
@@ -1201,6 +1246,8 @@ export const STORY_TALES: Record<string, string> = {
  "lemon grove|landmark_event": "tale:lemon-grove-citrus-colony-landmark-cultural",
  "lemon grove|neighborhood_intro": "tale:lemon-grove-citrus-colony-landmark-cultural",
  "lemon grove|neighborhood_intro (short cut)": "tale:lemon-grove-citrus-colony-landmark-cultural",
+ "lemon grove|neighborhood_intro_greet": "tale:lemon-grove-citrus-colony-landmark-cultural",
+ "lemon grove|neighborhood_intro_greet (short cut)": "tale:lemon-grove-citrus-colony-landmark-cultural",
  "leo carrillo ranch historic park|landmark_origin": "tale:leo-carrillo-ranch-historic-park-landmark-origin",
  "leo carrillo ranch historic park|landmark_people": "tale:leo-carrillo-ranch-historic-park-landmark-origin",
  "leonard and helga johnson house|landmark_origin": "tale:leonard-and-helga-johnson-house-landmark-origin",
@@ -1212,6 +1259,8 @@ export const STORY_TALES: Record<string, string> = {
  "leucadia|neighborhood_intro": "tale:leucadia-neighborhood-intro",
  "leucadia|neighborhood_intro (short cut)": "tale:leucadia-neighborhood-intro",
  "leucadia|neighborhood_intro_entry": "tale:leucadia-neighborhood-intro",
+ "leucadia|neighborhood_intro_greet": "tale:leucadia-neighborhood-intro",
+ "leucadia|neighborhood_intro_greet (short cut)": "tale:leucadia-neighborhood-intro",
  "levi and hannah lindskoog spec house #1|landmark_origin": "tale:levi-and-hannah-lindskoog-spec-house-1-landmark-origin",
  "levi and hannah lindskoog spec house #1|landmark_origin (short cut)": "tale:levi-and-hannah-lindskoog-spec-house-1-landmark-origin",
  "lewis and annie dodge spec house #1|landmark_origin": "tale:lewis-and-annie-dodge-spec-house-1-landmark-origin",
@@ -1221,6 +1270,8 @@ export const STORY_TALES: Record<string, string> = {
  "liberty station|landmark_origin-woven-v1": "tale:liberty-station-landmark-origin",
  "liberty station|neighborhood_intro": "tale:liberty-station-neighborhood-intro",
  "liberty station|neighborhood_intro_entry": "tale:liberty-station-neighborhood-intro",
+ "liberty station|neighborhood_intro_greet": "tale:liberty-station-neighborhood-intro",
+ "liberty station|neighborhood_intro_greet (short cut)": "tale:liberty-station-neighborhood-intro",
  "lincoln hotel|landmark_origin": "tale:lincoln-hotel-landmark-origin",
  "lincoln hotel|landmark_origin (short cut)": "tale:lincoln-hotel-landmark-origin",
  "lincoln hotel|landmark_origin-woven-v1": "tale:lincoln-hotel-landmark-origin",
@@ -1229,6 +1280,8 @@ export const STORY_TALES: Record<string, string> = {
  "lincoln park|neighborhood_intro_entry": "tale:i-805-north-national-city-to-lincoln-park-corridor",
  "linda vista|neighborhood_intro": "tale:linda-vista-neighborhood-intro",
  "linda vista|neighborhood_intro_entry": "tale:linda-vista-neighborhood-intro",
+ "linda vista|neighborhood_intro_greet": "tale:linda-vista-neighborhood-intro",
+ "linda vista|neighborhood_intro_greet (short cut)": "tale:linda-vista-neighborhood-intro",
  "lindo lake|landmark_cultural": "tale:lindo-lake-landmark-cultural",
  "lindo lake|landmark_cultural-woven-v1": "tale:lindo-lake-landmark-cultural",
  "lindo lake|landmark_origin": "tale:lindo-lake-landmark-origin",
@@ -1238,6 +1291,8 @@ export const STORY_TALES: Record<string, string> = {
  "little italy|neighborhood_intro": "tale:little-italy-neighborhood-intro",
  "little italy|neighborhood_intro (short cut)": "tale:little-italy-neighborhood-intro",
  "little italy|neighborhood_intro_entry": "tale:little-italy-neighborhood-intro",
+ "little italy|neighborhood_intro_greet": "tale:little-italy-neighborhood-intro",
+ "little italy|neighborhood_intro_greet (short cut)": "tale:little-italy-neighborhood-intro",
  "living coast discovery center|landmark_origin": "tale:i-805-north-chula-vista-to-lincoln-park-corridor-3",
  "living coast discovery center|landmark_role": "tale:i-805-north-chula-vista-to-lincoln-park-corridor-3",
  "living coast discovery center|landmark_surroundings": "tale:i-805-north-chula-vista-to-lincoln-park-corridor-3",
@@ -1256,6 +1311,8 @@ export const STORY_TALES: Record<string, string> = {
  "logan heights|neighborhood_intro": "tale:logan-heights-neighborhood-intro",
  "logan heights|neighborhood_intro (short cut)": "tale:logan-heights-neighborhood-intro",
  "logan heights|neighborhood_intro_entry": "tale:logan-heights-neighborhood-intro",
+ "logan heights|neighborhood_intro_greet": "tale:logan-heights-neighborhood-intro",
+ "logan heights|neighborhood_intro_greet (short cut)": "tale:logan-heights-neighborhood-intro",
  "lolitas mexican food|landmark_cultural": "tale:lolitas-mexican-food-landmark-cultural",
  "lolitas mexican food|landmark_origin": "tale:lolitas-mexican-food-landmark-cultural",
  "lolitas mexican food|landmark_people": "tale:lolitas-mexican-food-landmark-cultural",
@@ -1288,6 +1345,8 @@ export const STORY_TALES: Record<string, string> = {
  "marian bear memorial park|landmark_surroundings": "tale:marian-bear-memorial-park-landmark-origin",
  "marina district|neighborhood_intro": "tale:marina-district-neighborhood-intro",
  "marina district|neighborhood_intro_entry": "tale:marina-district-neighborhood-intro",
+ "marina district|neighborhood_intro_greet": "tale:marina-district-neighborhood-intro",
+ "marina district|neighborhood_intro_greet (short cut)": "tale:marina-district-neighborhood-intro",
  "marine corps air station miramar|landmark_event": "tale:i-15-north-through-marine-corps-air-station-miramar-corridor-2",
  "marine corps air station miramar|landmark_origin": "tale:i-15-north-through-marine-corps-air-station-miramar-corridor-2",
  "marine corps air station miramar|landmark_origin-woven-v1": "tale:i-15-north-through-marine-corps-air-station-miramar-corridor-2",
@@ -1338,9 +1397,14 @@ export const STORY_TALES: Record<string, string> = {
  "mira mesa|landmark_people": "tale:mira-mesa-landmark-origin",
  "mira mesa|neighborhood_intro": "tale:mira-mesa-neighborhood-intro",
  "mira mesa|neighborhood_intro (short cut)": "tale:mira-mesa-neighborhood-intro",
+ "mira mesa|neighborhood_intro_greet": "tale:mira-mesa-neighborhood-intro",
+ "mira mesa|neighborhood_intro_greet (short cut)": "tale:mira-mesa-neighborhood-intro",
  "miramar ranch north|neighborhood_intro": "tale:miramar-ranch-north-neighborhood-intro",
  "miramar ranch north|neighborhood_intro (short cut)": "tale:miramar-ranch-north-neighborhood-intro",
  "miramar ranch north|neighborhood_intro_entry": "tale:miramar-ranch-north-neighborhood-intro",
+ "miramar|neighborhood_intro": "tale:miramar-neighborhood-intro",
+ "miramar|neighborhood_intro_greet": "tale:miramar-neighborhood-intro",
+ "miramar|neighborhood_intro_greet (short cut)": "tale:miramar-neighborhood-intro",
  "mission ave (oceanside) east: segment 1|corridor": "tale:americanization-school-landmark-origin",
  "mission ave (oceanside) west: segment 1|corridor": "tale:americanization-school-landmark-origin",
  "mission bay|landmark_origin": "tale:i-5-north-mission-bay-to-pacific-beach-corridor",
@@ -1351,18 +1415,25 @@ export const STORY_TALES: Record<string, string> = {
  "mission bay|neighborhood_intro_greet (short cut)": "tale:i-5-north-mission-bay-to-pacific-beach-corridor",
  "mission beach|landmark_origin": "tale:mission-beach-landmark-origin",
  "mission beach|neighborhood_intro": "tale:mission-beach-landmark-origin",
+ "mission beach|neighborhood_intro_greet": "tale:mission-beach-landmark-origin",
+ "mission beach|neighborhood_intro_greet (short cut)": "tale:mission-beach-landmark-origin",
  "mission brewery|landmark_origin": "tale:mission-brewery-landmark-origin",
  "mission brewery|landmark_origin (short cut)": "tale:mission-brewery-landmark-origin",
  "mission cliff gardens|landmark_origin": "tale:i-805-south-mission-valley-to-lincoln-park-corridor",
  "mission cliff gardens|landmark_origin (short cut)": "tale:i-805-south-mission-valley-to-lincoln-park-corridor",
+ "mission hills|neighborhood_intro": "tale:mission-hills-neighborhood-intro",
+ "mission hills|neighborhood_intro_greet": "tale:mission-hills-neighborhood-intro",
+ "mission hills|neighborhood_intro_greet (short cut)": "tale:mission-hills-neighborhood-intro",
  "mission san antonio de pala|landmark_origin": "tale:mission-san-antonio-de-pala-landmark-origin",
  "mission san antonio de pala|landmark_people": "tale:mission-san-antonio-de-pala-landmark-origin",
  "mission valley dairy belt|landmark_origin": "tale:mission-valley-dairy-belt-landmark-origin",
  "mission valley dairy belt|landmark_origin (short cut)": "tale:mission-valley-dairy-belt-landmark-origin",
  "mission valley|landmark_role": "tale:mission-valley-landmark-role",
  "mission valley|landmark_role (short cut)": "tale:mission-valley-landmark-role",
- "mission valley|neighborhood_intro": "tale:mission-valley-neighborhood-intro",
- "mission valley|neighborhood_intro (short cut)": "tale:mission-valley-neighborhood-intro",
+ "mission valley|neighborhood_intro": "tale:i-805-south-kearny-mesa-to-mission-valley-corridor",
+ "mission valley|neighborhood_intro (short cut)": "tale:i-805-south-kearny-mesa-to-mission-valley-corridor",
+ "mission valley|neighborhood_intro_greet": "tale:i-805-south-kearny-mesa-to-mission-valley-corridor",
+ "mission valley|neighborhood_intro_greet (short cut)": "tale:i-805-south-kearny-mesa-to-mission-valley-corridor",
  "montecito ranch house|landmark_origin": "tale:montecito-ranch-house-landmark-origin",
  "montecito ranch house|landmark_origin-woven-v1": "tale:montecito-ranch-house-landmark-origin",
  "montgomery-gibbs executive airport|landmark_origin": "tale:montgomery-gibbs-executive-airport-landmark-origin",
@@ -1404,6 +1475,8 @@ export const STORY_TALES: Record<string, string> = {
  "museum of us|landmark_role (short cut)": "tale:museum-of-us-landmark-role",
  "national city|neighborhood_intro": "tale:national-city-neighborhood-intro",
  "national city|neighborhood_intro (short cut)": "tale:national-city-neighborhood-intro",
+ "national city|neighborhood_intro_greet": "tale:national-city-neighborhood-intro",
+ "national city|neighborhood_intro_greet (short cut)": "tale:national-city-neighborhood-intro",
  "naval air station north island|landmark_role": "tale:naval-air-station-north-island-landmark-role",
  "naval air station north island|landmark_role-woven-v1": "tale:naval-air-station-north-island-landmark-role",
  "naval amphibious base coronado|landmark_event": "tale:naval-amphibious-base-coronado-landmark-event",
@@ -1437,6 +1510,8 @@ export const STORY_TALES: Record<string, string> = {
  "oak park|neighborhood_intro": "tale:oak-park-neighborhood-intro",
  "oak park|neighborhood_intro (short cut)": "tale:oak-park-neighborhood-intro",
  "oak park|neighborhood_intro_entry": "tale:oak-park-neighborhood-intro",
+ "oak park|neighborhood_intro_greet": "tale:oak-park-neighborhood-intro",
+ "oak park|neighborhood_intro_greet (short cut)": "tale:oak-park-neighborhood-intro",
  "ob rag|landmark_origin": "tale:ob-rag-landmark-origin",
  "ob rag|landmark_origin (short cut)": "tale:ob-rag-landmark-origin",
  "ocean beach|landmark_cultural": "tale:ocean-beach-landmark-cultural",
@@ -1444,6 +1519,8 @@ export const STORY_TALES: Record<string, string> = {
  "ocean beach|neighborhood_intro": "tale:ocean-beach-neighborhood-intro",
  "ocean beach|neighborhood_intro (short cut)": "tale:ocean-beach-neighborhood-intro",
  "ocean beach|neighborhood_intro_entry": "tale:ocean-beach-neighborhood-intro",
+ "ocean beach|neighborhood_intro_greet": "tale:ocean-beach-neighborhood-intro",
+ "ocean beach|neighborhood_intro_greet (short cut)": "tale:ocean-beach-neighborhood-intro",
  "ocean view hills|neighborhood_intro": "tale:ocean-view-hills-neighborhood-intro",
  "ocean view hills|neighborhood_intro (short cut)": "tale:ocean-view-hills-neighborhood-intro",
  "ocean view hills|neighborhood_intro_entry": "tale:ocean-view-hills-neighborhood-intro",
@@ -1458,6 +1535,8 @@ export const STORY_TALES: Record<string, string> = {
  "oceanside|neighborhood_intro": "tale:oceanside-neighborhood-intro",
  "oceanside|neighborhood_intro (short cut)": "tale:oceanside-neighborhood-intro",
  "oceanside|neighborhood_intro_entry": "tale:oceanside-neighborhood-intro",
+ "oceanside|neighborhood_intro_greet": "tale:oceanside-neighborhood-intro",
+ "oceanside|neighborhood_intro_greet (short cut)": "tale:oceanside-neighborhood-intro",
  "olaf wieghorst museum|landmark_origin": "tale:olaf-wieghorst-museum-landmark-origin",
  "olaf wieghorst museum|landmark_people": "tale:olaf-wieghorst-museum-landmark-origin",
  "old highway 80 west: segment 2|corridor": "tale:old-highway-80-west-segment-2-corridor",
@@ -1471,6 +1550,8 @@ export const STORY_TALES: Record<string, string> = {
  "old town|neighborhood_intro": "tale:old-town-neighborhood-intro",
  "old town|neighborhood_intro (short cut)": "tale:old-town-neighborhood-intro",
  "old town|neighborhood_intro_entry": "tale:old-town-neighborhood-intro",
+ "old town|neighborhood_intro_greet": "tale:old-town-neighborhood-intro",
+ "old town|neighborhood_intro_greet (short cut)": "tale:old-town-neighborhood-intro",
  "olivenhain|neighborhood_intro": "tale:olivenhain-neighborhood-intro",
  "olivenhain|neighborhood_intro (short cut)": "tale:olivenhain-neighborhood-intro",
  "olmstead building company spec house #1|landmark_origin": "tale:olmstead-building-company-spec-house-1-landmark-origin",
@@ -1490,6 +1571,9 @@ export const STORY_TALES: Record<string, string> = {
  "ortizs taco shop|landmark_origin-woven-v1": "tale:ortizs-taco-shop-landmark-origin",
  "otay mesa port of entry|landmark_recent": "tale:otay-mesa-port-of-entry-landmark-recent",
  "otay mesa port of entry|landmark_recent-woven-v1": "tale:otay-mesa-port-of-entry-landmark-recent",
+ "otay mesa|neighborhood_intro": "tale:otay-mesa-neighborhood-intro",
+ "otay mesa|neighborhood_intro_greet": "tale:otay-mesa-neighborhood-intro",
+ "otay mesa|neighborhood_intro_greet (short cut)": "tale:otay-mesa-neighborhood-intro",
  "otay ranch|neighborhood_intro": "tale:otay-ranch-neighborhood-intro",
  "otay ranch|neighborhood_intro_entry": "tale:otay-ranch-neighborhood-intro",
  "otay valley regional park|landmark_origin": "tale:otay-valley-regional-park-landmark-origin",
@@ -1500,6 +1584,8 @@ export const STORY_TALES: Record<string, string> = {
  "pacific beach|neighborhood_intro (short cut)": "tale:pacific-beach-neighborhood-intro",
  "pacific highlands ranch|neighborhood_intro": "tale:pacific-highlands-ranch-neighborhood-intro",
  "pacific highlands ranch|neighborhood_intro_entry": "tale:pacific-highlands-ranch-neighborhood-intro",
+ "pacific highlands ranch|neighborhood_intro_greet": "tale:pacific-highlands-ranch-neighborhood-intro",
+ "pacific highlands ranch|neighborhood_intro_greet (short cut)": "tale:pacific-highlands-ranch-neighborhood-intro",
  "pacific islander festival|landmark_event": "tale:pacific-islander-festival-landmark-event",
  "pacific islander festival|landmark_origin": "tale:pacific-islander-festival-landmark-event",
  "pacific islander festival|landmark_people": "tale:pacific-islander-festival-landmark-event",
@@ -1593,6 +1679,8 @@ export const STORY_TALES: Record<string, string> = {
  "ralph and agnes virden house|landmark_origin-woven-v1": "tale:ralph-and-agnes-virden-house-landmark-origin",
  "ramona|neighborhood_intro": "tale:ramona-neighborhood-intro",
  "ramona|neighborhood_intro (short cut)": "tale:ramona-neighborhood-intro",
+ "ramona|neighborhood_intro_greet": "tale:ramona-neighborhood-intro",
+ "ramona|neighborhood_intro_greet (short cut)": "tale:ramona-neighborhood-intro",
  "ranchita|neighborhood_intro": "tale:ranchita-neighborhood-intro",
  "ranchita|neighborhood_intro_entry": "tale:ranchita-neighborhood-intro",
  "rancho bernardo inn|landmark_origin": "tale:rancho-bernardo-inn-landmark-origin",
@@ -1601,6 +1689,8 @@ export const STORY_TALES: Record<string, string> = {
  "rancho bernardo|neighborhood_intro": "tale:i-15-south-escondido-to-rancho-bernardo-corridor",
  "rancho bernardo|neighborhood_intro (short cut)": "tale:i-15-south-escondido-to-rancho-bernardo-corridor",
  "rancho bernardo|neighborhood_intro_entry": "tale:i-15-south-escondido-to-rancho-bernardo-corridor",
+ "rancho bernardo|neighborhood_intro_greet": "tale:i-15-south-escondido-to-rancho-bernardo-corridor",
+ "rancho bernardo|neighborhood_intro_greet (short cut)": "tale:i-15-south-escondido-to-rancho-bernardo-corridor",
  "rancho del rey|neighborhood_intro": "tale:rancho-del-rey-neighborhood-intro",
  "rancho del rey|neighborhood_intro_entry": "tale:rancho-del-rey-neighborhood-intro",
  "rancho el cajon|landmark_origin": "tale:rancho-el-cajon-landmark-origin",
@@ -1633,6 +1723,8 @@ export const STORY_TALES: Record<string, string> = {
  "robinson-rose house|landmark_origin (short cut)": "tale:robinson-rose-house-landmark-origin",
  "rolando|neighborhood_intro": "tale:rolando-neighborhood-intro",
  "rolando|neighborhood_intro_entry": "tale:rolando-neighborhood-intro",
+ "rolando|neighborhood_intro_greet": "tale:rolando-neighborhood-intro",
+ "rolando|neighborhood_intro_greet (short cut)": "tale:rolando-neighborhood-intro",
  "rose canyon fault|landmark_origin": "tale:rose-canyon-fault-landmark-origin",
  "rose canyon fault|landmark_origin (short cut)": "tale:rose-canyon-fault-landmark-origin",
  "roy and anna ridgeway house|landmark_origin": "tale:roy-and-anna-ridgeway-house-landmark-origin",
@@ -1645,6 +1737,8 @@ export const STORY_TALES: Record<string, string> = {
  "s-2 west: segment 2|corridor-woven-v1": "tale:s-2-west-segment-2-corridor",
  "sabre springs|neighborhood_intro": "tale:sabre-springs-neighborhood-intro",
  "sabre springs|neighborhood_intro_entry": "tale:sabre-springs-neighborhood-intro",
+ "sabre springs|neighborhood_intro_greet": "tale:sabre-springs-neighborhood-intro",
+ "sabre springs|neighborhood_intro_greet (short cut)": "tale:sabre-springs-neighborhood-intro",
  "salk institute for biological studies|landmark_building": "tale:i-5-south-la-jolla-to-pacific-beach-corridor-3",
  "salk institute for biological studies|landmark_origin": "tale:i-5-south-la-jolla-to-pacific-beach-corridor-3",
  "salt-works-since-1871|filler_hosted": "tale:salt-works-since-1871-filler-hosted",
@@ -1684,6 +1778,7 @@ export const STORY_TALES: Record<string, string> = {
  "san diego flume|landmark_origin (short cut)": "tale:san-diego-flume-landmark-origin",
  "san diego hardware|landmark_origin": "tale:san-diego-hardware-landmark-origin",
  "san diego hardware|landmark_origin (short cut)": "tale:san-diego-hardware-landmark-origin",
+ "san diego miramar college|landmark_origin": "tale:i-15-north-marine-corps-air-station-miramar-to-scripps-ranch-corridor",
  "san diego model railroad museum|landmark_cultural": "tale:san-diego-model-railroad-museum-landmark-cultural",
  "san diego model railroad museum|landmark_cultural (short cut)": "tale:san-diego-model-railroad-museum-landmark-cultural",
  "san diego model railroad museum|landmark_origin": "tale:san-diego-model-railroad-museum-landmark-origin",
@@ -1738,6 +1833,8 @@ export const STORY_TALES: Record<string, string> = {
  "san luis rey|neighborhood_intro_entry": "tale:san-luis-rey-neighborhood-intro",
  "san marcos|neighborhood_intro": "tale:san-marcos-neighborhood-intro",
  "san marcos|neighborhood_intro_entry": "tale:san-marcos-neighborhood-intro",
+ "san marcos|neighborhood_intro_greet": "tale:san-marcos-neighborhood-intro",
+ "san marcos|neighborhood_intro_greet (short cut)": "tale:san-marcos-neighborhood-intro",
  "san onofre|landmark_event": "tale:san-onofre-landmark-event",
  "san onofre|landmark_event (short cut)": "tale:san-onofre-landmark-event",
  "san onofre|landmark_event-woven-v1": "tale:san-onofre-landmark-event",
@@ -1748,13 +1845,18 @@ export const STORY_TALES: Record<string, string> = {
  "san pasqual battlefield|landmark_origin": "tale:i-15-north-escondido-to-north-escondido-corridor-2",
  "san pasqual battlefield|landmark_origin-woven-v1": "tale:i-15-north-escondido-to-north-escondido-corridor-2",
  "san pasqual valley|landmark_event": "tale:i-15-north-escondido-to-north-escondido-corridor-2",
- "san pasqual valley|neighborhood_intro": "tale:san-pasqual-valley-neighborhood-intro",
- "san pasqual valley|neighborhood_intro (short cut)": "tale:san-pasqual-valley-neighborhood-intro",
+ "san pasqual valley|landmark_origin": "tale:san-pasqual-valley-landmark-origin",
+ "san pasqual valley|neighborhood_intro": "tale:san-pasqual-valley-landmark-origin",
+ "san pasqual valley|neighborhood_intro (short cut)": "tale:san-pasqual-valley-landmark-origin",
+ "san pasqual valley|neighborhood_intro_greet": "tale:san-pasqual-valley-landmark-origin",
+ "san pasqual valley|neighborhood_intro_greet (short cut)": "tale:san-pasqual-valley-landmark-origin",
  "san vicente dam and reservoir|landmark_event": "tale:san-vicente-dam-and-reservoir-landmark-event",
  "san vicente dam and reservoir|landmark_event-woven-v1": "tale:san-vicente-dam-and-reservoir-landmark-event",
  "san vicente dam and reservoir|landmark_origin": "tale:san-vicente-dam-and-reservoir-landmark-event",
  "san ysidro|neighborhood_intro": "tale:san-ysidro-neighborhood-intro",
  "san ysidro|neighborhood_intro_entry": "tale:san-ysidro-neighborhood-intro",
+ "san ysidro|neighborhood_intro_greet": "tale:san-ysidro-neighborhood-intro",
+ "san ysidro|neighborhood_intro_greet (short cut)": "tale:san-ysidro-neighborhood-intro",
  "santa ana winds|filler": "tale:santa-ana-winds-filler",
  "santa ana winds|filler_hosted": "tale:santa-ana-winds-filler",
  "santa fe depot|landmark_building": "tale:santa-fe-depot-landmark-building",
@@ -1790,6 +1892,9 @@ export const STORY_TALES: Record<string, string> = {
  "scripps institution of oceanography|landmark_origin": "tale:scripps-institution-of-oceanography-landmark-origin",
  "scripps institution of oceanography|landmark_people": "tale:scripps-institution-of-oceanography-landmark-origin",
  "scripps poway pkwy west: segment 2|corridor": "tale:poway-rd-east-segment-1-corridor",
+ "scripps ranch|neighborhood_intro": "tale:scripps-ranch-neighborhood-intro",
+ "scripps ranch|neighborhood_intro_greet": "tale:scripps-ranch-neighborhood-intro",
+ "scripps ranch|neighborhood_intro_greet (short cut)": "tale:scripps-ranch-neighborhood-intro",
  "sdpl california collection|landmark_cultural": "tale:sdpl-california-collection-landmark-cultural",
  "sdpl california collection|landmark_cultural (short cut)": "tale:sdpl-california-collection-landmark-cultural",
  "sdsu mission valley river park|landmark_recent": "tale:sdsu-mission-valley-river-park-landmark-recent",
@@ -1805,6 +1910,8 @@ export const STORY_TALES: Record<string, string> = {
  "serra mesa|neighborhood_intro": "tale:serra-mesa-neighborhood-intro",
  "serra mesa|neighborhood_intro (short cut)": "tale:serra-mesa-neighborhood-intro",
  "serra mesa|neighborhood_intro_entry": "tale:serra-mesa-neighborhood-intro",
+ "serra mesa|neighborhood_intro_greet": "tale:serra-mesa-neighborhood-intro",
+ "serra mesa|neighborhood_intro_greet (short cut)": "tale:serra-mesa-neighborhood-intro",
  "set here, shot elsewhere|filler": "tale:set-here-shot-elsewhere-filler",
  "set here, shot elsewhere|filler_hosted": "tale:set-here-shot-elsewhere-filler",
  "sewing factory|landmark_origin": "tale:sewing-factory-landmark-origin",
@@ -1820,6 +1927,8 @@ export const STORY_TALES: Record<string, string> = {
  "sherman heights historic district|landmark_origin (short cut)": "tale:sherman-heights-historic-district-landmark-origin",
  "sherman heights|neighborhood_intro": "tale:sherman-heights-neighborhood-intro",
  "sherman heights|neighborhood_intro_entry": "tale:sherman-heights-neighborhood-intro",
+ "sherman heights|neighborhood_intro_greet": "tale:sherman-heights-neighborhood-intro",
+ "sherman heights|neighborhood_intro_greet (short cut)": "tale:sherman-heights-neighborhood-intro",
  "si fox home|landmark_origin": "tale:si-fox-home-landmark-origin",
  "si fox home|landmark_origin (short cut)": "tale:si-fox-home-landmark-origin",
  "silver strand|landmark_event": "tale:silver-strand-landmark-event",
@@ -1846,6 +1955,8 @@ export const STORY_TALES: Record<string, string> = {
  "solana beach|neighborhood_intro": "tale:solana-beach-neighborhood-intro",
  "solana beach|neighborhood_intro (short cut)": "tale:solana-beach-neighborhood-intro",
  "solana beach|neighborhood_intro_entry": "tale:solana-beach-neighborhood-intro",
+ "solana beach|neighborhood_intro_greet": "tale:solana-beach-neighborhood-intro",
+ "solana beach|neighborhood_intro_greet (short cut)": "tale:solana-beach-neighborhood-intro",
  "sorrento hills|neighborhood_intro": "tale:sorrento-hills-neighborhood-intro",
  "sorrento hills|neighborhood_intro_entry": "tale:sorrento-hills-neighborhood-intro",
  "sorrento mesa|neighborhood_intro": "tale:sorrento-mesa-neighborhood-intro",
@@ -1857,6 +1968,8 @@ export const STORY_TALES: Record<string, string> = {
  "sorrento valley|neighborhood_intro": "tale:sorrento-valley-neighborhood-intro",
  "sorrento valley|neighborhood_intro (short cut)": "tale:sorrento-valley-neighborhood-intro",
  "sorrento valley|neighborhood_intro_entry": "tale:sorrento-valley-neighborhood-intro",
+ "sorrento valley|neighborhood_intro_greet": "tale:sorrento-valley-neighborhood-intro",
+ "sorrento valley|neighborhood_intro_greet (short cut)": "tale:sorrento-valley-neighborhood-intro",
  "souplantation-mourned--v-heavy|filler_hosted": "tale:souplantation-mourned-v-heavy-filler-hosted",
  "souplantation-mourned|filler_hosted": "tale:souplantation-mourned-v-heavy-filler-hosted",
  "souplantation|landmark_origin": "tale:souplantation-landmark-origin",
@@ -1871,14 +1984,20 @@ export const STORY_TALES: Record<string, string> = {
  "south oceanside|neighborhood_intro_entry": "tale:south-oceanside-neighborhood-intro",
  "south park|neighborhood_intro": "tale:south-park-neighborhood-intro",
  "south park|neighborhood_intro_entry": "tale:south-park-neighborhood-intro",
+ "south park|neighborhood_intro_greet": "tale:south-park-neighborhood-intro",
+ "south park|neighborhood_intro_greet (short cut)": "tale:south-park-neighborhood-intro",
  "southcrest|neighborhood_intro": "tale:southcrest-neighborhood-intro",
  "southcrest|neighborhood_intro (short cut)": "tale:southcrest-neighborhood-intro",
  "southcrest|neighborhood_intro_entry": "tale:southcrest-neighborhood-intro",
+ "southcrest|neighborhood_intro_greet": "tale:southcrest-neighborhood-intro",
+ "southcrest|neighborhood_intro_greet (short cut)": "tale:southcrest-neighborhood-intro",
  "spreckels organ pavilion|landmark_building": "tale:spreckels-organ-pavilion-landmark-building",
  "spreckels organ pavilion|landmark_origin": "tale:spreckels-organ-pavilion-landmark-building",
  "spring valley|neighborhood_intro": "tale:spring-valley-neighborhood-intro",
  "spring valley|neighborhood_intro (short cut)": "tale:spring-valley-neighborhood-intro",
  "spring valley|neighborhood_intro_entry": "tale:spring-valley-neighborhood-intro",
+ "spring valley|neighborhood_intro_greet": "tale:spring-valley-neighborhood-intro",
+ "spring valley|neighborhood_intro_greet (short cut)": "tale:spring-valley-neighborhood-intro",
  "sprinter|landmark_origin": "tale:sprinter-landmark-origin",
  "sprinter|landmark_origin-woven-v1": "tale:sprinter-landmark-origin",
  "spruce street suspension bridge|landmark_building": "tale:i-5-south-old-town-to-downtown-corridor-3",
@@ -2122,6 +2241,8 @@ export const STORY_TALES: Record<string, string> = {
  "talmadge|neighborhood_intro": "tale:talmadge-neighborhood-intro",
  "talmadge|neighborhood_intro (short cut)": "tale:talmadge-neighborhood-intro",
  "talmadge|neighborhood_intro_entry": "tale:talmadge-neighborhood-intro",
+ "talmadge|neighborhood_intro_greet": "tale:talmadge-neighborhood-intro",
+ "talmadge|neighborhood_intro_greet (short cut)": "tale:talmadge-neighborhood-intro",
  "taylor guitars|landmark_building": "tale:taylor-guitars-landmark-building",
  "taylor guitars|landmark_building-woven-v1": "tale:taylor-guitars-landmark-building",
  "taylor guitars|landmark_origin": "tale:taylor-guitars-landmark-building",
@@ -2350,6 +2471,8 @@ export const STORY_TALES: Record<string, string> = {
  "torrey pines state natural reserve|landmark_sports": "tale:torrey-pines-golf-course-landmark-sports",
  "torrey pines|neighborhood_intro": "tale:torrey-pines-neighborhood-intro",
  "torrey pines|neighborhood_intro_entry": "tale:torrey-pines-neighborhood-intro",
+ "torrey pines|neighborhood_intro_greet": "tale:torrey-pines-neighborhood-intro",
+ "torrey pines|neighborhood_intro_greet (short cut)": "tale:torrey-pines-neighborhood-intro",
  "tourmaline surfing park|landmark_sports": "tale:tourmaline-surfing-park-landmark-sports",
  "tourmaline surfing park|landmark_sports-woven-v1": "tale:tourmaline-surfing-park-landmark-sports",
  "tower records|landmark_cultural": "tale:tower-records-landmark-cultural",
@@ -2368,6 +2491,8 @@ export const STORY_TALES: Record<string, string> = {
  "university city|neighborhood_intro_greet (short cut)": "tale:university-city-neighborhood-intro",
  "university heights|neighborhood_intro": "tale:university-heights-neighborhood-intro",
  "university heights|neighborhood_intro_entry": "tale:university-heights-neighborhood-intro",
+ "university heights|neighborhood_intro_greet": "tale:university-heights-neighborhood-intro",
+ "university heights|neighborhood_intro_greet (short cut)": "tale:university-heights-neighborhood-intro",
  "university of san diego|landmark_origin": "tale:i-805-north-mission-valley-to-university-city-corridor-3",
  "uptown historic resources survey|landmark_origin": "tale:uptown-historic-resources-survey-landmark-origin",
  "uptown historic resources survey|landmark_origin (short cut)": "tale:uptown-historic-resources-survey-landmark-origin",
@@ -2380,9 +2505,13 @@ export const STORY_TALES: Record<string, string> = {
  "valencia park|neighborhood_intro": "tale:valencia-park-neighborhood-intro",
  "valencia park|neighborhood_intro (short cut)": "tale:valencia-park-neighborhood-intro",
  "valencia park|neighborhood_intro_entry": "tale:valencia-park-neighborhood-intro",
+ "valencia park|neighborhood_intro_greet": "tale:valencia-park-neighborhood-intro",
+ "valencia park|neighborhood_intro_greet (short cut)": "tale:valencia-park-neighborhood-intro",
  "valley center|neighborhood_intro": "tale:valley-center-neighborhood-intro",
  "valley center|neighborhood_intro (short cut)": "tale:valley-center-neighborhood-intro",
  "valley center|neighborhood_intro_entry": "tale:valley-center-neighborhood-intro",
+ "valley center|neighborhood_intro_greet": "tale:valley-center-neighborhood-intro",
+ "valley center|neighborhood_intro_greet (short cut)": "tale:valley-center-neighborhood-intro",
  "veterans museum at balboa park|landmark_origin": "tale:veterans-museum-at-balboa-park-landmark-origin",
  "veterans museum at balboa park|landmark_origin (short cut)": "tale:veterans-museum-at-balboa-park-landmark-origin",
  "viejas band|landmark_event": "tale:barona-band-landmark-role",
@@ -2391,6 +2520,8 @@ export const STORY_TALES: Record<string, string> = {
  "villa montezuma|landmark_building (short cut)": "tale:villa-montezuma-landmark-building",
  "vista|neighborhood_intro": "tale:vista-neighborhood-intro",
  "vista|neighborhood_intro (short cut)": "tale:vista-neighborhood-intro",
+ "vista|neighborhood_intro_greet": "tale:vista-neighborhood-intro",
+ "vista|neighborhood_intro_greet (short cut)": "tale:vista-neighborhood-intro",
  "walter munk|landmark_people": "tale:munk-and-the-surf-forecast-that-timed-d-day-filler-hosted",
  "warner springs|neighborhood_intro": "tale:warner-springs-neighborhood-intro",
  "warner springs|neighborhood_intro_entry": "tale:warner-springs-neighborhood-intro",
@@ -2478,8 +2609,8 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:balboa-park-landmark-cultural": "Balboa Park (movable, challenges, escalating)",
  "tale:balboa-park-landmark-recent": "Balboa Park (buskers, revamped, clogged)",
  "tale:balboa-park-landmark-role": "Balboa Park (duplicates, frameworks, deferred)",
- "tale:balboa-park-landmark-surroundings": "Balboa Park (petrified, scallop, mollusk)",
- "tale:balboa-park-neighborhood-intro": "Balboa Park (brushland, destroy, sledgehammers)",
+ "tale:balboa-park-landmark-surroundings": "Balboa Park (petrified, scallop, trenching)",
+ "tale:balboa-park-neighborhood-intro": "Balboa Park (fragrance, brushland, guaranteeing)",
  "tale:balboa-stadium-landmark-event": "Balboa Stadium (spiriting, liverpool, bang)",
  "tale:balboa-theatre-landmark-event": "Balboa Theatre (scored, increasingly, crosshairs)",
  "tale:balboa-theatre-landmark-origin": "Balboa Theatre (kung, drips, lighted)",
@@ -2490,33 +2621,34 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:banner-neighborhood-intro": "Banner (applications, miner, speck)",
  "tale:barona-band-landmark-role": "Barona Reservation (jointly, roadless, barona)",
  "tale:barrett-junction-neighborhood-intro": "Barrett Junction (heatwave, pomp, rein)",
- "tale:barrio-logan-neighborhood-intro": "Barrio Logan (solis, judo, brutish)",
- "tale:bay-ho-neighborhood-intro": "Bay Ho (domesticity, cleverest, contoured)",
- "tale:bay-park-neighborhood-intro": "Bay Park (defunct, guidelines, salaries)",
+ "tale:barrio-logan-neighborhood-intro": "Barrio Logan (solis, lowriders, mario)",
+ "tale:bay-ho-neighborhood-intro": "Bay Ho (domesticity, cleverest, lack)",
+ "tale:bay-park-neighborhood-intro": "Bay Park (defunct, guidelines, garbage)",
  "tale:bay-terraces-neighborhood-intro": "Bay Terraces (confuses, powerlines, cockpits)",
  "tale:bay-view-hotel-landmark-origin": "Bay View Hotel (mattress, multiplied, severing)",
  "tale:bazaar-del-mundo-landmark-origin": "Bazaar Del Mundo (mundo, ngel, bidder)",
  "tale:belmont-park-landmark-building": "Belmont Park (bents, corrosive, latticework)",
- "tale:belmont-park-landmark-event": "Belmont Park (graying, damaging, peddled)",
+ "tale:belmont-park-landmark-event": "Belmont Park (damaging, graying, peddled)",
  "tale:belmont-park-landmark-origin": "Belmont Park (amusements, dizzy, exhilarated)",
  "tale:berkeley-landmark-origin": "BERKELEY (superstructure, cinders, ferryboat)",
  "tale:bernardo-winery-landmark-cultural": "Bernardo Winery (cooperage, mutating, rooting)",
- "tale:beth-sarim-landmark-origin": "Beth Sarim (moses, patriarchs, rutherford)",
+ "tale:beth-sarim-landmark-origin": "Beth Sarim (jehovahs, rutherford, hebrew)",
  "tale:beth-sarim-house-of-the-princes-landmark-origin": "Beth-Sarim: House of the Princes (symbolically, retirements, braeburn)",
  "tale:bigger-than-two-states-filler": "Bigger than two states (rhode, delaware, font)",
  "tale:bijou-theatre-landmark-origin": "Bijou Theatre (bijou, interventions, acknowledges)",
  "tale:birch-aquarium-at-scripps-landmark-people": "Birch Aquarium at Scripps (irritated, loathed, misanthrope)",
  "tale:bird-rock-coffee-roasters-landmark-cultural": "Bird Rock Coffee Roasters (chuck, roaster, caffeine)",
- "tale:bird-rock-neighborhood-intro": "Bird Rock (cormorants, discovering, greening)",
+ "tale:bird-rock-neighborhood-intro": "Bird Rock (cormorants, greening, discovering)",
+ "tale:black-mountain-ranch-neighborhood-intro": "Black Mountain Ranch (insider, maas, santaluz)",
  "tale:blossom-valley-neighborhood-intro": "Blossom Valley (downshift, starry, blossom)",
  "tale:bonita-neighborhood-intro": "Bonita (oath, replanted, crosswalks)",
  "tale:bonsall-neighborhood-intro": "Bonsall (consuming, understands, affection)",
  "tale:born-to-burn-filler": "Born to burn (ceanothus, plainest, resprout)",
  "tale:borrego-springs-neighborhood-intro": "Borrego Springs (calcite, sonoran, milky)",
- "tale:bostonia-neighborhood-intro": "Bostonia (arsonists, cheekily, cuba)",
+ "tale:bostonia-neighborhood-intro": "Bostonia (phosphorus, rags, radicals)",
  "tale:botanical-building-landmark-origin": "Botanical Building (cycads, laths, orchids)",
  "tale:boulevard-neighborhood-intro": "Boulevard (barked, tierra, manzanita)",
- "tale:broadway-chula-vista-east-segment-2-corridor": "Broadway (Chula Vista) — segment 2 (EB) (avalanche, forcibly, converting)",
+ "tale:broadway-chula-vista-east-segment-2-corridor": "Broadway (Chula Vista) — segment 2 (EB) (avalanche, forcibly, suppliers)",
  "tale:broker-s-building-landmark-origin": "Broker's Building (mcdougal, wheeling, barnett)",
  "tale:brown-field-landmark-origin": "Brown Field Municipal Airport (melville, saltbush, snarled)",
  "tale:buang-ly-lands-on-the-midway-filler-hosted": "Buang-Ly lands on the Midway (buang, blindly, hueys)",
@@ -2539,7 +2671,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:camino-del-rio-mission-center-corridor-west-segment-2-corridor": "Camino del Rio / Mission Center corridor — segment 2 (WB) (consumerism, mergers, shuffled)",
  "tale:campo-neighborhood-intro": "Campo (lockett, regiments, railroading)",
  "tale:canebrake-neighborhood-intro": "Canebrake (canebrake, pollution, uninhabitable)",
- "tale:cardiff-by-the-sea-neighborhood-intro": "Cardiff-by-the-Sea (cullens, birmingham, burgundy)",
+ "tale:cardiff-by-the-sea-neighborhood-intro": "Cardiff-by-the-Sea (birmingham, cullen, wales)",
  "tale:carl-and-mary-lundquist-house-landmark-origin": "Carl and Mary Lundquist House (lundquist, shanty, fishermans)",
  "tale:carl-b-and-matilda-g-hays-spec-house-no-1-landmark-origin": "Carl B. and Matilda G. Hays Spec House No. 1 (matilda, hays, harlan)",
  "tale:carlsbad-dinosaur-landmark-event": "The Carlsbad Dinosaur (aletopelta, bivalves, bloated)",
@@ -2549,15 +2681,15 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:carmel-mountain-ranch-neighborhood-intro": "Carmel Mountain Ranch (workspace, contesting, stoney)",
  "tale:carmel-mountain-rd-east-segment-2-corridor": "Carmel Mountain Rd — segment 2 (EB) (curbed, imposed, matrix)",
  "tale:carmel-mountain-rd-west-segment-1-corridor": "Carmel Mountain Rd — segment 1 (WB) (connectors, tapping, template)",
- "tale:carmel-valley-landmark-origin": "Carmel Valley (nuns, mercy, antiseptic)",
+ "tale:carmel-valley-landmark-origin": "Carmel Valley (nuns, spreadsheet, mercy)",
  "tale:carne-asada-fries-v-heavy-filler-hosted": "Carne asada fries (sogginess, spinoff, crevice)",
  "tale:carter-house-landmark-origin": "Carter House (carter, modernizes, urge)",
  "tale:casa-de-bandini-landmark-origin": "Casa De Bandini (stocktons, gaiety, reoccupied)",
  "tale:casa-de-estudillo-landmark-origin": "Casa De Estudillo (alessandro, bullfights, dominguez)",
  "tale:casa-de-lopez-landmark-origin": "Casa de Lopez (larga, touristy, lopez)",
- "tale:casa-de-oro-neighborhood-intro": "Casa de Oro (aspersa, pest, boasted)",
+ "tale:casa-de-oro-neighborhood-intro": "Casa de Oro (aspersa, porter, rufus)",
  "tale:casino-theatre-landmark-origin": "Casino Theatre (passersby, collages, casino)",
- "tale:castle-park-neighborhood-intro": "Castle Park (learners, overseeing, rubs)",
+ "tale:castle-park-neighborhood-intro": "Castle Park (learners, overseeing, regal)",
  "tale:cecil-roper-house-landmark-origin": "Cecil Roper House (bygone, roper, cecil)",
  "tale:cedar-creek-falls-landmark-origin": "Cedar Creek Falls (punchbowl, related, saddleback)",
  "tale:cerutti-mastodon-site-landmark-event": "Cerutti Mastodon Site (anvils, denisovans, neanderthals)",
@@ -2571,20 +2703,20 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:children-s-pool-landmark-event": "Children's Pool (pups, pupping, correct)",
  "tale:chinese-laundry-landmark-origin": "Chinese Laundry (flatirons, footlights, exclusion)",
  "tale:chinese-mission-building-landmark-origin": "Chinese Mission Building (decidedly, railed, pubs)",
- "tale:chollas-creek-landmark-event": "Chollas Creek (floodwalls, sector, accelerates)",
+ "tale:chollas-creek-landmark-event": "Chollas Creek (floodwalls, accelerates, sandbags)",
  "tale:chollas-view-neighborhood-intro": "Chollas View (shouldered, toughest, partnering)",
  "tale:chula-vista-elite-athlete-training-center-landmark-event": "Chula Vista Elite Athlete Training Center (medals, stat, archers)",
  "tale:chula-vista-walrus-landmark-legends": "The Toothless Chula Vista Walrus (artful, delight, illicitly)",
- "tale:chula-vista-neighborhood-intro": "Chula Vista (southtown, industries, fiercer)",
+ "tale:chula-vista-neighborhood-intro": "Chula Vista (southtown, rationed, industries)",
  "tale:city-heights-landmark-building": "City Heights (weingart, teralta, sever)",
  "tale:city-heights-landmark-cultural": "City Heights (chiles, spiced, tunics)",
  "tale:city-heights-landmark-origin": "City Heights (righteous, righteousness, moralist)",
- "tale:city-heights-neighborhood-intro": "City Heights (ethiopian, suspending, carnitas)",
- "tale:clairemont-neighborhood-intro": "Clairemont (curvilinear, ridgemont, leaped)",
+ "tale:city-heights-neighborhood-intro": "City Heights (ethiopian, suspending, lids)",
+ "tale:clairemont-neighborhood-intro": "Clairemont (ridgemont, cameron, crowe)",
  "tale:claude-and-edna-bradley-woolman-alexander-schreiber-house-landmark-origin": "Claude & Edna Bradley Woolman / Alexander Schreiber House (edna, woolman, transformative)",
  "tale:clawson-jones-rental-landmark-origin": "Clawson Jones Rental (clawson, unexplained, jones)",
  "tale:coast-hwy-101-chain-south-segment-5-corridor": "Coast Hwy 101 chain — segment 5 (SB) (southbound, ashram, equal)",
- "tale:college-area-neighborhood-intro": "College Area (semester, massively, medians)",
+ "tale:college-area-neighborhood-intro": "College Area (semester, medians, subway)",
  "tale:combination-store-landmark-origin": "Combination Store (combining, outdo, refreshing)",
  "tale:convair-kearny-mesa-plant-landmark-building": "Convair Kearny Mesa Plant (nitrogen, bossart, karel)",
  "tale:convoy-pan-asian-cultural-district-landmark-cultural": "Convoy Pan Asian Cultural District (dumplings, ethnic, japantown)",
@@ -2607,7 +2739,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:david-a-and-emma-loebenstein-house-landmark-origin": "David A. and Emma Loebenstein House (loebenstein, conscious, myrtle)",
  "tale:dawn-patrol-filler": "Dawn patrol (commitments, reshuffles, moods)",
  "tale:defense-town-buildout-landmark-role": "The Defense-Town Buildout (homemaker, roadways, riveters)",
- "tale:del-cerro-neighborhood-intro": "Del Cerro (cerros, glints, cerro)",
+ "tale:del-cerro-neighborhood-intro": "Del Cerro (cerro, cerros, glints)",
  "tale:del-mar-mesa-neighborhood-intro": "Del Mar Mesa (sacrifices, landowners, encroaching)",
  "tale:del-mar-neighborhood-intro": "Del Mar (wildcatting, flashiest, doheny)",
  "tale:derby-pendleton-house-landmark-origin": "Derby-Pendleton House (upstanding, humorist, horatio)",
@@ -2619,27 +2751,27 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:downtown-avenue-renames-landmark-event": "Downtown's 1931 Avenue Renames (alphabetized, loudly, addressed)",
  "tale:downtown-el-cajon-landmark-cultural": "Downtown El Cajon (tonk, honky, tigris)",
  "tale:downtown-el-cajon-landmark-people": "Downtown El Cajon (dialects, jimmie, earnhardt)",
- "tale:downtown-mammoth-landmark-event": "Downtown Mammoth (deadlines, mammoth, columbian)",
+ "tale:downtown-mammoth-landmark-event": "Downtown Mammoth (deadlines, columbian, sockets)",
  "tale:downtown-mammoth-landmark-people": "Downtown Mammoth (calcium, jacketed, mover)",
  "tale:downtown-mammoth-landmark-surroundings": "Downtown Mammoth (metamorphosis, thrusts, rusting)",
- "tale:downtown-san-diego-neighborhood-intro": "Downtown San Diego (resurrecting, flophouses, greely)",
+ "tale:downtown-san-diego-neighborhood-intro": "Downtown San Diego (greely, nesmith, resurrecting)",
  "tale:dr-asa-and-agnes-churchill-spec-house-landmark-origin": "Dr. Asa and Agnes Churchill Spec House (churchills, inhabit, intuition)",
  "tale:dream-theatre-landmark-origin": "Dream Theatre (updating, paste, playhouses)",
- "tale:drinking-the-pacific-filler-hosted": "Drinking the Pacific (membranes, whiff, terramar)",
+ "tale:drinking-the-pacific-filler-hosted": "Drinking the Pacific (membranes, terramar, desalination)",
  "tale:duehn-st-john-residence-landmark-origin": "Duehn-St. John Residence (duehn, creed, remodel)",
  "tale:dulzura-neighborhood-intro": "Dulzura (gentleness, coddle, sentimentality)",
  "tale:earnest-hausen-and-james-hutchins-spec-house-1-landmark-origin": "Earnest Hausen and James Hutchins Spec House #1 (hausen, hutchins, swerve)",
  "tale:east-village-neighborhood-intro": "East Village (livery, diagonally, cropped)",
  "tale:eastlake-otay-ranch-landmark-origin": "Eastlake & Otay Ranch (transponder, allows, convinces)",
- "tale:eastlake-neighborhood-intro": "Eastlake (greenbelts, snakes, convincingly)",
+ "tale:eastlake-neighborhood-intro": "Eastlake (greenbelts, reconsider, waterside)",
  "tale:ecke-poinsettia-ranches-landmark-origin": "The Ecke Poinsettia Ranches (bushy, finicky, flor)",
  "tale:edgemoor-barn-landmark-origin": "Edgemoor Barn (dupee, edgemoor, hamlin)",
  "tale:egger-highlands-neighborhood-intro": "Egger Highlands (bivouacked, scabbards, saturn)",
  "tale:el-cajon-blvd-west-segment-3-corridor": "El Cajon Blvd — segment 3 (WB) (herb, lodges, franchise)",
  "tale:el-cajon-mountain-landmark-origin": "El Cajon Mountain (liters, sanest, swipe)",
  "tale:el-cajon-mountain-landmark-surroundings": "El Cajon Mountain (biologically, edging, hamstrings)",
- "tale:el-cajon-neighborhood-intro": "El Cajon (thermostat, muster, diverse)",
- "tale:el-camino-real-carlsbad-east-segment-2-corridor": "El Camino Real (Carlsbad) — segment 2 (EB) (wheelbarrow, lending, dove)",
+ "tale:el-cajon-neighborhood-intro": "El Cajon (thermostat, diverse, begs)",
+ "tale:el-camino-real-carlsbad-east-segment-2-corridor": "El Camino Real (Carlsbad) — segment 2 (EB) (wheelbarrow, dove, lending)",
  "tale:el-campo-santo-cemetery-landmark-cultural": "El Campo Santo Cemetery (shaved, unexplainable, penetrating)",
  "tale:el-campo-santo-cemetery-landmark-legends": "El Campo Santo Cemetery (discs, penetrating, gentlemen)",
  "tale:el-capitan-dam-and-reservoir-landmark-event": "El Capitan Dam & Reservoir (inundated, shovelful, embankment)",
@@ -2655,9 +2787,9 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:encinitas-blvd-west-segment-2-corridor": "Encinitas Blvd — segment 2 (WB) (bouquets, truckloads, greenhouses)",
  "tale:encinitas-neighborhood-intro": "Encinitas (paramahansa, swami, yogananda)",
  "tale:enrique-and-esperanza-aldrete-carl-b-hays-house-landmark-origin": "Enrique and Esperanza Aldrete/Carl B. Hays House (aldrete, enrique, esperanza)",
- "tale:escondido-neighborhood-intro": "Escondido (outgrow, outpace, sift)",
+ "tale:escondido-neighborhood-intro": "Escondido (outpace, sift, rinc)",
  "tale:fairbanks-ranch-neighborhood-intro": "Fairbanks Ranch (fairbanks, fixation, guardhouse)",
- "tale:fallbrook-neighborhood-intro": "Fallbrook (capra, oscar, documentary)",
+ "tale:fallbrook-neighborhood-intro": "Fallbrook (capra, oscar, filmmaker)",
  "tale:fedmart-to-price-club-filler-hosted": "FedMart to Price Club (fedmart, ousted, costco)",
  "tale:filipino-navy-families-landmark-cultural": "Filipino Navy Families (conservatories, provinces, vinegar)",
  "tale:filippis-pizza-grotto-landmark-building": "Filippi's Pizza Grotto (deli, stalactites, memorabilia)",
@@ -2666,7 +2798,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:first-baptist-church-annex-landmark-origin": "First Baptist Church Annex (baptist, rewires, ecclesiastical)",
  "tale:first-national-bank-building-landmark-origin": "First National Bank Building (cornerstones, depositors, paperweight)",
  "tale:fleet-science-center-landmark-event": "Fleet Science Center (planetarium, creutz, crooks)",
- "tale:fletcher-hills-neighborhood-intro": "Fletcher Hills (hideaways, appeal, drape)",
+ "tale:fletcher-hills-neighborhood-intro": "Fletcher Hills (hideaways, appeal, perches)",
  "tale:flinn-springs-neighborhood-intro": "Flinn Springs (signpost, flinn, deepens)",
  "tale:fonts-point-landmark-origin": "Font's Point (astrolabe, barrenness, lavender)",
  "tale:fonts-point-landmark-surroundings": "Font's Point (grazes, overestimated, sharpen)",
@@ -2680,7 +2812,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:friars-rd-east-segment-1-corridor": "Friars Rd — segment 1 (EB) (ballfield, ushering, prone)",
  "tale:friars-rd-west-segment-2-corridor": "Friars Rd — segment 2 (WB) (domesticate, heartbreak, tailgate)",
  "tale:friendship-park-landmark-surroundings": "Friendship Park (mesmerized, regard, westernmost)",
- "tale:gaslamp-quarter-neighborhood-intro": "Gaslamp Quarter (embarrassed, unfortunate, horrified)",
+ "tale:gaslamp-quarter-neighborhood-intro": "Gaslamp Quarter (mocked, embarrassed, unfortunate)",
  "tale:geisel-library-landmark-building": "Geisel Library (brutalism, shrink, structurally)",
  "tale:genesee-ave-east-segment-2-corridor": "Genesee Ave — segment 2 (EB) (genesee, towne, cloistered)",
  "tale:george-and-beatrice-bown-house-landmark-origin": "George and Beatrice Bown House (bown, beatrice, pursuing)",
@@ -2702,12 +2834,11 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:granite-country-filler": "Granite country (immensity, snugly, tremendous)",
  "tale:granite-hills-neighborhood-intro": "Granite Hills (backstreets, headcount, statistical)",
  "tale:grant-hill-neighborhood-intro": "Grant Hill (throne, veneer, ulysses)",
- "tale:grantville-neighborhood-intro": "Grantville (antietam, shiloh, straddling)",
+ "tale:grantville-neighborhood-intro": "Grantville (antietam, shiloh, horrors)",
  "tale:grossmont-center-landmark-building": "Grossmont Center (moat, megamalls, bunkers)",
  "tale:grossmont-center-landmark-origin": "Grossmont Center (instantaneous, hadn, bazaar)",
  "tale:grossmont-hospital-landmark-origin": "Grossmont Hospital (neonatal, ambulance, accountable)",
  "tale:harry-and-eva-hill-house-landmark-origin": "Harry and Eva Hill House (attractive, evas, devonshire)",
- "tale:hatfield-the-rainmaker-filler-hosted": "Hatfield the rainmaker (fraud, hatfields, mixture)",
  "tale:heilman-brothers-spec-house-1-landmark-origin": "Heilman Brothers Spec House #1 (cheaply, concentrations, skill)",
  "tale:heilman-villas-landmark-origin": "Heilman Villas (coromar, decoby, hollander)",
  "tale:helix-water-district-landmark-origin": "Helix Water District (swollen, identifying, offending)",
@@ -2719,13 +2850,14 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:heritage-park-victorian-village-landmark-origin": "Heritage Park Victorian Village (fanny, harney, samaritans)",
  "tale:highland-ave-east-segment-1-corridor": "Highland Ave — segment 1 (EB) (adventists, filthy, hydrotherapy)",
  "tale:highland-ave-east-segment-2-corridor": "Highland Ave — segment 2 (EB) (bazaars, woolworths, penney)",
+ "tale:hillcrest-neighborhood-intro": "Hillcrest (franciscos, castro, lgbtq)",
  "tale:hodads-landmark-origin": "Hodad's (tattooed, appetizing, lexi)",
  "tale:holzwasser-walker-scoot-building-and-owl-drug-building-landmark-origin": "Holzwasser-Walker Scoot Building and Owl Drug Building (earthier, holzwasser, drug)",
  "tale:horton-grand-hotel-landmark-origin": "Horton Grand Hotel (frankensteins, kahle, saddlery)",
- "tale:hotel-churchill-landmark-origin": "Hotel Churchill (castellated, ensuing, churchill)",
+ "tale:hotel-churchill-landmark-origin": "Hotel Churchill (castellated, churchill, steamships)",
  "tale:hotel-del-coronado-landmark-building": "Hotel del Coronado (rafts, overturned, tenon)",
  "tale:hotel-del-coronado-landmark-cultural": "Hotel del Coronado (inexplicable, inflicted, requested)",
- "tale:house-of-hospitality-landmark-origin": "House of Hospitality (resurrections, dreamscape, crumble)",
+ "tale:house-of-hospitality-landmark-origin": "House of Hospitality (resurrections, dreamscape, deteriorated)",
  "tale:house-of-pacific-relations-landmark-origin": "House of Pacific Relations (naivete, promote, representatives)",
  "tale:hubert-h-bancroft-ranchhouse-landmark-building": "Hubert H. Bancroft Ranchhouse (reminisce, stenographers, vacuuming)",
  "tale:hubert-h-bancroft-ranchhouse-landmark-origin": "Hubert H. Bancroft Ranchhouse (ghostwriters, indexed, assistants)",
@@ -2737,22 +2869,23 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:i-15-north-escondido-to-north-escondido-corridor": "I-15 North: Escondido to North Escondido (appellation, froehlich, kwal)",
  "tale:i-15-north-escondido-to-north-escondido-corridor-2": "I-15 North: Escondido to North Escondido (carbines, carson, horsemen)",
  "tale:i-15-north-hidden-meadows-to-bonsall-corridor": "I-15 North: Hidden Meadows to Bonsall (fairview, osgood, minister)",
- "tale:i-15-north-marine-corps-air-station-miramar-to-scripps-ranch-corridor": "I-15 North: Marine Corps Air Station Miramar to Scripps Ranch (rodders, hourglass, crackdown)",
+ "tale:i-15-north-marine-corps-air-station-miramar-to-scripps-ranch-corridor": "I-15 North: Marine Corps Air Station Miramar to Scripps Ranch (rodders, hourglass, educates)",
+ "tale:i-15-north-mission-valley-to-tierrasanta-corridor": "I-15 North: Mission Valley to Tierrasanta (graciously, miracles, await)",
  "tale:i-15-north-rainbow-to-county-line-corridor": "I-15 North: Rainbow to County Line (peebles, tricked, marshall)",
  "tale:i-15-north-rancho-bernardo-to-escondido-corridor": "I-15 North: Rancho Bernardo to Escondido (ribcage, impounded, carton)",
  "tale:i-15-north-rancho-penasquitos-to-rancho-bernardo-corridor": "I-15 North: Rancho Penasquitos to Rancho Bernardo (fuselages, surveillance, brainpower)",
- "tale:i-15-north-san-pasqual-valley-to-escondido-sr-78-corridor": "I-15 North: San Pasqual Valley to Escondido (SR-78) (puppets, condor, chick)",
+ "tale:i-15-north-san-pasqual-valley-to-escondido-sr-78-corridor": "I-15 North: San Pasqual Valley to Escondido (SR-78) (puppets, chick, condors)",
  "tale:i-15-north-scripps-ranch-to-rancho-penasquitos-corridor": "I-15 North: Scripps Ranch to Rancho Penasquitos (imperious, miramars, hellfire)",
  "tale:i-15-north-through-escondido-2-corridor": "I-15 North: Through Escondido (2) (expatriates, howl, inheritances)",
  "tale:i-15-north-through-fallbrook-2-corridor": "I-15 North: Through Fallbrook (2) (drowns, hates, shamelessly)",
- "tale:i-15-north-through-fallbrook-corridor": "I-15 North: Through Fallbrook (gallop, grooms, hurricane)",
+ "tale:i-15-north-through-fallbrook-corridor": "I-15 North: Through Fallbrook (grooms, hurricane, gallop)",
  "tale:i-15-north-through-hidden-meadows-corridor": "I-15 North: Through Hidden Meadows (cooperates, garnish, viper)",
  "tale:i-15-north-through-marine-corps-air-station-miramar-corridor": "I-15 North: Through Marine Corps Air Station Miramar (conscripted, flightline, realignment)",
  "tale:i-15-north-through-marine-corps-air-station-miramar-corridor-2": "I-15 North: Through Marine Corps Air Station Miramar (dogfighting, alarming, ratio)",
  "tale:i-15-north-through-rancho-bernardo-corridor": "I-15 North: Through Rancho Bernardo (witch, riverbeds, sunburnt)",
  "tale:i-15-north-tierrasanta-to-marine-corps-air-station-miramar-corridor": "I-15 North: Tierrasanta to Marine Corps Air Station Miramar (disposal, injuring, talkers)",
  "tale:i-15-south-escondido-sr-78-to-escondido-corridor": "I-15 South: Escondido (SR-78) to Escondido (charlotta, discretion, yellowed)",
- "tale:i-15-south-escondido-to-rancho-bernardo-corridor": "I-15 South: Escondido to Rancho Bernardo (innovators, lassoing, hubris)",
+ "tale:i-15-south-escondido-to-rancho-bernardo-corridor": "I-15 South: Escondido to Rancho Bernardo (innovators, utopia, lassoing)",
  "tale:i-15-south-hidden-meadows-to-escondido-corridor": "I-15 South: Hidden Meadows to Escondido (combust, northumberland, dene)",
  "tale:i-15-south-mission-valley-to-city-heights-corridor": "I-15 South: Mission Valley to City Heights (funniest, ascending, eliminate)",
  "tale:i-15-south-mission-valley-to-city-heights-corridor-2": "I-15 South: Mission Valley to City Heights (badgered, implosion, preseason)",
@@ -2768,12 +2901,12 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:i-5-north-barrio-logan-to-downtown-corridor": "I-5 North: Barrio Logan to Downtown (capitalized, squinted, gwynn)",
  "tale:i-5-north-barrio-logan-to-downtown-corridor-3": "I-5 North: Barrio Logan to Downtown (doubters, forgives, pantoja)",
  "tale:i-5-north-camp-pendleton-to-las-pulgas-corridor": "I-5 North: Camp Pendleton to Las Pulgas (upkeep, pulgas, marco)",
- "tale:i-5-north-camp-pendleton-to-oceanside-corridor": "I-5 North: Camp Pendleton to Oceanside (myers, andrew, unpack)",
+ "tale:i-5-north-camp-pendleton-to-oceanside-corridor": "I-5 North: Camp Pendleton to Oceanside (myers, andrew, plat)",
  "tale:i-5-north-camp-pendleton-to-san-onofre-corridor": "I-5 North: Camp Pendleton to San Onofre (airlift, humanitarian, sergeant)",
  "tale:i-5-north-carlsbad-to-palomar-airport-rd-corridor": "I-5 North: Carlsbad to Palomar Airport Rd (danish, legoland, ranunculus)",
  "tale:i-5-north-chula-vista-to-national-city-corridor": "I-5 North: Chula Vista to National City (mothballed, roundhouses, galveston)",
  "tale:i-5-north-downtown-to-mission-hills-corridor": "I-5 North: Downtown to Mission Hills (middletown, airliners, libre)",
- "tale:i-5-north-encinitas-to-la-costa-ave-corridor": "I-5 North: Encinitas to La Costa Ave (chasers, beacons, grandview)",
+ "tale:i-5-north-encinitas-to-la-costa-ave-corridor": "I-5 North: Encinitas to La Costa Ave (beacons, grandview, bohemians)",
  "tale:i-5-north-la-costa-ave-to-carlsbad-corridor": "I-5 North: La Costa Ave to Carlsbad (toothed, saber, carnivore)",
  "tale:i-5-north-la-jolla-to-north-la-jolla-corridor": "I-5 North: La Jolla to North La Jolla (genome, neuroscience, plowshares)",
  "tale:i-5-north-la-jolla-to-sorrento-valley-corridor": "I-5 North: La Jolla to Sorrento Valley (bioengineering, sequencing, slugs)",
@@ -2809,7 +2942,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:i-5-south-solana-beach-to-del-mar-corridor": "I-5 South: Solana Beach to Del Mar (fedoras, buddies, farmworker)",
  "tale:i-5-south-through-san-onofre-2-corridor": "I-5 South: Through San Onofre (2) (gigawatts, tsunami, installs)",
  "tale:i-5-south-through-san-onofre-corridor": "I-5 South: Through San Onofre (hawsh, panhe, seizing)",
- "tale:i-5-south-through-sorrento-valley-2-corridor": "I-5 South: Through Sorrento Valley (2) (peeking, puzzles, tokamak)",
+ "tale:i-5-south-through-sorrento-valley-2-corridor": "I-5 South: Through Sorrento Valley (2) (peeking, puzzles, covert)",
  "tale:i-5-south-through-sorrento-valley-corridor": "I-5 South: Through Sorrento Valley (baled, pemex, gusher)",
  "tale:i-5-south-university-city-to-sorrento-valley-corridor": "I-5 South: University City to Sorrento Valley (identifiable, cicadas, lippman)",
  "tale:i-8-east-allied-gardens-to-san-carlos-corridor": "I-8 East: Allied Gardens to San Carlos (coalz, pronounce, solstice)",
@@ -2824,7 +2957,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:i-8-east-mission-valley-east-to-allied-gardens-corridor": "I-8 East: Mission Valley East to Allied Gardens (escrow, ostensibly, starlet)",
  "tale:i-8-east-san-carlos-to-la-mesa-corridor": "I-8 East: San Carlos to La Mesa (untamable, foolproof, asthma)",
  "tale:i-8-east-the-coast-to-midway-district-corridor": "I-8 East: The Coast to Midway District (formalist, upset, unheralded)",
- "tale:i-8-east-through-mission-valley-corridor": "I-8 East: Through Mission Valley (perfumes, inconvenience, prettiest)",
+ "tale:i-8-east-through-mission-valley-corridor": "I-8 East: Through Mission Valley (perfumes, inconvenience, submerging)",
  "tale:i-8-east-viejas-to-descanso-junction-corridor": "I-8 East: Viejas to Descanso Junction (belching, descanso, jeffrey)",
  "tale:i-8-west-allied-gardens-to-mission-valley-corridor": "I-8 West: Allied Gardens to Mission Valley (spliced, heals, varsity)",
  "tale:i-8-west-el-cajon-to-grossmont-corridor": "I-8 West: El Cajon to Grossmont (interacted, enclosing, breached)",
@@ -2833,7 +2966,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:i-8-west-mission-valley-to-midway-district-corridor": "I-8 West: Mission Valley to Midway District (riff, approve, greenlighting)",
  "tale:i-8-west-mission-valley-to-old-town-corridor": "I-8 West: Mission Valley to Old Town (cloisters, scholastic, serenely)",
  "tale:i-8-west-old-town-to-midway-district-corridor": "I-8 West: Old Town to Midway District (pleated, hashing, upsets)",
- "tale:i-8-west-san-carlos-to-allied-gardens-corridor": "I-8 West: San Carlos to Allied Gardens (lunacy, mortgages, rolando)",
+ "tale:i-8-west-san-carlos-to-allied-gardens-corridor": "I-8 West: San Carlos to Allied Gardens (lunacy, mortgages, swarm)",
  "tale:i-8-west-through-mission-valley-corridor": "I-8 West: Through Mission Valley (prophet, generously, breadbasket)",
  "tale:i-805-north-chula-vista-to-lincoln-park-corridor-3": "I-805 North: Chula Vista to Lincoln Park (acetone, cordite, hercules)",
  "tale:i-805-north-lincoln-park-to-north-park-corridor": "I-805 North: Lincoln Park to North Park (collaborators, mortuarys, choyas)",
@@ -2843,13 +2976,13 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:i-805-north-north-park-to-mission-valley-corridor": "I-805 North: North Park to Mission Valley (lafayette, imig, larry)",
  "tale:i-805-north-north-park-to-mission-valley-corridor-2": "I-805 North: North Park to Mission Valley (chromium, stalwarts, tybee)",
  "tale:i-805-north-san-ysidro-merge-to-otay-valley-corridor": "I-805 North: San Ysidro Merge to Otay Valley (toreador, anomalies, labrador)",
- "tale:i-805-south-kearny-mesa-to-mission-valley-corridor": "I-805 South: Kearny Mesa to Mission Valley (skim, angular, toughest)",
+ "tale:i-805-south-kearny-mesa-to-mission-valley-corridor": "I-805 South: Kearny Mesa to Mission Valley (luring, reasserts, surrealism)",
  "tale:i-805-south-lincoln-park-to-national-city-corridor": "I-805 South: Lincoln Park to National City (eclipse, satisfaction, southbound)",
  "tale:i-805-south-mission-valley-to-lincoln-park-corridor": "I-805 South: Mission Valley to Lincoln Park (bentley, cantankerous, harvey)",
  "tale:i-805-south-national-city-to-chula-vista-corridor": "I-805 South: National City to Chula Vista (distract, frugal, jabs)",
  "tale:i-805-south-north-park-to-lincoln-park-corridor": "I-805 South: North Park to Lincoln Park (condemn, palimpsest, vitality)",
  "tale:imperial-ave-west-segment-2-corridor": "Imperial Ave — segment 2 (WB) (lords, nodded, ances)",
- "tale:imperial-beach-neighborhood-intro": "Imperial Beach (milchs, cincinnati, southernmost)",
+ "tale:imperial-beach-neighborhood-intro": "Imperial Beach (cincinnati, southernmost, happiest)",
  "tale:independent-order-of-odd-fellows-building-landmark-origin": "Independent Order of Odd Fellows Building (guilds, misfortune, fellows)",
  "tale:ingle-building-landmark-origin": "Ingle Building (ingle, pediments, whimsical)",
  "tale:initial-point-of-boundary-landmark-event": "Initial Point of Boundary (sightings, southernmost, beefier)",
@@ -2860,9 +2993,9 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:jack-murphy-stadium-landmark-event": "Jack Murphy Stadium (chameleon, elway, yankees)",
  "tale:jacob-dekema-landmark-people": "Jacob Dekema (bickered, dekemas, schemed)",
  "tale:jacobs-medical-center-landmark-recent": "Jacobs Medical Center (specialties, supercharging, thornton)",
- "tale:jacumba-neighborhood-intro": "Jacumba (encampment, aches, luring)",
+ "tale:jacumba-neighborhood-intro": "Jacumba (encampment, aches, glitz)",
  "tale:jamacha-lomita-neighborhood-intro": "Jamacha-Lomita (lisbon, lomita, shaw)",
- "tale:jamul-rancho-jamul-landmark-event": "Jamul & Rancho Jamul (checkbooks, statehood, eyeing)",
+ "tale:jamul-rancho-jamul-landmark-event": "Jamul & Rancho Jamul (checkbooks, statehood, buyout)",
  "tale:jamul-rancho-jamul-landmark-origin": "Jamul & Rancho Jamul (calculates, aware, ability)",
  "tale:jamul-rancho-jamul-landmark-surroundings": "Jamul & Rancho Jamul (inconveniently, charring, partitioned)",
  "tale:jamul-neighborhood-intro": "Jamul (glitzy, spotty, unwilling)",
@@ -2884,9 +3017,9 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:kate-sessions-park-landmark-surroundings": "Kate Sessions Park (unrolls, perspective, takeout)",
  "tale:kathryn-and-rudolph-blankenburg-william-sterling-hebbard-house-landmark-origin": "Kathryn and Rudolph Blankenburg/William Sterling Hebbard House (blankenburg, kathryn, rudolph)",
  "tale:kearny-mesa-neighborhood-intro": "Kearny Mesa (skewers, pensacola, segall)",
- "tale:kensington-neighborhood-intro": "Kensington (downturn, controversy, areas)",
+ "tale:kensington-neighborhood-intro": "Kensington (downturn, outraged, controversy)",
  "tale:kit-carson-landmark-people": "Kit Carson (beale, chemuctah, blockade)",
- "tale:kuchamaa-landmark-event": "Kuchamaa (kuchamaa, bollard, clan)",
+ "tale:kuchamaa-landmark-event": "Kuchamaa (kuchamaa, bollard, customary)",
  "tale:kumeyaay-ipai-interpretive-center-landmark-origin": "Kumeyaay-Ipai Interpretive Center (basketry, breadbaskets, encouraged)",
  "tale:kwaay-paay-peak-landmark-origin": "Kwaay Paay Peak (kwaay, paay, stairmaster)",
  "tale:l-frank-baum-landmark-legends": "L. Frank Baum (conception, adventures, appraisal)",
@@ -2902,8 +3035,8 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:la-mesa-village-landmark-building": "La Mesa Village (feeder, perverse, dinging)",
  "tale:la-mesa-village-landmark-cultural": "La Mesa Village (clang, buffs, derelict)",
  "tale:la-mesa-village-landmark-origin": "La Mesa Village (unload, caboose, rabbit)",
- "tale:la-mesa-neighborhood-intro": "La Mesa (chime, caboose, blossomed)",
- "tale:la-presa-neighborhood-intro": "La Presa (lumping, bureau, homage)",
+ "tale:la-mesa-neighborhood-intro": "La Mesa (chime, caboose, locomotive)",
+ "tale:la-presa-neighborhood-intro": "La Presa (lumping, bureau, lumped)",
  "tale:lake-henshaw-landmark-origin": "Lake Henshaw (capitalist, cooperated, meadowlands)",
  "tale:lake-henshaw-neighborhood-intro": "Lake Henshaw (hauler, catfish, shrinking)",
  "tale:lake-hodges-landmark-surroundings": "Lake Hodges (grebes, stressed, flaws)",
@@ -2919,29 +3052,29 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:lee-robert-e-hotel-landmark-origin": "Lee, Robert E., Hotel (theatergoers, stature, explored)",
  "tale:legion-of-doom-landmark-cultural": "Legion of Doom — San Ysidro Hip-Hop (breakbeats, doom, compton)",
  "tale:lemon-grove-and-la-mesa-landmark-role": "Lemon Grove & La Mesa (timetables, align, businessmen)",
- "tale:lemon-grove-citrus-colony-landmark-cultural": "Lemon Grove Citrus Colony (alvarez, grammar, principal)",
+ "tale:lemon-grove-citrus-colony-landmark-cultural": "Lemon Grove Citrus Colony (grammar, alvarez, desegregation)",
  "tale:leo-carrillo-ranch-historic-park-landmark-origin": "Leo Carrillo Ranch Historic Park (strutting, provisional, wisecracking)",
  "tale:leonard-and-helga-johnson-house-landmark-origin": "Leonard and Helga Johnson House (helga, leonard, ridgeway)",
  "tale:leslie-and-louise-atherton-house-landmark-origin": "Leslie and Louise Atherton House (atherton, castile, leslie)",
  "tale:lester-hotel-landmark-origin": "Lester Hotel (quayles, lester, quayle)",
- "tale:leucadia-neighborhood-intro": "Leucadia (jupiter, nonconformity, hermes)",
+ "tale:leucadia-neighborhood-intro": "Leucadia (jupiter, hermes, poets)",
  "tale:levi-and-hannah-lindskoog-spec-house-1-landmark-origin": "Levi and Hannah Lindskoog Spec House #1 (hannah, lindskoog, lindskoogs)",
  "tale:lewis-and-annie-dodge-spec-house-1-landmark-origin": "Lewis and Annie Dodge Spec House #1 (alhambra, annie, repeatable)",
  "tale:liberty-station-landmark-origin": "Liberty Station (toothbrush, yearbook, makeovers)",
- "tale:liberty-station-neighborhood-intro": "Liberty Station (swab, enlistees, escort)",
+ "tale:liberty-station-neighborhood-intro": "Liberty Station (enlistees, escort, thirds)",
  "tale:lincoln-hotel-landmark-origin": "Lincoln Hotel (hoteliers, adapting, glazed)",
- "tale:linda-vista-neighborhood-intro": "Linda Vista (hmong, impending, multicultural)",
+ "tale:linda-vista-neighborhood-intro": "Linda Vista (hmong, cambodian, lemongrass)",
  "tale:lindo-lake-landmark-cultural": "Lindo Lake (prca, racetracks, pchurr)",
  "tale:lindo-lake-landmark-origin": "Lindo Lake (clause, castor, oldfields)",
  "tale:lindstrom-house-landmark-origin": "Lindstrom House (combed, evaluators, lindstroms)",
- "tale:little-italy-neighborhood-intro": "Little Italy (obituary, amici, sloped)",
+ "tale:little-italy-neighborhood-intro": "Little Italy (amici, obituary, sloped)",
  "tale:livingston-house-site-landmark-origin": "Livingston House Site (complexity, livingston, acknowledges)",
  "tale:ln-and-elizabeth-horton-edward-bryans-spec-house-landmark-origin": "L.N. and Elizabeth Horton / Edward Bryans Spec House (bryans, elizabeth, expo)",
  "tale:logan-ave-west-segment-1-corridor": "Logan Ave — segment 1 (WB) (soar, tugs, bookshops)",
  "tale:logan-heights-landmark-cultural": "Logan Heights (lula, queer, storytellers)",
  "tale:logan-heights-landmark-origin": "Logan Heights (aftermath, arguably, planner)",
  "tale:logan-heights-landmark-people": "Logan Heights (scrapyards, bisecting, observers)",
- "tale:logan-heights-neighborhood-intro": "Logan Heights (bolder, toasted, simmered)",
+ "tale:logan-heights-neighborhood-intro": "Logan Heights (toasted, simmered, carnitas)",
  "tale:lolitas-mexican-food-landmark-cultural": "Lolita's Mexican Food (distributor, farfan, poll)",
  "tale:loma-portal-neighborhood-intro": "Loma Portal (inescapable, roommate, airline)",
  "tale:los-pe-asquitos-canyon-preserve-landmark-origin": "Los Peñasquitos Canyon Preserve (chronically, compensation, repaid)",
@@ -2949,14 +3082,14 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:louis-and-evelyn-robinson-ralph-e-hurlburt-and-charles-h-tifal-house-landmark-origin": "Louis and Evelyn Robinson / Ralph E. Hurlburt and Charles H. Tifal House (finessed, evelyn, creases)",
  "tale:louis-and-muriel-dilley-spec-house-1-landmark-origin": "Louis and Muriel Dilley Spec House #1 (dilley, dilleys, muriel)",
  "tale:louis-bank-of-commerce-landmark-origin": "Louis Bank of Commerce (unflinching, backwater, stampede)",
- "tale:louis-rose-landmark-people": "Louis Rose (coalesced, upslope, eclipsed)",
+ "tale:louis-rose-landmark-people": "Louis Rose (coalesced, upslope, synagogue)",
  "tale:louise-severin-spec-house-2-landmark-origin": "Louise Severin Spec. House #2 (abbreviation, agonized, severin)",
  "tale:lt-earl-and-mildred-de-long-william-h-wheeler-a-l-and-a-e-dennstedt-house-landmark-origin": "Lt. Earl and Mildred De Long/William H. Wheeler/A. L. and A. E. Dennstedt House (sawbucks, supervise, unfurl)",
  "tale:mabel-whitsitt-house-landmark-origin": "Mabel Whitsitt House (whitsitt, whitsitts, mabel)",
  "tale:maine-ave-winter-gardens-blvd-east-segment-2-corridor": "Maine Ave + Winter Gardens Blvd — segment 2 (EB) (loosen, squeezes, grandparents)",
  "tale:margaret-rice-robertson-house-landmark-origin": "Margaret Rice Robertson House (climes, robertson, misty)",
  "tale:marian-bear-memorial-park-landmark-origin": "Marian Bear Memorial Park (schematics, aligning, capitulated)",
- "tale:marina-district-neighborhood-intro": "Marina District (crewmates, favorita, frigates)",
+ "tale:marina-district-neighborhood-intro": "Marina District (favorita, frigates, lyon)",
  "tale:marston-building-landmark-origin": "Marston Building (tenderloin, dwarfing, decline)",
  "tale:martin-and-katherine-ortilieb-duplex-landmark-origin": "Martin and Katherine Ortilieb Duplex (ortilieb, confection, duplex)",
  "tale:mason-street-school-first-school-landmark-origin": "Mason Street School- first school (tamale, memorize, patronizing)",
@@ -2975,14 +3108,15 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:mingei-international-museum-landmark-origin": "Mingei International Museum (hamada, leach, longenecker)",
  "tale:mira-mesa-landmark-cultural": "Mira Mesa (confining, enlistments, galleys)",
  "tale:mira-mesa-landmark-origin": "Mira Mesa (nationals, cavite, scrubs)",
- "tale:mira-mesa-neighborhood-intro": "Mira Mesa (stormed, mania, fees)",
+ "tale:mira-mesa-neighborhood-intro": "Mira Mesa (mania, fees, admired)",
  "tale:miramar-ranch-north-neighborhood-intro": "Miramar Ranch North (economically, zones, difficult)",
- "tale:mission-beach-landmark-origin": "Mission Beach (natatorium, surefire, debuts)",
+ "tale:miramar-neighborhood-intro": "Miramar (beeramar, sculpin, loosely)",
+ "tale:mission-beach-landmark-origin": "Mission Beach (aromas, dipper, belmont)",
  "tale:mission-brewery-landmark-origin": "Mission Brewery (hancock, cleanliness, sanitary)",
+ "tale:mission-hills-neighborhood-intro": "Mission Hills (webcams, phils, birdsong)",
  "tale:mission-san-antonio-de-pala-landmark-origin": "Mission San Antonio de Pala (landless, looted, neophytes)",
  "tale:mission-valley-dairy-belt-landmark-origin": "Mission Valley's Lost Dairy Belt (nourish, bottomlands, submerging)",
  "tale:mission-valley-landmark-role": "Mission Valley (biding, creameries, holstein)",
- "tale:mission-valley-neighborhood-intro": "Mission Valley (reasserts, surrealism, mecca)",
  "tale:montecito-ranch-house-landmark-origin": "Montecito Ranch House (domains, listings, montecito)",
  "tale:montgomery-gibbs-executive-airport-landmark-origin": "Montgomery-Gibbs Executive Airport (hardpack, helipads, recalling)",
  "tale:montijo-building-saigon-palace-landmark-origin": "Montijo Building / Saigon Palace (montijo, sandwiched, somewhat)",
@@ -2992,7 +3126,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:mount-helix-neighborhood-intro": "Mount Helix (crumple, valle, crumples)",
  "tale:mount-hope-cemetery-landmark-origin": "Mount Hope Cemetery (stipend, equalizer, coffins)",
  "tale:mount-hope-neighborhood-intro": "Mount Hope (cemeterys, gravestones, graveyards)",
- "tale:mount-laguna-neighborhood-intro": "Mount Laguna (essentials, resupply, creaky)",
+ "tale:mount-laguna-neighborhood-intro": "Mount Laguna (resupply, creaky, essentials)",
  "tale:mount-soledad-national-veterans-memorial-landmark-origin": "Mount Soledad National Veterans Memorial (although, appeals, appellate)",
  "tale:mountain-view-neighborhood-intro": "Mountain View (motorways, salesmen, vistas)",
  "tale:munk-and-the-surf-forecast-that-timed-d-day-filler-hosted": "Munk and the surf forecast that timed D-Day (delayed, fetch, harald)",
@@ -3001,50 +3135,51 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:museum-of-us-landmark-event": "Museum of Us (beaker, chicha, chieftain)",
  "tale:museum-of-us-landmark-people": "Museum of Us, Balboa Park (collaborate, colonialism, acknowledgement)",
  "tale:museum-of-us-landmark-role": "Museum of Us (addictions, burdens, handwriting)",
- "tale:national-city-neighborhood-intro": "National City (napoleone, napoleones, sizzle)",
+ "tale:national-city-neighborhood-intro": "National City (napoleone, worldview, napoleones)",
  "tale:naval-air-station-north-island-landmark-role": "Naval Air Station North Island (afterburner, calibrate, grunt)",
  "tale:naval-amphibious-base-coronado-landmark-event": "Naval Amphibious Base Coronado (helmet, exertion, psychologically)",
  "tale:naval-base-point-loma-landmark-origin": "Naval Base Point Loma (alpheus, byrd, carcasses)",
  "tale:naval-base-san-diego-landmark-event": "Naval Base San Diego (jensens, workboats, jensen)",
- "tale:nesmith-greeley-building-landmark-origin": "Nesmith-Greeley Building (greeley, nesmith, sophistication)",
+ "tale:nesmith-greeley-building-landmark-origin": "Nesmith-Greeley Building (greeley, sophistication, screamed)",
  "tale:nestor-neighborhood-intro": "Nestor (agonize, hollister, obsess)",
  "tale:normal-heights-neighborhood-intro": "Normal Heights (showered, brag, incinerating)",
- "tale:north-clairemont-neighborhood-intro": "North Clairemont (unbuildable, throughways, barbecues)",
+ "tale:north-clairemont-neighborhood-intro": "North Clairemont (unbuildable, throughways, sheared)",
  "tale:north-park-theatre-landmark-event": "North Park Theatre (escapism, trapdoor, spotlights)",
  "tale:north-park-neighborhood-intro": "North Park (cask, stuffing, linkery)",
- "tale:oak-park-neighborhood-intro": "Oak Park (alerting, arlington, ksdo)",
+ "tale:oak-park-neighborhood-intro": "Oak Park (arlington, alerting, ksdo)",
  "tale:ob-rag-landmark-origin": "The OB Rag (bullhorn, collated, extortionate)",
  "tale:ocean-beach-landmark-cultural": "Ocean Beach (autobiographical, resisters, soundtracked)",
- "tale:ocean-beach-neighborhood-intro": "Ocean Beach (obligatory, dolworth, doughty)",
+ "tale:ocean-beach-neighborhood-intro": "Ocean Beach (obligatory, doughty, kyle)",
  "tale:ocean-view-hills-neighborhood-intro": "Ocean View Hills (misdirection, sculpting, geographical)",
  "tale:oceanside-blvd-east-segment-2-corridor": "Oceanside Blvd — segment 2 (EB) (taffy, bleeds, devices)",
  "tale:oceanside-city-hall-and-fire-station-landmark-origin": "Oceanside City Hall and Fire Station (coffers, uncompromised, firehouse)",
  "tale:oceanside-pier-landmark-building": "Oceanside Pier (rigidly, absorber, borers)",
  "tale:oceanside-pier-landmark-origin": "Oceanside Pier (iteration, predictably, toothpicks)",
- "tale:oceanside-neighborhood-intro": "Oceanside (inventive, charlies, cody)",
+ "tale:oceanside-neighborhood-intro": "Oceanside (cody, inventive, seau)",
  "tale:olaf-wieghorst-museum-landmark-origin": "Olaf Wieghorst Museum (copenhagen, olaf, wieghorst)",
  "tale:old-highway-80-west-segment-2-corridor": "Old Highway 80 — segment 2 (WB) (biome, illnesses, waystations)",
  "tale:old-san-ysidro-landmark-cultural": "Old San Ysidro (cleaners, dividers, caesar)",
  "tale:old-san-ysidro-landmark-event": "Old San Ysidro (ambling, haircut, republics)",
  "tale:old-san-ysidro-landmark-origin": "Old San Ysidro (changers, greenbacks, overshadows)",
- "tale:old-town-neighborhood-intro": "Old Town (armas, freemasons, cavalrymen)",
+ "tale:old-town-neighborhood-intro": "Old Town (armas, cavalrymen, leatherjacket)",
  "tale:olivenhain-neighborhood-intro": "Olivenhain (easternmost, sizes, minimum)",
  "tale:olmstead-building-company-spec-house-1-landmark-origin": "Olmstead Building Company Spec House #1 (olmstead, rack, involved)",
  "tale:one-metro-two-countries-filler": "One metro, two countries (commentary, headline, overlapping)",
  "tale:one-runway-filler": "One runway (limitation, slotted, understudy)",
  "tale:onyx-building-landmark-origin": "Onyx Building (onyx, arose, slid)",
- "tale:orcutt-apartments-landmark-origin": "Orcutt Apartments (renters, orcutt, ditching)",
+ "tale:orcutt-apartments-landmark-origin": "Orcutt Apartments (renters, orcutt, caps)",
  "tale:ordway-residence-landmark-origin": "Ordway Residence (ordway, trattorias, beech)",
  "tale:ortizs-taco-shop-landmark-origin": "Ortiz's Taco Shop (char, chilies, crunchy)",
  "tale:otay-mesa-port-of-entry-landmark-recent": "Otay Mesa Port of Entry (appliance, conveniences, drayage)",
+ "tale:otay-mesa-neighborhood-intro": "Otay Mesa (couriers, evolves, melville)",
  "tale:otay-ranch-neighborhood-intro": "Otay Ranch (roundabouts, cityscape, clubhouses)",
  "tale:otay-valley-regional-park-landmark-origin": "Otay Valley Regional Park (dumpsites, entities, riverway)",
  "tale:our-lady-of-angels-rectory-landmark-origin": "Our Lady of Angels Rectory (angels, rectory, fashions)",
  "tale:pacific-beach-neighborhood-intro": "Pacific Beach (asbestos, auctioneer, snagged)",
- "tale:pacific-highlands-ranch-neighborhood-intro": "Pacific Highlands Ranch (glimpsing, mizner, monica)",
+ "tale:pacific-highlands-ranch-neighborhood-intro": "Pacific Highlands Ranch (mizner, monica, gastronomy)",
  "tale:pacific-islander-festival-landmark-event": "Pacific Islander Festival (chamorro, guam, islanders)",
  "tale:pala-neighborhood-intro": "Pala (cixi, dowager, pegmatites)",
- "tale:palisades-gardens-roller-rink-landmark-origin": "Palisades Gardens Roller Rink (rinks, rink, havens)",
+ "tale:palisades-gardens-roller-rink-landmark-origin": "Palisades Gardens Roller Rink (rinks, rink, palisades)",
  "tale:palm-ave-east-segment-3-corridor": "Palm Ave — segment 3 (EB) (postmasters, egger, postmaster)",
  "tale:palm-city-neighborhood-intro": "Palm City (ironically, uncashed, annexation)",
  "tale:palomar-apartment-building-landmark-origin": "Palomar Apartment Building (matured, revelation, burden)",
@@ -3074,10 +3209,10 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:produce-market-building-landmark-origin": "Produce Market Building (refrigerated, grittier, daybreak)",
  "tale:pz-lund-spec-house-1-landmark-origin": "P.Z. Lund Spec. House #1 (lund, proctor, artistry)",
  "tale:rady-shell-at-jacobs-park-landmark-origin": "Rady Shell at Jacobs Park (bandshell, symphonic, symphony)",
- "tale:rainbow-neighborhood-intro": "Rainbow (crystallizing, outnumber, setbacks)",
+ "tale:rainbow-neighborhood-intro": "Rainbow (crystallizing, setbacks, outnumber)",
  "tale:ralph-and-agnes-virden-house-landmark-origin": "Ralph and Agnes Virden House (virden, nudges, agnes)",
- "tale:ramona-neighborhood-intro": "Ramona (joaqu, ortega, stokes)",
- "tale:ranchita-neighborhood-intro": "Ranchita (rancheti, yeti, embraces)",
+ "tale:ramona-neighborhood-intro": "Ramona (stokes, joaqu, ortega)",
+ "tale:ranchita-neighborhood-intro": "Ranchita (rancheti, yeti, grinning)",
  "tale:rancho-bernardo-inn-landmark-origin": "Rancho Bernardo Inn (snook, naturalized, fiefdom)",
  "tale:rancho-bernardo-rd-bernardo-center-dr-west-segment-3-corridor": "Rancho Bernardo Rd + Bernardo Center Dr — segment 3 (WB) (aeronautics, unmanned, poker)",
  "tale:rancho-del-rey-neighborhood-intro": "Rancho del Rey (columbus, quincentenary, zamora)",
@@ -3092,14 +3227,14 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:robertos-taco-shop-landmark-recent": "Roberto's Taco Shop (appetites, scuffles, grilling)",
  "tale:robinson-building-landmark-origin": "Robinson Building (edwardian, grime, inertia)",
  "tale:robinson-rose-house-landmark-origin": "Robinson-Rose House (advancement, prosperity, relate)",
- "tale:rolando-neighborhood-intro": "Rolando (shields, drape, baffling)",
+ "tale:rolando-neighborhood-intro": "Rolando (drape, shields, rolando)",
  "tale:rose-canyon-fault-landmark-origin": "The Rose Canyon Fault (weakened, sediments, uplift)",
  "tale:roy-and-anna-ridgeway-house-landmark-origin": "Roy and Anna Ridgeway House (classifies, ridgeway, myrtle)",
  "tale:ruby-snell-cottage-landmark-origin": "Ruby Snell Cottage (thump, snell, focusing)",
  "tale:russell-and-emma-bates-house-landmark-origin": "Russell and Emma Bates House (bates, scrambles, interwar)",
  "tale:s-2-west-segment-2-corridor": "S-2 — segment 2 (WB) (pronghorn, agave, narrowest)",
- "tale:sabre-springs-neighborhood-intro": "Sabre Springs (chicarita, paned, dashing)",
- "tale:salt-works-since-1871-filler-hosted": "Salt works since 1871 (supplier, fundamental, migratory)",
+ "tale:sabre-springs-neighborhood-intro": "Sabre Springs (chicarita, dashing, equalizer)",
+ "tale:salt-works-since-1871-filler-hosted": "Salt works since 1871 (supplier, migratory, fundamental)",
  "tale:samuel-i-fox-building-landmark-origin": "Samuel I. Fox Building (poise, fluting, sophistication)",
  "tale:san-carlos-neighborhood-intro": "San Carlos (sainthood, gallantly, bookends)",
  "tale:san-diego-air-and-space-museum-landmark-cultural": "San Diego Air & Space Museum (accelerant, shrugging, incinerated)",
@@ -3141,9 +3276,9 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:san-felipe-neighborhood-intro": "San Felipe (cupeno, homesteaded, matias)",
  "tale:san-jacinto-fault-landmark-origin": "The San Jacinto Fault (hemet, lateral, humility)",
  "tale:san-luis-rey-neighborhood-intro": "San Luis Rey (franciscans, seminary, secular)",
- "tale:san-marcos-neighborhood-intro": "San Marcos (theologians, liberal, nestling)",
+ "tale:san-marcos-neighborhood-intro": "San Marcos (cliches, theologians, liberal)",
  "tale:san-onofre-landmark-event": "San Onofre (spheres, backseat, vibrations)",
- "tale:san-pasqual-valley-neighborhood-intro": "San Pasqual Valley (gunsmoke, giraffes, encounter)",
+ "tale:san-pasqual-valley-landmark-origin": "San Pasqual Valley (giraffes, rhinos, guejito)",
  "tale:san-vicente-dam-and-reservoir-landmark-event": "San Vicente Dam & Reservoir (astounding, comprehend, fusing)",
  "tale:san-ysidro-neighborhood-intro": "San Ysidro (cabbages, bolton, juana)",
  "tale:santa-ana-winds-filler": "Santa Ana winds (jittery, parching, semidesert)",
@@ -3160,18 +3295,19 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:scissors-crossing-neighborhood-intro": "Scissors Crossing (cradled, junctions, slashes)",
  "tale:scripps-building-landmark-origin": "Scripps Building (philanthropy, consequential, extensive)",
  "tale:scripps-institution-of-oceanography-landmark-origin": "Scripps Institution of Oceanography (emerson, impractical, frustrating)",
+ "tale:scripps-ranch-neighborhood-intro": "Scripps Ranch (warping, tanked, kayak)",
  "tale:sdpl-california-collection-landmark-cultural": "San Diego Public Library California Collection (cries, microform, subconscious)",
- "tale:sdsu-mission-valley-river-park-landmark-recent": "SDSU Mission Valley River Park (downsized, tailgaters, playgrounds)",
+ "tale:sdsu-mission-valley-river-park-landmark-recent": "SDSU Mission Valley River Park (downsized, tailgaters, riverfront)",
  "tale:seaworld-san-diego-landmark-event": "SeaWorld San Diego (awareness, emperor, manta)",
  "tale:seeley-stables-landmark-origin": "Seeley Stables (calhoun, carreta, seeleys)",
- "tale:serra-mesa-neighborhood-intro": "Serra Mesa (ruffin, avian, birdland)",
+ "tale:serra-mesa-neighborhood-intro": "Serra Mesa (birdland, ruffin, limbo)",
  "tale:set-here-shot-elsewhere-filler": "Set here, shot elsewhere (burbank, frankie, josh)",
  "tale:sewing-factory-landmark-origin": "Sewing Factory (overlaps, garment, garments)",
  "tale:sheldon-block-building-landmark-origin": "Sheldon Block Building (sheldon, announcement, cornice)",
- "tale:shelltown-neighborhood-intro": "Shelltown (gamma, cartographers, shelltown)",
+ "tale:shelltown-neighborhood-intro": "Shelltown (gamma, shelltown, cartographers)",
  "tale:shelter-valley-neighborhood-intro": "Shelter Valley (enveloped, trudging, nearest)",
  "tale:sherman-heights-historic-district-landmark-origin": "Sherman Heights Historic District (fatigue, explode, matthew)",
- "tale:sherman-heights-neighborhood-intro": "Sherman Heights (repainted, chah, turreted)",
+ "tale:sherman-heights-neighborhood-intro": "Sherman Heights (chah, repainted, spiritualist)",
  "tale:si-fox-home-landmark-origin": "S.I. Fox Home (floorplans, muster, cautious)",
  "tale:silver-strand-landmark-event": "Silver Strand (landmass, groins, suggestion)",
  "tale:silver-strand-landmark-origin": "Silver Strand (inflatable, intolerable, positions)",
@@ -3182,20 +3318,20 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:sing-sing-landmark-origin": "Sing Sing (repaved, respectability, exploits)",
  "tale:skyline-neighborhood-intro": "Skyline (conservatory, simulate, naci)",
  "tale:snyder-building-landmark-origin": "Snyder Building (dares, snyders, streetfronts)",
- "tale:solana-beach-neighborhood-intro": "Solana Beach (barrelled, cedros, quigley)",
+ "tale:solana-beach-neighborhood-intro": "Solana Beach (cedros, lomas, quigley)",
  "tale:sorrento-hills-neighborhood-intro": "Sorrento Hills (breather, geographically, balcony)",
  "tale:sorrento-mesa-neighborhood-intro": "Sorrento Mesa (amuses, blueprinted, kroc)",
  "tale:sorrento-valley-biotech-row-landmark-origin": "Sorrento Valley Biotech Row (disconnect, freezers, proteins)",
- "tale:sorrento-valley-neighborhood-intro": "Sorrento Valley (cleft, fronted, shreds)",
+ "tale:sorrento-valley-neighborhood-intro": "Sorrento Valley (fronted, shreds, cleanrooms)",
  "tale:souplantation-mourned-v-heavy-filler-hosted": "Souplantation, mourned (attach, downsizing, insurmountable)",
  "tale:souplantation-landmark-origin": "Souplantation (blueberry, demery, hohe)",
  "tale:south-bay-drive-in-theatre-landmark-cultural": "South Bay Drive-In Theatre (flea, haggling, snack)",
  "tale:south-bay-power-plant-site-landmark-event": "South Bay Power Plant Site (thermoses, cheered, exorcism)",
  "tale:south-oceanside-neighborhood-intro": "South Oceanside (inlets, audubon, buena)",
- "tale:south-park-neighborhood-intro": "South Park (assured, websters, unproven)",
- "tale:southcrest-neighborhood-intro": "Southcrest (harborside, tethers, crackling)",
+ "tale:south-park-neighborhood-intro": "South Park (websters, unproven, tenements)",
+ "tale:southcrest-neighborhood-intro": "Southcrest (harborside, upwards, jasmine)",
  "tale:spreckels-organ-pavilion-landmark-building": "Spreckels Organ Pavilion (albrights, divas, obligates)",
- "tale:spring-valley-neighborhood-intro": "Spring Valley (holed, hires, dispatches)",
+ "tale:spring-valley-neighborhood-intro": "Spring Valley (holed, scholarly, dispatches)",
  "tale:sprinter-landmark-origin": "SPRINTER (catenary, reframed, relegated)",
  "tale:sr-125-north-mission-trails-to-sr-52-corridor": "SR-125 North: Mission Trails to SR-52 (gross, pampered, performer)",
  "tale:sr-125-north-san-miguel-road-to-sweetwater-crossing-corridor": "SR-125 North: San Miguel Road to Sweetwater Crossing (masterfully, confronts, nears)",
@@ -3215,7 +3351,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:sr-52-west-tierrasanta-to-kearny-mesa-corridor": "SR-52 West: Tierrasanta to Kearny Mesa (lobbing, detonating, explosives)",
  "tale:sr-54-east-bonita-to-rancho-san-diego-corridor": "SR-54 East: Bonita to Rancho San Diego (clunked, conferences, epidemics)",
  "tale:sr-54-east-national-city-to-bonita-corridor": "SR-54 East: National City to Bonita (roosters, cerutti, goats)",
- "tale:sr-56-east-carmel-valley-to-rancho-pe-asquitos-corridor": "SR-56 East: Carmel Valley to Rancho Peñasquitos (trophies, whirlwind, storied)",
+ "tale:sr-56-east-carmel-valley-to-rancho-pe-asquitos-corridor": "SR-56 East: Carmel Valley to Rancho Peñasquitos (trophies, whirlwind, academies)",
  "tale:sr-56-east-rancho-pe-asquitos-to-i-15-jct-corridor": "SR-56 East: Rancho Peñasquitos to I-15 Jct (hump, sundevils, waterfalls)",
  "tale:sr-56-east-through-rancho-pe-asquitos-2-corridor": "SR-56 East: Through Rancho Peñasquitos (2) (cutouts, lightbulbs, cartoon)",
  "tale:sr-56-east-through-rancho-pe-asquitos-corridor": "SR-56 East: Through Rancho Peñasquitos (diablos, farmworkers, autonomous)",
@@ -3234,11 +3370,11 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:sr-78-east-i-5-jct-to-oceanside-corridor": "SR-78 East: I-5 Jct to Oceanside (shoppes, jcpenney, skylights)",
  "tale:sr-78-east-oceanside-to-vista-corridor": "SR-78 East: Oceanside to Vista (persuaded, caution, debut)",
  "tale:sr-78-east-ocotillo-wells-to-county-line-corridor": "SR-78 East: Ocotillo Wells to County Line (vastness, crisscross, roaders)",
- "tale:sr-78-east-safari-park-to-san-pasqual-corridor": "SR-78 East: Safari Park to San Pasqual (bloodiest, lancers, manure)",
+ "tale:sr-78-east-safari-park-to-san-pasqual-corridor": "SR-78 East: Safari Park to San Pasqual (manure, bloodiest, lancers)",
  "tale:sr-78-east-san-marcos-to-escondido-corridor": "SR-78 East: San Marcos to Escondido (nordahl, genealogists, frilly)",
  "tale:sr-78-east-santa-ysabel-to-wynola-corridor": "SR-78 East: Santa Ysabel to Wynola (wynola, spencer, bureaucracies)",
  "tale:sr-78-east-scissors-crossing-to-sentenac-corridor": "SR-78 East: Scissors Crossing to Sentenac (dresser, pinyon, ticks)",
- "tale:sr-78-east-through-oceanside-corridor": "SR-78 East: Through Oceanside (aloof, unclaimed, bickering)",
+ "tale:sr-78-east-through-oceanside-corridor": "SR-78 East: Through Oceanside (aloof, unclaimed, surgeon)",
  "tale:sr-78-east-through-san-marcos-corridor": "SR-78 East: Through San Marcos (shortfalls, silage, hollandia)",
  "tale:sr-78-east-through-vista-corridor": "SR-78 East: Through Vista (mocking, foolish, offensive)",
  "tale:sr-78-east-yaqui-pass-to-badlands-corridor": "SR-78 East: Yaqui Pass to Badlands (cloning, drainboard, encrustations)",
@@ -3256,11 +3392,11 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:star-of-india-landmark-building": "Star of India (alaskan, amazingly, puddled)",
  "tale:star-of-india-landmark-event": "Star of India (mutiny, bengal, ratlines)",
  "tale:star-park-landmark-origin": "Star Park (recharge, roundabout, suspiciously)",
- "tale:stingaree-building-landmark-origin": "Stingaree Building (redevelopers, waterfronts, buff)",
+ "tale:stingaree-building-landmark-origin": "Stingaree Building (redevelopers, waterfronts, barroom)",
  "tale:stingaree-landmark-cultural": "The Stingaree (abuses, banning, beatings)",
  "tale:stockton-neighborhood-intro": "Stockton (cemeteries, screw, crook)",
  "tale:stough-beckett-cottage-landmark-origin": "Stough-Beckett Cottage (becketts, grooved, stoughs)",
- "tale:street-scene-landmark-event": "Street Scene (inadvertently, victim, surged)",
+ "tale:street-scene-landmark-event": "Street Scene (inadvertently, victim, boarded)",
  "tale:street-scene-v-heavy-filler-hosted": "Street Scene (hagey, roped, showcased)",
  "tale:streetcar-suburbs-landmark-role": "Streetcar Suburbs (carports, carton, radius)",
  "tale:sunbow-neighborhood-intro": "Sunbow (sunbow, grader, greenspaces)",
@@ -3270,7 +3406,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:t-claude-ryan-house-landmark-origin": "T. Claude Ryan House (firebee, flier, tubal)",
  "tale:tabernacle-synagogue-landmark-building": "The Tabernacle-Shaped Synagogue (descriptions, exodus, orientation)",
  "tale:tacos-el-gordo-s-lines-v-heavy-filler-hosted": "Tacos El Gordo's lines (cafeteria, strategize, adobada)",
- "tale:talmadge-neighborhood-intro": "Talmadge (actress, ballyhoo, entrances)",
+ "tale:talmadge-neighborhood-intro": "Talmadge (actress, ballyhoo, natalie)",
  "tale:taylor-guitars-landmark-building": "Taylor Guitars (chisels, kurt, listug)",
  "tale:teralta-neighborhood-intro": "Teralta (moralizing, teralta, accounting)",
  "tale:terra-nova-neighborhood-intro": "Terra Nova (backflip, nova, uncharted)",
@@ -3294,8 +3430,8 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:the-dark-sky-summer-filler": "The dark-sky summer (satellites, hoods, milky)",
  "tale:the-desert-in-the-same-county-filler": "The desert in the same county (bautista, serenity, swallows)",
  "tale:the-empty-corner-filler": "The empty corner (emptiest, draping, metro)",
- "tale:the-eternal-ground-filler": "The eternal ground (topmost, emerges, prior)",
- "tale:the-eucalyptus-scheme-filler": "The eucalyptus scheme (disgrace, splinters, contracted)",
+ "tale:the-eternal-ground-filler": "The eternal ground (topmost, emerges, uncover)",
+ "tale:the-eucalyptus-scheme-filler": "The eucalyptus scheme (disgrace, contracted, foolishness)",
  "tale:the-fair-filler": "The fair (kool, vendor, subject)",
  "tale:the-first-rain-filler": "The first rain (greased, slipperiest, hoards)",
  "tale:the-flower-fields-landmark-surroundings": "The Flower Fields (drooling, petals, vanishingly)",
@@ -3306,7 +3442,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:the-heat-line-filler": "The heat line (substance, freshness, onward)",
  "tale:the-hidden-forest-filler": "The hidden forest (otters, seaweedy, introducing)",
  "tale:the-hidden-river-filler": "The hidden river (invisibility, sewn, errands)",
- "tale:the-life-house-landmark-origin": "The Life House (unembellished, waverly, fuss)",
+ "tale:the-life-house-landmark-origin": "The Life House (unembellished, waverly, minimal)",
  "tale:the-little-word-filler": "The little word (unhear, reporter, article)",
  "tale:the-lodge-at-torrey-pines-landmark-building": "The Lodge at Torrey Pines (makinson, randell, blacker)",
  "tale:the-map-that-tilts-landmark-mechanism": "The Map That Tilts (graph, perpendicular, platting)",
@@ -3343,19 +3479,19 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:the-tm-and-leonora-h-russell-speculation-house-no1-landmark-origin": "The T.M. and Leonora H. Russell Speculation House No.1 (leonora, russells, archetypal)",
  "tale:the-two-country-airport-filler": "The two-country airport (tunneled, loophole, photographed)",
  "tale:the-valley-that-built-the-county-filler": "The valley that built the county (ingredient, industrious, mined)",
- "tale:the-water-traveled-400-miles-filler": "The water traveled 400 miles (havasu, hydrated, distances)",
+ "tale:the-water-traveled-400-miles-filler": "The water traveled 400 miles (havasu, distances, hydrated)",
  "tale:the-whales-highway-filler": "The whales' highway (amphipods, chukchi, fasting)",
  "tale:the-wild-edge-filler": "The wild edge (phantoms, vacating, etiquette)",
  "tale:the-wind-s-highway-filler": "The wind's highway (justify, release, buffet)",
  "tale:the-winter-flip-filler": "The winter flip (pauses, disagrees, flashlight)",
  "tale:the-winter-tenants-filler": "The winter tenants (butterfly, monarchs, upholstered)",
  "tale:the-berto-s-universe-v-heavy-filler-hosted": "The -berto's universe (rigoberto, arellano, gustavo)",
- "tale:the-giant-dipper-that-survived-v-heavy-filler-hosted": "The Giant Dipper that survived (shakes, screams, shudder)",
+ "tale:the-giant-dipper-that-survived-v-heavy-filler-hosted": "The Giant Dipper that survived (screams, shudder, donating)",
  "tale:the-san-diego-chicken-v-heavy-filler-hosted": "The San Diego Chicken (journalism, chaining, persona)",
  "tale:third-avenue-chula-vista-landmark-cultural": "Third Avenue, Chula Vista (stenciled, converging, eureka)",
  "tale:third-avenue-chula-vista-landmark-event": "Third Avenue, Chula Vista (mush, smudge, replant)",
  "tale:third-avenue-chula-vista-landmark-origin": "Third Avenue, Chula Vista (greenhorns, gridded, swindle)",
- "tale:thomas-shepherd-house-landmark-origin": "Thomas Shepherd House (norte, nobility, commitment)",
+ "tale:thomas-shepherd-house-landmark-origin": "Thomas Shepherd House (norte, commitment, nobility)",
  "tale:three-climates-in-thirty-minutes-filler": "Three climates in thirty minutes (hijack, repeat, cushion)",
  "tale:tierrasanta-neighborhood-intro": "Tierrasanta (catalonia, montserrat, conquistador)",
  "tale:tijuana-river-estuary-landmark-origin": "Tijuana River Estuary (untreated, closures, fiddler)",
@@ -3379,19 +3515,19 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:uptown-historic-resources-survey-landmark-origin": "Uptown Historic Resources Survey (culminated, nominated, referencing)",
  "tale:uss-midway-museum-landmark-origin": "USS Midway Museum (blowtorches, redeployed, accommodate)",
  "tale:va-medical-center-san-diego-landmark-origin": "VA Medical Center San Diego (innovative, neurobiology, servicemembers)",
- "tale:valencia-park-neighborhood-intro": "Valencia Park (rootedness, cobalt, barriers)",
- "tale:valley-center-neighborhood-intro": "Valley Center (rumored, understatement, downshifts)",
+ "tale:valencia-park-neighborhood-intro": "Valencia Park (luminous, mausoleum, cobalt)",
+ "tale:valley-center-neighborhood-intro": "Valley Center (understatement, florencio, castro)",
  "tale:veterans-museum-at-balboa-park-landmark-origin": "Veterans Museum at Balboa Park (scared, judaism, sentenced)",
  "tale:villa-montezuma-landmark-building": "Villa Montezuma (allegorical, coloured, glasswork)",
- "tale:vista-neighborhood-intro": "Vista (midpoint, sweeten, fooled)",
+ "tale:vista-neighborhood-intro": "Vista (sweeten, fooled, midpoint)",
  "tale:warner-springs-neighborhood-intro": "Warner Springs (shower, lifelines, footpath)",
  "tale:warwicks-landmark-origin": "Warwick's (warwick, algorithms, warwicks)",
  "tale:watts-building-landmark-origin": "Watts Building (postmodern, replicas, mercantile)",
  "tale:webster-neighborhood-intro": "Webster (hispanic, webster, bisecting)",
- "tale:westgate-park-landmark-origin": "Westgate Park (cushioned, luxurious, startled)",
+ "tale:westgate-park-landmark-origin": "Westgate Park (cushioned, startled, luxurious)",
  "tale:whaley-house-museum-landmark-legends": "Whaley House Museum (materializes, philbin, regis)",
  "tale:william-and-edith-potter-spec-house-1-landmark-origin": "William and Edith Potter Spec House #1 (sutter, edith, succeed)",
- "tale:william-penn-hotel-landmark-origin": "William Penn Hotel (begs, penn, erasure)",
+ "tale:william-penn-hotel-landmark-origin": "William Penn Hotel (penn, begs, erasure)",
  "tale:william-s-birney-and-kneeland-jenkins-speculation-house-landmark-origin": "William S. Birney and Kneeland Jenkins Speculation House (birney, jenkins, kneeland)",
  "tale:william-smith-spec-house-1-landmark-origin": "William Smith Spec House #1 (smiths, craftspeople, granada)",
  "tale:william-templeton-johnson-harry-brawner-rental-house-landmark-origin": "William Templeton Johnson/ Harry Brawner Rental House (brawner, conjures, lavished)",
@@ -3399,7 +3535,7 @@ export const TALE_LABELS: Record<string, string> = {
  "tale:wireless-valley-filler": "Wireless Valley (concealing, qualcomm, wireless)",
  "tale:wj-chadwick-spec-house-1-landmark-origin": "W.J. Chadwick Spec House #1 (chadwick, tailoring, tacks)",
  "tale:wonderland-park-v-heavy-filler-hosted": "Wonderland Park (seeded, dealt, carousel)",
- "tale:woolworth-building-landmark-origin": "Woolworth Building (winfield, simplest, woolworth)",
+ "tale:woolworth-building-landmark-origin": "Woolworth Building (winfield, simplest, currently)",
  "tale:wyatt-earp-landmark-people": "Wyatt Earp (bullets, drunken, mcdougals)",
  "tale:yankee-jim-robinson-landmark-legends": "James 'Yankee Jim' Robinson (convicted, guilty, plutus)",
  "tale:yuma-building-landmark-origin": "Yuma Building (sneezed, mortaring, outclasses)",
@@ -3457,8 +3593,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "neatly",
-   21
+   "owen",
+   22
   ]
  ],
  "tale:4s-ranch-neighborhood-intro": [
@@ -3492,7 +3628,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "answering",
-   12
+   13
   ],
   [
    "surgical",
@@ -3500,7 +3636,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "bench",
-   27
+   29
   ],
   [
    "technically",
@@ -3575,19 +3711,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "shirley",
-   7
-  ],
-  [
-   "guaranteeing",
-   2
-  ],
-  [
    "trims",
    2
   ],
   [
    "monroe",
+   9
+  ],
+  [
+   "shirley",
    9
   ],
   [
@@ -3597,6 +3729,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "imig",
    13
+  ],
+  [
+   "guaranteeing",
+   4
   ],
   [
    "larry",
@@ -3695,10 +3831,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    16
   ],
   [
-   "waystation",
-   17
-  ],
-  [
    "desiccated",
    2
   ],
@@ -3709,6 +3841,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "geothermal",
    8
+  ],
+  [
+   "moon",
+   19
   ]
  ],
  "tale:albert-eugene-and-helen-riley-house-landmark-origin": [
@@ -3796,7 +3932,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "rejection",
-   19
+   20
   ],
   [
    "pioneered",
@@ -3876,7 +4012,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "swings",
-   20
+   21
   ],
   [
    "overhangs",
@@ -3888,7 +4024,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "oblivion",
-   24
+   25
   ],
   [
    "figuring",
@@ -3929,16 +4065,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "irresistible",
-   4
-  ],
-  [
    "payout",
    4
   ],
   [
    "alexander",
    16
+  ],
+  [
+   "irresistible",
+   5
   ],
   [
    "rejected",
@@ -3963,15 +4099,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "bollenbacher",
-   4
-  ],
-  [
    "patriotic",
    4
   ],
   [
-   "kelton",
+   "bollenbacher",
    6
   ],
   [
@@ -3987,62 +4119,66 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "christen",
-   4
+   "kelton",
+   8
   ],
   [
    "gardeners",
+   4
+  ],
+  [
+   "landholders",
    4
   ]
  ],
  "tale:allied-gardens-neighborhood-intro": [
   [
    "stroller",
-   3
+   5
   ],
   [
    "bollenbacher",
-   4
-  ],
-  [
-   "kelton",
    6
   ],
   [
-   "cerro",
+   "kelton",
    8
   ],
   [
    "diamonds",
-   8
-  ],
-  [
-   "chat",
-   3
-  ],
-  [
-   "barbecues",
-   12
-  ],
-  [
-   "slowing",
-   12
+   9
   ],
   [
    "assembling",
-   17
-  ],
-  [
-   "sensible",
    19
   ],
   [
-   "faithful",
-   5
+   "cerro",
+   11
+  ],
+  [
+   "barbecues",
+   13
   ],
   [
    "allied",
-   22
+   24
+  ],
+  [
+   "sensible",
+   24
+  ],
+  [
+   "bombers",
+   28
+  ],
+  [
+   "tailed",
+   29
+  ],
+  [
+   "halts",
+   2
   ]
  ],
  "tale:alonzo-and-sophia-finley-house-landmark-origin": [
@@ -4083,15 +4219,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "carpentry",
-   19
-  ],
-  [
    "apprentice",
    5
   ],
   [
    "directories",
+   5
+  ],
+  [
+   "earl",
    5
   ]
  ],
@@ -4167,10 +4303,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "gusting",
-   3
-  ],
-  [
    "relationship",
    12
   ],
@@ -4184,6 +4316,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "align",
+   4
+  ],
+  [
+   "gusting",
    4
   ],
   [
@@ -4241,7 +4377,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "boasting",
+   "tuberculosis",
    8
   ]
  ],
@@ -4375,10 +4511,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    29
   ],
   [
-   "glassy",
-   30
-  ],
-  [
    "backward",
    31
   ],
@@ -4387,11 +4519,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    31
   ],
   [
-   "flattening",
-   35
+   "glassy",
+   32
   ],
   [
    "image",
+   35
+  ],
+  [
+   "rental",
    35
   ]
  ],
@@ -4421,16 +4557,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "vantage",
-   13
+   "diverse",
+   15
   ],
   [
-   "diverse",
-   14
+   "vantage",
+   15
   ],
   [
    "generational",
-   35
+   37
   ],
   [
    "mature",
@@ -4487,11 +4623,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "snub",
+   "stature",
    3
   ],
   [
-   "stature",
+   "victim",
    3
   ]
  ],
@@ -4563,11 +4699,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "transplant",
-   9
+   "kensingtons",
+   10
   ],
   [
-   "kensingtons",
+   "transplant",
    10
   ],
   [
@@ -4633,16 +4769,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "chronicle",
-   5
-  ],
-  [
    "reliefs",
    5
   ],
   [
    "chooses",
    14
+  ],
+  [
+   "chronicle",
+   7
   ]
  ],
  "tale:aviara-neighborhood-intro": [
@@ -4713,12 +4849,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "producer",
-   8
-  ],
-  [
    "braving",
    10
+  ],
+  [
+   "producer",
+   12
   ],
   [
    "pruning",
@@ -4730,19 +4866,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "wildfires",
-   16
+   17
   ],
   [
    "harvested",
    11
   ],
   [
-   "avocados",
-   26
+   "conglomerates",
+   12
   ],
   [
-   "breathtaking",
-   12
+   "avocados",
+   27
   ]
  ],
  "tale:azalea-park-neighborhood-intro": [
@@ -4788,7 +4924,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "creative",
-   28
+   29
   ],
   [
    "somalia",
@@ -4830,14 +4966,14 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "clawing",
-   25
-  ],
-  [
-   "yield",
-   30
+   26
   ],
   [
    "listing",
+   33
+  ],
+  [
+   "yield",
    33
   ]
  ],
@@ -4925,12 +5061,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "elementary",
-   25
-  ],
-  [
    "sacrifice",
    13
+  ],
+  [
+   "elementary",
+   27
   ],
   [
    "albert",
@@ -5029,12 +5165,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "resurrection",
+   "tailpipes",
    3
   ],
   [
-   "tailpipes",
-   3
+   "resurrection",
+   4
   ],
   [
    "advocates",
@@ -5079,12 +5215,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "filter",
-   14
-  ],
-  [
    "advocacy",
    4
+  ],
+  [
+   "filter",
+   16
   ],
   [
    "lath",
@@ -5151,10 +5287,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "mollusk",
-   3
-  ],
-  [
    "trenching",
    4
   ],
@@ -5164,6 +5296,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "baleen",
+   5
+  ],
+  [
+   "mollusk",
    5
   ],
   [
@@ -5193,7 +5329,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:balboa-park-neighborhood-intro": [
   [
+   "fragrance",
+   2
+  ],
+  [
    "brushland",
+   4
+  ],
+  [
+   "guaranteeing",
    4
   ],
   [
@@ -5202,43 +5346,35 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sledgehammers",
-   11
+   12
   ],
   [
-   "arcaded",
-   3
-  ],
-  [
-   "hemp",
-   17
-  ],
-  [
-   "smashed",
-   17
-  ],
-  [
-   "reckless",
-   19
-  ],
-  [
-   "repairing",
-   5
-  ],
-  [
-   "backing",
-   21
-  ],
-  [
-   "botanist",
-   25
+   "thumb",
+   7
   ],
   [
    "daydream",
-   26
+   28
+  ],
+  [
+   "botanist",
+   29
   ],
   [
    "canal",
-   28
+   30
+  ],
+  [
+   "hemp",
+   18
+  ],
+  [
+   "reckless",
+   20
+  ],
+  [
+   "reminded",
+   10
   ]
  ],
  "tale:balboa-stadium-landmark-event": [
@@ -5326,7 +5462,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "reinventions",
-   16
+   18
   ],
   [
    "replica",
@@ -5334,11 +5470,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "unlocked",
-   18
+   20
   ],
   [
    "breakthrough",
-   25
+   27
   ]
  ],
  "tale:balboa-theatre-landmark-origin": [
@@ -5413,11 +5549,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    19
   ],
   [
-   "patios",
-   21
+   "designate",
+   23
   ],
   [
-   "designate",
+   "patios",
    23
   ],
   [
@@ -5430,7 +5566,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "espresso",
-   24
+   27
   ],
   [
    "reinvents",
@@ -5438,7 +5574,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "condos",
-   34
+   36
   ]
  ],
  "tale:bancroft-building-landmark-origin": [
@@ -5455,16 +5591,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "bancroft",
-   19
-  ],
-  [
    "seed",
    19
   ],
   [
    "committed",
    22
+  ],
+  [
+   "bancroft",
+   23
   ],
   [
    "imprint",
@@ -5479,12 +5615,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    28
   ],
   [
-   "ruins",
+   "wears",
    28
   ],
   [
-   "wears",
-   28
+   "ruins",
+   30
   ],
   [
    "copying",
@@ -5505,20 +5641,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "humanity",
-   19
-  ],
-  [
    "presa",
    20
   ],
   [
-   "postal",
-   22
+   "humanity",
+   21
   ],
   [
-   "bottle",
-   35
+   "postal",
+   22
   ],
   [
    "homesteads",
@@ -5527,6 +5659,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "thirst",
    36
+  ],
+  [
+   "bottle",
+   37
   ]
  ],
  "tale:bandy-house-landmark-origin": [
@@ -5610,7 +5746,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "veins",
-   32
+   33
   ],
   [
    "outlasting",
@@ -5622,11 +5758,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "blink",
-   19
+   22
   ],
   [
-   "destined",
-   26
+   "checking",
+   27
   ]
  ],
  "tale:barona-band-landmark-role": [
@@ -5713,10 +5849,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "tangles",
-   5
-  ],
-  [
    "blaze",
    21
   ],
@@ -5725,14 +5857,30 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "eerie",
-   27
+   "tangles",
+   6
+  ],
+  [
+   "scatter",
+   28
   ]
  ],
  "tale:barrio-logan-neighborhood-intro": [
   [
    "solis",
+   5
+  ],
+  [
+   "lowriders",
    3
+  ],
+  [
+   "mario",
+   9
+  ],
+  [
+   "canvases",
+   6
   ],
   [
    "judo",
@@ -5743,11 +5891,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "coating",
-   7
+   "mural",
+   22
   ],
   [
-   "mario",
+   "betrayal",
+   3
+  ],
+  [
+   "coating",
    7
   ],
   [
@@ -5756,27 +5908,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "chicano",
-   28
-  ],
-  [
-   "lowriders",
-   1
+   30
   ],
   [
    "aloft",
    4
-  ],
-  [
-   "canvases",
-   4
-  ],
-  [
-   "farmworker",
-   4
-  ],
-  [
-   "devastation",
-   9
   ]
  ],
  "tale:bay-ho-neighborhood-intro": [
@@ -5789,90 +5925,90 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "contoured",
-   3
-  ],
-  [
    "lack",
    14
   ],
   [
-   "glamorous",
-   19
-  ],
-  [
-   "overgrown",
-   19
+   "contoured",
+   5
   ],
   [
    "beachfront",
    20
   ],
   [
-   "steal",
+   "glamorous",
    20
+  ],
+  [
+   "overgrown",
+   21
   ],
   [
    "outrun",
    6
   ],
   [
-   "unbothered",
-   28
+   "steal",
+   24
   ],
   [
    "mattered",
    33
+  ],
+  [
+   "unbothered",
+   34
   ]
  ],
  "tale:bay-park-neighborhood-intro": [
   [
    "defunct",
-   2
+   4
   ],
   [
    "guidelines",
-   2
-  ],
-  [
-   "salaries",
-   2
-  ],
-  [
-   "fray",
-   3
+   4
   ],
   [
    "garbage",
+   5
+  ],
+  [
+   "salaries",
    3
   ],
   [
    "peterson",
-   4
-  ],
-  [
-   "harold",
-   5
-  ],
-  [
-   "leanest",
-   5
-  ],
-  [
-   "prettiest",
    6
   ],
   [
-   "purposefully",
+   "harold",
+   7
+  ],
+  [
+   "fray",
+   4
+  ],
+  [
+   "bleakest",
    2
   ],
   [
-   "pricing",
-   3
+   "prettiest",
+   8
   ],
   [
-   "angled",
-   13
+   "leanest",
+   6
+  ],
+  [
+   "policing",
+   8
+  ],
+  [
+   "grandstand",
+   17
   ]
  ],
  "tale:bay-terraces-neighborhood-intro": [
@@ -5894,7 +6030,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "satellite",
-   16
+   18
   ],
   [
    "prop",
@@ -5932,11 +6068,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "multiplied",
-   16
+   18
   ],
   [
    "severing",
-   19
+   21
   ],
   [
    "wharves",
@@ -6032,36 +6168,36 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "dipper",
-   12
-  ],
-  [
-   "belmont",
-   13
-  ],
-  [
-   "kinetic",
-   13
+   14
   ],
   [
    "douglas",
    14
   ],
   [
-   "prior",
+   "kinetic",
+   14
+  ],
+  [
+   "belmont",
    15
   ],
   [
-   "clattering",
+   "prior",
+   17
+  ],
+  [
+   "psychological",
    18
   ]
  ],
  "tale:belmont-park-landmark-event": [
   [
-   "graying",
-   2
+   "damaging",
+   4
   ],
   [
-   "damaging",
+   "graying",
    4
   ],
   [
@@ -6097,11 +6233,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "torched",
-   9
+   "decaying",
+   10
   ],
   [
-   "decaying",
+   "eyesore",
    10
   ]
  ],
@@ -6135,16 +6271,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "shameless",
-   3
-  ],
-  [
    "dipper",
-   12
+   14
   ],
   [
    "belmont",
-   13
+   15
   ],
   [
    "devised",
@@ -6152,6 +6284,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "fares",
+   4
+  ],
+  [
+   "salesmanship",
    4
   ]
  ],
@@ -6257,52 +6393,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:beth-sarim-landmark-origin": [
   [
-   "moses",
-   13
-  ],
-  [
-   "patriarchs",
-   17
+   "jehovahs",
+   5
   ],
   [
    "rutherford",
    9
   ],
   [
+   "hebrew",
+   7
+  ],
+  [
+   "cadillacs",
+   2
+  ],
+  [
    "resurrected",
    13
-  ],
-  [
-   "sarim",
-   17
-  ],
-  [
-   "abraham",
-   24
   ],
   [
    "princes",
    15
   ],
   [
-   "jehovahs",
-   5
+   "patriarchs",
+   17
+  ],
+  [
+   "witnesses",
+   11
+  ],
+  [
+   "conveniently",
+   3
+  ],
+  [
+   "franklin",
+   19
+  ],
+  [
+   "moses",
+   14
   ],
   [
    "prophets",
    8
-  ],
-  [
-   "graciously",
-   3
-  ],
-  [
-   "beth",
-   27
-  ],
-  [
-   "biblical",
-   24
   ]
  ],
  "tale:beth-sarim-house-of-the-princes-landmark-origin": [
@@ -6319,11 +6455,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "rulers",
-   5
+   "dignitaries",
+   6
   ],
   [
-   "dignitaries",
+   "rulers",
    6
   ],
   [
@@ -6332,7 +6468,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "titled",
-   11
+   12
   ],
   [
    "princes",
@@ -6343,12 +6479,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "sarim",
-   17
-  ],
-  [
    "translated",
    18
+  ],
+  [
+   "sarim",
+   19
   ],
   [
    "endures",
@@ -6394,15 +6530,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "snow",
-   25
-  ],
-  [
-   "coyotes",
-   31
+   26
   ],
   [
    "technically",
    31
+  ],
+  [
+   "coyotes",
+   32
   ]
  ],
  "tale:bijou-theatre-landmark-origin": [
@@ -6435,10 +6571,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "heal",
-   11
-  ],
-  [
    "meters",
    11
   ],
@@ -6452,6 +6584,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "guardian",
+   12
+  ],
+  [
+   "heal",
    12
   ]
  ],
@@ -6481,10 +6617,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "annoyed",
-   5
-  ],
-  [
    "doctorate",
    5
   ],
@@ -6494,6 +6626,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "advice",
+   7
+  ],
+  [
+   "annoyed",
    7
   ],
   [
@@ -6527,10 +6663,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "aromas",
-   1
-  ],
-  [
    "baristas",
    1
   ],
@@ -6553,6 +6685,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "fincas",
    1
+  ],
+  [
+   "hangout",
+   1
   ]
  ],
  "tale:bird-rock-neighborhood-intro": [
@@ -6561,12 +6697,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "discovering",
-   8
-  ],
-  [
    "greening",
    3
+  ],
+  [
+   "discovering",
+   10
   ],
   [
    "pelicans",
@@ -6578,7 +6714,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "wetsuits",
-   9
+   10
   ],
   [
    "flora",
@@ -6586,7 +6722,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "namesake",
-   16
+   18
   ],
   [
    "schoolteacher",
@@ -6601,8 +6737,58 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    22
   ],
   [
-   "formality",
+   "resembles",
+   1
+  ]
+ ],
+ "tale:black-mountain-ranch-neighborhood-intro": [
+  [
+   "insider",
+   3
+  ],
+  [
+   "maas",
+   3
+  ],
+  [
+   "santaluz",
+   3
+  ],
+  [
+   "sustainable",
+   3
+  ],
+  [
+   "coexist",
+   1
+  ],
+  [
+   "lusardi",
+   5
+  ],
+  [
+   "toned",
+   15
+  ],
+  [
+   "swathes",
    8
+  ],
+  [
+   "fred",
+   22
+  ],
+  [
+   "pushback",
+   11
+  ],
+  [
+   "brawls",
+   12
+  ],
+  [
+   "crosswalks",
+   6
   ]
  ],
  "tale:blossom-valley-neighborhood-intro": [
@@ -6632,7 +6818,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "streetlights",
-   27
+   29
   ],
   [
    "driveways",
@@ -6654,7 +6840,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "crosswalks",
-   5
+   6
   ],
   [
    "meters",
@@ -6674,19 +6860,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "alfalfa",
-   14
+   15
   ],
   [
    "startling",
    16
   ],
   [
-   "hatfield",
-   17
-  ],
-  [
    "unleashed",
    18
+  ],
+  [
+   "hatfield",
+   19
   ],
   [
    "prefer",
@@ -6815,15 +7001,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "streetlamps",
-   10
-  ],
-  [
    "airstrips",
    17
   ],
   [
    "capping",
+   12
+  ],
+  [
+   "streetlamps",
    12
   ],
   [
@@ -6845,6 +7031,18 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:bostonia-neighborhood-intro": [
   [
+   "phosphorus",
+   4
+  ],
+  [
+   "rags",
+   6
+  ],
+  [
+   "radicals",
+   4
+  ],
+  [
    "arsonists",
    2
   ],
@@ -6857,39 +7055,27 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "phosphorus",
+   "minuscule",
    2
   ],
   [
-   "radicals",
-   3
+   "saboteurs",
+   2
   ],
   [
-   "drawback",
-   1
-  ],
-  [
-   "readily",
-   1
-  ],
-  [
-   "tantrum",
-   1
-  ],
-  [
-   "rags",
-   4
-  ],
-  [
-   "sympathizers",
-   4
+   "undaunted",
+   2
   ],
   [
    "northeastern",
-   6
+   8
   ],
   [
-   "products",
+   "votes",
+   9
+  ],
+  [
+   "ballots",
    6
   ]
  ],
@@ -6939,7 +7125,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "mingle",
+   "moist",
    5
   ]
  ],
@@ -6989,8 +7175,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "souls",
-   17
+   "census",
+   21
   ]
  ],
  "tale:broadway-chula-vista-east-segment-2-corridor": [
@@ -7003,32 +7189,28 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "converting",
+   "suppliers",
    12
   ],
   [
-   "suppliers",
-   12
+   "converting",
+   13
   ],
   [
    "horsepower",
    21
   ],
   [
-   "bombers",
-   24
-  ],
-  [
    "urgent",
    24
   ],
   [
-   "contracts",
+   "bombers",
    28
   ],
   [
-   "pastoral",
-   38
+   "contracts",
+   28
   ]
  ],
  "tale:broker-s-building-landmark-origin": [
@@ -7049,12 +7231,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "stability",
-   10
-  ],
-  [
    "dealing",
    11
+  ],
+  [
+   "stability",
+   12
   ],
   [
    "collars",
@@ -7084,7 +7266,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:brown-field-landmark-origin": [
   [
    "melville",
-   8
+   10
   ],
   [
    "saltbush",
@@ -7123,11 +7305,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "commander",
-   31
+   "charters",
+   8
   ],
   [
-   "charters",
+   "lurking",
    8
   ]
  ],
@@ -7215,10 +7397,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "revolted",
-   1
-  ],
-  [
    "roasts",
    1
   ],
@@ -7228,6 +7406,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "spaniel",
+   4
+  ],
+  [
+   "stowaway",
    4
   ]
  ],
@@ -7357,28 +7539,28 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "sale",
-   22
-  ],
-  [
    "crumbled",
    24
   ],
   [
    "infamous",
-   24
+   26
+  ],
+  [
+   "sale",
+   26
   ],
   [
    "smith",
-   28
+   30
   ],
   [
    "showpiece",
    33
   ],
   [
-   "brickwork",
-   38
+   "tudor",
+   39
   ]
  ],
  "tale:c-arnholt-smith-ralph-l-frank-house-landmark-origin": [
@@ -7423,12 +7605,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    28
   ],
   [
-   "smith",
-   28
-  ],
-  [
    "fashion",
    29
+  ],
+  [
+   "smith",
+   30
   ]
  ],
  "tale:c-wesley-and-lucie-hall-house-landmark-origin": [
@@ -7461,12 +7643,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "moody",
+   "revivalism",
    9
   ],
   [
-   "revivalism",
-   9
+   "moody",
+   11
   ],
   [
    "rebelled",
@@ -7815,10 +7997,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "greek",
-   19
-  ],
-  [
    "noticed",
    19
   ],
@@ -7828,6 +8006,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "bertram",
+   21
+  ],
+  [
+   "goodhue",
    21
   ]
  ],
@@ -7911,11 +8093,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "realities",
-   13
+   "padlocked",
+   15
   ],
   [
-   "padlocked",
+   "realities",
    15
   ],
   [
@@ -7927,8 +8109,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "unlocked",
-   18
+   "stairs",
+   19
   ]
  ],
  "tale:california-tower-landmark-origin": [
@@ -7966,11 +8148,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "unveiled",
-   11
-  ],
-  [
-   "unlocked",
-   18
+   13
   ],
   [
    "prado",
@@ -7978,6 +8156,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "tiered",
+   20
+  ],
+  [
+   "unlocked",
    20
   ]
  ],
@@ -8070,11 +8252,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cavalry",
-   22
+   24
   ],
   [
    "operational",
-   26
+   28
   ],
   [
    "campo",
@@ -8133,52 +8315,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:cardiff-by-the-sea-neighborhood-intro": [
   [
-   "cullens",
-   2
-  ],
-  [
    "birmingham",
-   3
-  ],
-  [
-   "burgundy",
-   3
-  ],
-  [
-   "cullen",
-   3
-  ],
-  [
-   "wales",
-   3
-  ],
-  [
-   "welsh",
-   3
-  ],
-  [
-   "bothers",
-   1
-  ],
-  [
-   "devour",
-   1
-  ],
-  [
-   "shoeless",
-   1
-  ],
-  [
-   "decorum",
-   4
-  ],
-  [
-   "nobility",
    5
   ],
   [
-   "composers",
+   "cullen",
+   5
+  ],
+  [
+   "wales",
+   5
+  ],
+  [
+   "cullens",
+   3
+  ],
+  [
+   "decorum",
    6
+  ],
+  [
+   "burgundy",
+   4
+  ],
+  [
+   "welsh",
+   4
+  ],
+  [
+   "prodded",
+   2
+  ],
+  [
+   "steals",
+   2
+  ],
+  [
+   "composers",
+   8
+  ],
+  [
+   "nobility",
+   8
+  ],
+  [
+   "machado",
+   10
   ]
  ],
  "tale:carl-and-mary-lundquist-house-landmark-origin": [
@@ -8223,12 +8405,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    28
   ],
   [
-   "inspired",
-   28
-  ],
-  [
    "balanced",
    30
+  ],
+  [
+   "inspired",
+   33
   ]
  ],
  "tale:carl-b-and-matilda-g-hays-spec-house-no-1-landmark-origin": [
@@ -8265,12 +8447,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "laced",
-   12
-  ],
-  [
    "background",
    27
+  ],
+  [
+   "laced",
+   13
   ],
   [
    "disposable",
@@ -8357,15 +8539,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "pushback",
-   10
-  ],
-  [
    "strawberry",
    10
   ],
   [
    "holdout",
+   11
+  ],
+  [
+   "pushback",
    11
   ],
   [
@@ -8404,11 +8586,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "starred",
-   10
+   12
   ],
   [
    "tasted",
-   14
+   16
   ],
   [
    "curative",
@@ -8419,16 +8601,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "michelin",
-   20
-  ],
-  [
    "sculpture",
    23
   ],
   [
    "invalids",
    6
+  ],
+  [
+   "michelin",
+   24
   ]
  ],
  "tale:carlsbad-neighborhood-intro": [
@@ -8477,8 +8659,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "restorative",
-   8
+   "defends",
+   1
   ]
  ],
  "tale:carmel-mountain-ranch-neighborhood-intro": [
@@ -8523,12 +8705,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    16
   ],
   [
-   "greens",
-   33
-  ],
-  [
    "weaving",
    22
+  ],
+  [
+   "greens",
+   35
   ]
  ],
  "tale:carmel-mountain-rd-east-segment-2-corridor": [
@@ -8549,11 +8731,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "retire",
-   9
+   "burgeoning",
+   10
   ],
   [
-   "burgeoning",
+   "retire",
    10
   ],
   [
@@ -8574,7 +8756,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "destiny",
-   24
+   26
   ],
   [
    "revolutionary",
@@ -8599,11 +8781,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "shovel",
-   23
+   "median",
+   24
   ],
   [
-   "median",
+   "shovel",
    24
   ],
   [
@@ -8614,11 +8796,23 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:carmel-valley-landmark-origin": [
   [
    "nuns",
-   16
+   18
+  ],
+  [
+   "spreadsheet",
+   7
   ],
   [
    "mercy",
-   35
+   38
+  ],
+  [
+   "paseo",
+   10
+  ],
+  [
+   "sterile",
+   29
   ],
   [
    "antiseptic",
@@ -8647,18 +8841,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "pardee",
    1
-  ],
-  [
-   "placeholder",
-   1
-  ],
-  [
-   "unwelcome",
-   1
-  ],
-  [
-   "sisters",
-   36
   ]
  ],
  "tale:carne-asada-fries-v-heavy-filler-hosted": [
@@ -8722,7 +8904,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "urge",
-   10
+   12
   ],
   [
    "transforms",
@@ -8734,7 +8916,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "shingles",
-   37
+   38
   ],
   [
    "trends",
@@ -8755,10 +8937,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "undone",
-   2
-  ],
-  [
    "bandinis",
    6
   ],
@@ -8776,6 +8954,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "peruvian",
+   3
+  ],
+  [
+   "undone",
    3
   ],
   [
@@ -8894,7 +9076,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:casa-de-oro-neighborhood-intro": [
   [
    "aspersa",
-   4
+   6
+  ],
+  [
+   "porter",
+   7
+  ],
+  [
+   "rufus",
+   7
+  ],
+  [
+   "snail",
+   7
   ],
   [
    "pest",
@@ -8905,16 +9099,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "porter",
+   "leafed",
    5
   ],
   [
-   "rufus",
-   5
+   "howe",
+   17
   ],
   [
-   "snail",
-   5
+   "hubert",
+   17
+  ],
+  [
+   "chronicler",
+   3
   ],
   [
    "moderns",
@@ -8923,22 +9121,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "haciendas",
    8
-  ],
-  [
-   "lopped",
-   1
-  ],
-  [
-   "tedious",
-   1
-  ],
-  [
-   "charmed",
-   4
-  ],
-  [
-   "leafed",
-   4
   ]
  ],
  "tale:casino-theatre-landmark-origin": [
@@ -8956,15 +9138,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cling",
-   17
-  ],
-  [
-   "glamorous",
    19
   ],
   [
    "newest",
    19
+  ],
+  [
+   "glamorous",
+   20
   ],
   [
    "deco",
@@ -9001,16 +9183,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "rubs",
-   1
-  ],
-  [
    "regal",
    6
   ],
   [
    "battlements",
    7
+  ],
+  [
+   "rubs",
+   3
   ],
   [
    "cultures",
@@ -9109,10 +9291,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "devils",
-   12
-  ],
-  [
    "stagnant",
    12
   ],
@@ -9123,6 +9301,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "trailheads",
    6
+  ],
+  [
+   "devils",
+   14
   ],
   [
    "consistent",
@@ -9229,8 +9411,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "hymns",
-   7
+   "flatbread",
+   2
   ]
  ],
  "tale:chaplain-s-house-landmark-origin": [
@@ -9256,7 +9438,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "definitive",
-   13
+   15
   ],
   [
    "taller",
@@ -9413,11 +9595,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "paintbrushes",
+   "questioned",
    2
   ],
   [
-   "questioned",
+   "victor",
    2
   ]
  ],
@@ -9514,11 +9696,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "oral",
-   17
+   20
   ],
   [
    "reclaim",
-   19
+   20
   ]
  ],
  "tale:children-s-pool-landmark-event": [
@@ -9660,7 +9842,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "immigrants",
-   18
+   19
   ],
   [
    "witness",
@@ -9677,10 +9859,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "sector",
-   3
-  ],
-  [
    "accelerates",
    1
   ],
@@ -9689,12 +9867,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "reclaims",
-   10
+   "sector",
+   4
   ],
   [
-   "leverage",
-   6
+   "reclaims",
+   10
   ],
   [
    "weaves",
@@ -9705,8 +9883,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
+   "leverage",
+   7
+  ],
+  [
    "southcrest",
-   16
+   18
   ],
   [
    "channelize",
@@ -9752,11 +9934,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "mausoleum",
-   13
+   15
   ],
   [
    "realities",
-   13
+   15
   ],
   [
    "educators",
@@ -9768,7 +9950,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "academy",
-   37
+   38
   ]
  ],
  "tale:chula-vista-elite-athlete-training-center-landmark-event": [
@@ -9874,51 +10056,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:chula-vista-neighborhood-intro": [
   [
    "southtown",
-   2
+   4
+  ],
+  [
+   "rationed",
+   9
   ],
   [
    "industries",
-   5
+   6
+  ],
+  [
+   "battlefront",
+   2
+  ],
+  [
+   "vogue",
+   15
+  ],
+  [
+   "fundamental",
+   10
+  ],
+  [
+   "marquees",
+   10
   ],
   [
    "fiercer",
    3
   ],
   [
-   "rationed",
-   7
+   "heavyweights",
+   14
+  ],
+  [
+   "material",
+   24
+  ],
+  [
+   "airbrushed",
+   1
   ],
   [
    "blindsides",
    1
-  ],
-  [
-   "slugged",
-   1
-  ],
-  [
-   "moviegoers",
-   5
-  ],
-  [
-   "heavyweights",
-   13
-  ],
-  [
-   "vogue",
-   13
-  ],
-  [
-   "bayside",
-   18
-  ],
-  [
-   "fundamental",
-   8
-  ],
-  [
-   "marquees",
-   8
   ]
  ],
  "tale:city-heights-landmark-building": [
@@ -9944,7 +10126,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "coordinated",
-   12
+   14
   ],
   [
    "sees",
@@ -9964,11 +10146,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "fairmount",
-   21
+   22
   ],
   [
    "paired",
-   28
+   30
   ]
  ],
  "tale:city-heights-landmark-cultural": [
@@ -9989,10 +10171,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "lemongrass",
-   5
-  ],
-  [
    "cardamom",
    6
   ],
@@ -10003,6 +10181,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "somali",
    6
+  ],
+  [
+   "lemongrass",
+   7
   ],
   [
    "sever",
@@ -10081,12 +10263,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "carnitas",
-   9
-  ],
-  [
    "lids",
    6
+  ],
+  [
+   "carnitas",
+   11
   ],
   [
    "somalia",
@@ -10101,20 +10283,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "latin",
-   24
-  ],
-  [
    "misread",
    1
   ],
   [
+   "latin",
+   26
+  ],
+  [
    "simmering",
-   17
+   19
   ],
   [
    "accept",
-   21
+   22
   ],
   [
    "motels",
@@ -10123,52 +10305,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:clairemont-neighborhood-intro": [
   [
+   "ridgemont",
+   5
+  ],
+  [
+   "cameron",
+   6
+  ],
+  [
+   "crowe",
+   6
+  ],
+  [
+   "undercover",
+   6
+  ],
+  [
+   "burgener",
+   11
+  ],
+  [
    "curvilinear",
    2
   ],
   [
-   "ridgemont",
-   3
-  ],
-  [
-   "leaped",
-   7
-  ],
-  [
-   "nuys",
-   1
+   "infiltrated",
+   2
   ],
   [
    "roosted",
-   1
+   2
   ],
   [
-   "cameron",
-   4
-  ],
-  [
-   "crowe",
-   4
-  ],
-  [
-   "undercover",
-   4
-  ],
-  [
-   "burgener",
-   9
-  ],
-  [
-   "gestures",
-   9
-  ],
-  [
-   "sewers",
+   "decisively",
    5
   ],
   [
    "claire",
-   12
+   14
+  ],
+  [
+   "tavares",
+   14
+  ],
+  [
+   "posed",
+   3
   ]
  ],
  "tale:claude-and-edna-bradley-woolman-alexander-schreiber-house-landmark-origin": [
@@ -10183,10 +10365,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "transformative",
    4
-  ],
-  [
-   "bradley",
-   11
   ],
   [
    "byzantine",
@@ -10211,6 +10389,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "seduced",
    13
+  ],
+  [
+   "bradley",
+   15
   ],
   [
    "passageways",
@@ -10289,10 +10471,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "meditation",
-   15
-  ],
-  [
    "mystic",
    15
   ],
@@ -10309,6 +10487,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    16
   ],
   [
+   "meditation",
+   17
+  ],
+  [
    "yogananda",
    17
   ],
@@ -10320,51 +10502,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:college-area-neighborhood-intro": [
   [
    "semester",
-   4
+   6
+  ],
+  [
+   "medians",
+   10
+  ],
+  [
+   "subway",
+   10
+  ],
+  [
+   "campanile",
+   7
+  ],
+  [
+   "lazily",
+   2
+  ],
+  [
+   "quad",
+   11
   ],
   [
    "massively",
    3
   ],
   [
-   "medians",
-   8
-  ],
-  [
-   "subway",
-   8
-  ],
-  [
-   "campanile",
-   5
-  ],
-  [
    "regulation",
-   7
-  ],
-  [
-   "coastlines",
-   9
-  ],
-  [
-   "quad",
-   9
-  ],
-  [
-   "lips",
-   3
+   8
   ],
   [
    "partnerships",
-   3
+   4
   ],
   [
    "octane",
-   13
+   17
   ],
   [
-   "hoisting",
-   14
+   "montezuma",
+   36
+  ],
+  [
+   "division",
+   24
   ]
  ],
  "tale:combination-store-landmark-origin": [
@@ -10389,12 +10571,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    17
   ],
   [
-   "fancy",
-   19
-  ],
-  [
    "moldings",
    5
+  ],
+  [
+   "fancy",
+   21
   ],
   [
    "afford",
@@ -10414,7 +10596,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "endure",
-   37
+   38
   ]
  ],
  "tale:convair-kearny-mesa-plant-landmark-building": [
@@ -10581,11 +10763,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "whistles",
-   14
+   "spur",
+   15
   ],
   [
-   "spur",
+   "whistles",
    15
   ],
   [
@@ -10602,7 +10784,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "lying",
-   20
+   21
   ],
   [
    "detour",
@@ -10731,12 +10913,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "aristocrats",
+   "marooning",
    5
   ],
   [
-   "marooning",
-   5
+   "aristocrats",
+   6
   ],
   [
    "flap",
@@ -10805,12 +10987,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "lineup",
-   9
-  ],
-  [
    "tideline",
    10
+  ],
+  [
+   "lineup",
+   11
   ],
   [
    "copies",
@@ -10839,12 +11021,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "succeeded",
-   11
-  ],
-  [
    "resolved",
    5
+  ],
+  [
+   "succeeded",
+   12
   ],
   [
    "defied",
@@ -10913,7 +11095,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "harbors",
+   "lighthouse",
    27
   ]
  ],
@@ -10931,16 +11113,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "punches",
-   7
-  ],
-  [
    "catastrophes",
    2
   ],
   [
    "ridgetops",
    2
+  ],
+  [
+   "punches",
+   8
   ],
   [
    "jowl",
@@ -11009,12 +11191,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "airy",
+   "tijuanas",
    6
   ],
   [
-   "sway",
-   6
+   "barricades",
+   7
   ]
  ],
  "tale:cross-border-xpress-landmark-origin": [
@@ -11352,7 +11534,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "neoclassical",
-   34
+   36
   ]
  ],
  "tale:dawn-patrol-filler": [
@@ -11435,11 +11617,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "smoothly",
-   14
+   "organize",
+   15
   ],
   [
-   "organize",
+   "smoothly",
    15
   ],
   [
@@ -11447,15 +11629,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "bayside",
-   18
-  ],
-  [
    "reliant",
    20
+  ],
+  [
+   "bayside",
+   21
   ]
  ],
  "tale:del-cerro-neighborhood-intro": [
+  [
+   "cerro",
+   11
+  ],
   [
    "cerros",
    2
@@ -11465,12 +11651,32 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "cerro",
-   8
+   "cleans",
+   3
+  ],
+  [
+   "collegiate",
+   17
+  ],
+  [
+   "sirens",
+   17
+  ],
+  [
+   "alvarado",
+   30
   ],
   [
    "angled",
    13
+  ],
+  [
+   "antidote",
+   6
+  ],
+  [
+   "vantage",
+   15
   ],
   [
    "counterweight",
@@ -11479,30 +11685,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "exaggerating",
    2
-  ],
-  [
-   "alvarado",
-   24
-  ],
-  [
-   "dusts",
-   3
-  ],
-  [
-   "slower",
-   13
-  ],
-  [
-   "sirens",
-   14
-  ],
-  [
-   "collegiate",
-   15
-  ],
-  [
-   "replaces",
-   4
   ]
  ],
  "tale:del-mar-mesa-neighborhood-intro": [
@@ -11523,10 +11705,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "crunch",
-   5
-  ],
-  [
    "defenders",
    12
   ],
@@ -11537,6 +11715,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "easements",
    14
+  ],
+  [
+   "crunch",
+   7
   ],
   [
    "corrals",
@@ -11552,7 +11734,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "reins",
-   20
+   21
   ]
  ],
  "tale:del-mar-neighborhood-intro": [
@@ -11682,7 +11864,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "submission",
-   8
+   10
   ],
   [
    "silted",
@@ -11798,7 +11980,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "airplane",
-   36
+   39
   ]
  ],
  "tale:dog-beach-and-south-mission-beach-landmark-origin": [
@@ -12043,12 +12225,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "hank",
-   5
+   "surging",
+   13
   ],
   [
-   "bakery",
-   13
+   "hank",
+   6
   ]
  ],
  "tale:downtown-mammoth-landmark-event": [
@@ -12057,16 +12239,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "mammoth",
-   6
-  ],
-  [
    "columbian",
    4
   ],
   [
    "sockets",
    2
+  ],
+  [
+   "mammoth",
+   8
   ],
   [
    "skull",
@@ -12177,10 +12359,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "backhoes",
-   10
-  ],
-  [
    "colossus",
    11
   ],
@@ -12197,58 +12375,62 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
+   "backhoes",
+   12
+  ],
+  [
    "digs",
    12
   ]
  ],
  "tale:downtown-san-diego-neighborhood-intro": [
   [
+   "greely",
+   4
+  ],
+  [
+   "nesmith",
+   6
+  ],
+  [
    "resurrecting",
    3
   ],
   [
    "flophouses",
-   6
+   7
   ],
   [
-   "greely",
-   2
-  ],
-  [
-   "underworld",
-   3
-  ],
-  [
-   "folly",
-   14
+   "woolworth",
+   9
   ],
   [
    "steamer",
-   15
+   17
   ],
   [
-   "nesmith",
-   4
+   "gamblers",
+   11
   ],
   [
-   "cent",
+   "folly",
+   17
+  ],
+  [
+   "granger",
    17
   ],
   [
    "cents",
-   17
+   18
   ],
   [
-   "decayed",
-   17
+   "hovered",
+   2
   ],
   [
-   "sloping",
-   22
-  ],
-  [
-   "woolworth",
-   6
+   "rundown",
+   2
   ]
  ],
  "tale:dr-asa-and-agnes-churchill-spec-house-landmark-origin": [
@@ -12298,7 +12480,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "doorways",
-   25
+   26
   ]
  ],
  "tale:dream-theatre-landmark-origin": [
@@ -12357,16 +12539,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "whiff",
-   5
-  ],
-  [
    "terramar",
    3
   ],
   [
    "desalination",
    14
+  ],
+  [
+   "whiff",
+   7
   ],
   [
    "hedionda",
@@ -12385,10 +12567,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "snowpack",
-   2
-  ],
-  [
    "encina",
    10
   ],
@@ -12398,6 +12576,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "smelly",
+   3
+  ],
+  [
+   "snowpack",
    3
   ]
  ],
@@ -12470,23 +12652,23 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "shiny",
-   16
-  ],
-  [
-   "moniker",
-   20
+   18
   ],
   [
    "sweetest",
    11
   ],
   [
+   "moniker",
+   25
+  ],
+  [
    "offer",
    33
   ],
   [
-   "mapmakers",
-   15
+   "joke",
+   39
   ]
  ],
  "tale:earnest-hausen-and-james-hutchins-spec-house-1-landmark-origin": [
@@ -12512,15 +12694,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "laced",
-   12
+   13
   ],
   [
    "whaley",
    17
-  ],
-  [
-   "tempt",
-   5
   ],
   [
    "fairy",
@@ -12537,6 +12715,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "trias",
    29
+  ],
+  [
+   "showpiece",
+   33
   ]
  ],
  "tale:east-village-neighborhood-intro": [
@@ -12566,7 +12748,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "eagles",
-   10
+   12
   ],
   [
    "spurs",
@@ -12577,16 +12759,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    17
   ],
   [
-   "cotta",
-   20
-  ],
-  [
    "greasy",
    20
   ],
   [
-   "studios",
-   21
+   "cotta",
+   22
+  ],
+  [
+   "flatland",
+   22
   ]
  ],
  "tale:eastlake-otay-ranch-landmark-origin": [
@@ -12611,12 +12793,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "crunch",
+   "stranding",
    5
   ],
   [
-   "stranding",
-   5
+   "crunch",
+   7
   ],
   [
    "promenades",
@@ -12631,62 +12813,62 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "idyllic",
+   "privilege",
    10
   ],
   [
-   "privilege",
+   "younger",
    10
   ]
  ],
  "tale:eastlake-neighborhood-intro": [
   [
    "greenbelts",
-   7
+   9
+  ],
+  [
+   "reconsider",
+   2
+  ],
+  [
+   "waterside",
+   2
+  ],
+  [
+   "mirage",
+   6
+  ],
+  [
+   "swelled",
+   12
   ],
   [
    "snakes",
    7
   ],
   [
-   "convincingly",
-   2
-  ],
-  [
-   "irrigated",
-   9
-  ],
-  [
-   "swelled",
-   9
-  ],
-  [
-   "excavators",
-   21
-  ],
-  [
-   "rescues",
-   3
-  ],
-  [
-   "gouged",
-   13
+   "interconnected",
+   19
   ],
   [
    "boulevards",
-   30
+   34
   ],
   [
    "eastlake",
-   32
+   34
   ],
   [
-   "lakes",
-   33
+   "excavators",
+   22
   ],
   [
-   "manufacture",
-   33
+   "miguel",
+   35
+  ],
+  [
+   "sparkling",
+   17
   ]
  ],
  "tale:ecke-poinsettia-ranches-landmark-origin": [
@@ -12778,7 +12960,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "walter",
-   36
+   38
   ],
   [
    "antonia",
@@ -12857,12 +13039,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "drained",
+   "languages",
    20
   ],
   [
-   "languages",
-   20
+   "drained",
+   21
   ],
   [
    "fading",
@@ -12878,15 +13060,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "saigon",
-   26
-  ],
-  [
-   "sedans",
-   26
+   28
   ],
   [
    "highland",
-   28
+   30
+  ],
+  [
+   "sedans",
+   30
   ]
  ],
  "tale:el-cajon-mountain-landmark-origin": [
@@ -12935,8 +13117,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "clocks",
-   7
+   "switchback",
+   8
   ]
  ],
  "tale:el-cajon-mountain-landmark-surroundings": [
@@ -12995,48 +13177,48 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
+   "diverse",
+   15
+  ],
+  [
+   "begs",
+   4
+  ],
+  [
+   "vineyards",
+   27
+  ],
+  [
+   "unrelenting",
+   19
+  ],
+  [
+   "oven",
+   20
+  ],
+  [
+   "herded",
+   6
+  ],
+  [
+   "lowland",
+   6
+  ],
+  [
    "muster",
    6
   ],
   [
-   "diverse",
-   14
-  ],
-  [
-   "cranked",
-   10
-  ],
-  [
-   "vineyards",
-   23
-  ],
-  [
    "bucket",
-   25
+   26
   ],
   [
-   "willed",
-   29
+   "accuracy",
+   8
   ],
   [
-   "possessed",
-   14
-  ],
-  [
-   "unrelenting",
-   15
-  ],
-  [
-   "willingly",
-   15
-  ],
-  [
-   "fractured",
-   38
-  ],
-  [
-   "furnace",
-   38
+   "vaqueros",
+   36
   ]
  ],
  "tale:el-camino-real-carlsbad-east-segment-2-corridor": [
@@ -13045,11 +13227,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "lending",
-   6
+   "dove",
+   8
   ],
   [
-   "dove",
+   "lending",
    8
   ],
   [
@@ -13127,16 +13309,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "oral",
-   17
-  ],
-  [
    "shafts",
    17
   ],
   [
    "keeper",
    5
+  ],
+  [
+   "oral",
+   20
   ]
  ],
  "tale:el-campo-santo-cemetery-landmark-legends": [
@@ -13232,7 +13414,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "fertile",
-   36
+   37
   ],
   [
    "hydraulic",
@@ -13262,7 +13444,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "translation",
-   7
+   9
   ],
   [
    "bump",
@@ -13311,12 +13493,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "ovens",
-   12
-  ],
-  [
    "queue",
    13
+  ],
+  [
+   "ovens",
+   14
   ],
   [
    "customers",
@@ -13500,7 +13682,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "kelton",
-   6
+   8
   ],
   [
    "teachers",
@@ -13512,15 +13694,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "panoramic",
-   25
+   27
   ],
   [
    "commanding",
    28
-  ],
-  [
-   "cooling",
-   30
   ],
   [
    "expand",
@@ -13531,8 +13709,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    31
   ],
   [
-   "special",
+   "cooling",
    32
+  ],
+  [
+   "special",
+   34
   ],
   [
    "doctors",
@@ -13603,16 +13785,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "vegetable",
-   9
-  ],
-  [
    "determination",
    10
   ],
   [
+   "vegetable",
+   10
+  ],
+  [
    "barbecues",
-   12
+   13
   ],
   [
    "enchantment",
@@ -13637,12 +13819,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "mausoleum",
-   13
-  ],
-  [
    "blazes",
    8
+  ],
+  [
+   "mausoleum",
+   15
   ],
   [
    "partnering",
@@ -13666,7 +13848,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "african",
-   32
+   34
   ]
  ],
  "tale:encinitas-blvd-west-segment-2-corridor": [
@@ -13703,11 +13885,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "intelligence",
-   8
+   "cuttings",
+   9
   ],
   [
-   "cuttings",
+   "intelligence",
    9
   ],
   [
@@ -13753,10 +13935,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    36
   ],
   [
-   "meditation",
-   15
-  ],
-  [
    "hindu",
    3
   ],
@@ -13767,6 +13945,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "yogi",
    3
+  ],
+  [
+   "meditation",
+   17
   ]
  ],
  "tale:enrique-and-esperanza-aldrete-carl-b-hays-house-landmark-origin": [
@@ -13807,29 +13989,53 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "pepper",
-   14
-  ],
-  [
    "marlborough",
    15
   ],
   [
-   "artisan",
-   18
+   "pepper",
+   15
+  ],
+  [
+   "attempt",
+   19
   ]
  ],
  "tale:escondido-neighborhood-intro": [
+  [
+   "outpace",
+   3
+  ],
+  [
+   "sift",
+   3
+  ],
+  [
+   "rinc",
+   8
+  ],
+  [
+   "ports",
+   18
+  ],
   [
    "outgrow",
    3
   ],
   [
-   "outpace",
+   "devils",
+   14
+  ],
+  [
+   "diablo",
+   14
+  ],
+  [
+   "muscled",
    1
   ],
   [
-   "sift",
+   "springtime",
    1
   ],
   [
@@ -13837,36 +14043,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "cartographers",
-   5
-  ],
-  [
-   "scrawled",
-   5
-  ],
-  [
-   "rinc",
-   6
-  ],
-  [
-   "mined",
-   7
-  ],
-  [
-   "ports",
-   16
-  ],
-  [
    "universities",
-   17
+   18
   ],
   [
-   "heaps",
-   2
-  ],
-  [
-   "tempo",
-   8
+   "danced",
+   5
   ]
  ],
  "tale:fairbanks-ranch-neighborhood-intro": [
@@ -13884,7 +14066,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "lusardi",
-   4
+   5
   ],
   [
    "vain",
@@ -13922,51 +14104,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:fallbrook-neighborhood-intro": [
   [
    "capra",
-   7
+   9
   ],
   [
    "oscar",
-   10
-  ],
-  [
-   "documentary",
-   7
-  ],
-  [
-   "feds",
-   7
-  ],
-  [
-   "directing",
-   21
-  ],
-  [
-   "fiery",
-   24
+   12
   ],
   [
    "filmmaker",
-   3
+   5
+  ],
+  [
+   "documentary",
+   8
+  ],
+  [
+   "feds",
+   8
   ],
   [
    "smith",
-   28
+   30
   ],
   [
    "fallbrook",
-   29
+   31
   ],
   [
-   "revived",
-   13
+   "fiery",
+   25
   ],
   [
-   "camera",
-   15
+   "directing",
+   22
   ],
   [
-   "replants",
-   1
+   "margarita",
+   38
+  ],
+  [
+   "incorporating",
+   7
+  ],
+  [
+   "payomkawichum",
+   7
   ]
  ],
  "tale:fedmart-to-price-club-filler-hosted": [
@@ -14057,15 +14239,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "garlic",
-   10
-  ],
-  [
    "associations",
    12
   ],
   [
    "gatherings",
+   12
+  ],
+  [
+   "mutual",
    12
   ]
  ],
@@ -14203,20 +14385,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "dodged",
-   22
-  ],
-  [
-   "wonderfully",
-   23
+   "awkward",
+   25
   ],
   [
    "destiny",
-   24
+   26
   ],
   [
-   "awkward",
-   25
+   "dodged",
+   26
+  ],
+  [
+   "wonderfully",
+   26
   ]
  ],
  "tale:first-baptist-church-annex-landmark-origin": [
@@ -14257,11 +14439,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "subtle",
-   13
+   "shouldnt",
+   14
   ],
   [
-   "shouldnt",
+   "subtle",
    14
   ],
   [
@@ -14295,15 +14477,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "stability",
-   10
-  ],
-  [
    "unshakeable",
    11
   ],
   [
    "reflective",
+   12
+  ],
+  [
+   "stability",
    12
   ],
   [
@@ -14379,24 +14561,24 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "drape",
-   6
-  ],
-  [
    "perches",
    21
   ],
   [
-   "fletcher",
-   28
+   "drape",
+   8
   ],
   [
-   "dismissed",
-   19
+   "fletcher",
+   29
   ],
   [
    "destroyed",
    20
+  ],
+  [
+   "dismissed",
+   22
   ],
   [
    "promoter",
@@ -14437,12 +14619,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "hideaway",
-   25
-  ],
-  [
    "blur",
    26
+  ],
+  [
+   "hideaway",
+   27
   ],
   [
    "jump",
@@ -14672,7 +14854,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "clattered",
-   15
+   17
   ],
   [
    "buses",
@@ -14688,7 +14870,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "swings",
-   20
+   21
   ],
   [
    "trias",
@@ -14745,8 +14927,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "expected",
-   27
+   "certainly",
+   28
   ]
  ],
  "tale:frances-wadsworth-house-landmark-origin": [
@@ -14860,7 +15042,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "conjure",
-   15
+   16
   ],
   [
    "tifal",
@@ -14876,11 +15058,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "doorways",
-   25
+   26
   ],
   [
    "translating",
-   29
+   31
   ]
  ],
  "tale:friars-rd-east-segment-1-corridor": [
@@ -14926,7 +15108,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "farther",
-   36
+   38
   ],
   [
    "franciscan",
@@ -14960,7 +15142,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "answering",
-   12
+   13
   ],
   [
    "recently",
@@ -14972,15 +15154,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "excavators",
-   21
+   22
+  ],
+  [
+   "gliding",
+   25
   ],
   [
    "quarry",
-   24
-  ],
-  [
-   "trolleys",
-   24
+   25
   ]
  ],
  "tale:friendship-park-landmark-surroundings": [
@@ -15035,6 +15217,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:gaslamp-quarter-neighborhood-intro": [
   [
+   "mocked",
+   6
+  ],
+  [
    "embarrassed",
    1
   ],
@@ -15043,44 +15229,40 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "horrified",
-   2
+   "folly",
+   17
   ],
   [
-   "streetlamps",
-   10
+   "announcement",
+   5
   ],
   [
-   "summon",
-   11
+   "shameless",
+   5
   ],
   [
-   "raids",
-   12
-  ],
-  [
-   "awnings",
-   13
+   "overflowing",
+   6
   ],
   [
    "pennies",
-   13
-  ],
-  [
-   "folly",
    14
   ],
   [
-   "rowdy",
+   "raids",
    14
   ],
   [
-   "dens",
-   15
+   "vice",
+   25
   ],
   [
-   "plywood",
-   15
+   "lamps",
+   26
+  ],
+  [
+   "annoyed",
+   7
   ]
  ],
  "tale:geisel-library-landmark-building": [
@@ -15101,12 +15283,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "cradling",
+   "pereira",
    3
   ],
   [
-   "pereira",
-   3
+   "cradling",
+   5
   ],
   [
    "widest",
@@ -15130,7 +15312,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cures",
-   9
+   10
   ]
  ],
  "tale:genesee-ave-east-segment-2-corridor": [
@@ -15214,15 +15396,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "obsessively",
-   20
-  ],
-  [
-   "warmed",
-   20
+   22
   ],
   [
    "visions",
-   21
+   23
+  ],
+  [
+   "warmed",
+   23
   ],
   [
    "copying",
@@ -15271,11 +15453,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "sounding",
-   14
+   "marlborough",
+   15
   ],
   [
-   "marlborough",
+   "sounding",
    15
   ],
   [
@@ -15299,10 +15481,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "harrison",
    16
-  ],
-  [
-   "accuracy",
-   6
   ],
   [
    "commissioning",
@@ -15347,12 +15525,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    24
   ],
   [
-   "swap",
-   24
-  ],
-  [
    "leans",
    25
+  ],
+  [
+   "swap",
+   26
   ],
   [
    "graceful",
@@ -15390,7 +15568,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sparking",
-   26
+   28
   ],
   [
    "wears",
@@ -15398,11 +15576,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "smoothed",
-   35
+   37
   ],
   [
    "homeowners",
-   37
+   38
   ]
  ],
  "tale:george-t-forbes-spec-house-1-landmark-origin": [
@@ -15452,7 +15630,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "upscale",
-   33
+   34
   ]
  ],
  "tale:gilbert-and-alberta-mcclure-house-landmark-origin": [
@@ -15644,7 +15822,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "panoramic",
-   25
+   27
   ],
   [
    "commanding",
@@ -15652,7 +15830,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "endured",
-   29
+   31
   ]
  ],
  "tale:glorietta-bay-landmark-building": [
@@ -15777,16 +15955,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "approaching",
-   6
-  ],
-  [
    "greater",
    6
   ],
   [
    "motors",
    6
+  ],
+  [
+   "approaching",
+   8
   ],
   [
    "smallest",
@@ -15831,24 +16009,24 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "trolleys",
-   24
-  ],
-  [
    "victorians",
    25
   ],
   [
-   "clattered",
-   15
+   "trolleys",
+   26
   ],
   [
    "rustling",
    7
   ],
   [
+   "clattered",
+   17
+  ],
+  [
    "handmade",
-   37
+   39
   ],
   [
    "missed",
@@ -15985,10 +16163,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "adapt",
-   7
-  ],
-  [
    "peels",
    7
   ],
@@ -16003,6 +16177,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "lighter",
    8
+  ],
+  [
+   "adapt",
+   9
   ]
  ],
  "tale:granite-hills-neighborhood-intro": [
@@ -16019,12 +16197,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "eagles",
-   10
-  ],
-  [
    "considers",
    3
+  ],
+  [
+   "eagles",
+   12
   ],
   [
    "quirk",
@@ -16033,10 +16211,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "census",
    21
-  ],
-  [
-   "creates",
-   39
   ]
  ],
  "tale:grant-hill-neighborhood-intro": [
@@ -16050,7 +16224,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ulysses",
-   16
+   18
   ],
   [
    "showpieces",
@@ -16070,7 +16244,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "expanses",
-   13
+   14
   ],
   [
    "commodore",
@@ -16082,7 +16256,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "scoured",
-   38
+   39
   ],
   [
    "brokers",
@@ -16092,18 +16266,42 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:grantville-neighborhood-intro": [
   [
    "antietam",
-   2
+   4
   ],
   [
    "shiloh",
-   2
+   4
+  ],
+  [
+   "horrors",
+   3
+  ],
+  [
+   "balances",
+   5
+  ],
+  [
+   "davis",
+   9
+  ],
+  [
+   "grantville",
+   11
   ],
   [
    "straddling",
    3
   ],
   [
-   "horrors",
+   "michael",
+   13
+  ],
+  [
+   "tightrope",
+   14
+  ],
+  [
+   "churners",
    1
   ],
   [
@@ -16111,32 +16309,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "davis",
-   7
-  ],
-  [
-   "viaduct",
-   7
-  ],
-  [
-   "grantville",
-   9
-  ],
-  [
-   "michael",
-   11
-  ],
-  [
-   "balances",
-   3
-  ],
-  [
-   "tightrope",
-   12
-  ],
-  [
-   "cooperative",
-   14
+   "graying",
+   4
   ]
  ],
  "tale:grossmont-center-landmark-building": [
@@ -16207,12 +16381,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "sprawls",
-   9
-  ],
-  [
    "breezeways",
    10
+  ],
+  [
+   "sprawls",
+   11
   ],
   [
    "withered",
@@ -16254,7 +16428,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "gifted",
-   13
+   14
   ],
   [
    "neighborly",
@@ -16304,7 +16478,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "crumble",
-   7
+   8
   ],
   [
    "worthy",
@@ -16337,56 +16511,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "rebuilds",
    21
-  ]
- ],
- "tale:hatfield-the-rainmaker-filler-hosted": [
-  [
-   "fraud",
-   2
-  ],
-  [
-   "hatfields",
-   2
-  ],
-  [
-   "mixture",
-   2
-  ],
-  [
-   "overflowed",
-   2
-  ],
-  [
-   "rainmaker",
-   11
-  ],
-  [
-   "chemicals",
-   12
-  ],
-  [
-   "collect",
-   12
-  ],
-  [
-   "concoction",
-   4
-  ],
-  [
-   "liability",
-   4
-  ],
-  [
-   "meteorologists",
-   4
-  ],
-  [
-   "sobering",
-   4
-  ],
-  [
-   "hatfield",
-   17
   ]
  ],
  "tale:heilman-brothers-spec-house-1-landmark-origin": [
@@ -16670,23 +16794,23 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "oblivion",
-   24
+   25
   ],
   [
    "buys",
-   26
+   27
   ],
   [
    "disguised",
-   26
+   28
   ],
   [
    "drafts",
-   27
+   31
   ],
   [
-   "wagering",
-   27
+   "flip",
+   31
   ]
  ],
  "tale:heritage-of-the-americas-museum-landmark-building": [
@@ -16719,10 +16843,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "diablo",
-   12
-  ],
-  [
    "accumulation",
    2
   ],
@@ -16736,6 +16856,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "louvre",
+   2
+  ],
+  [
+   "pitted",
    2
   ]
  ],
@@ -16870,7 +16994,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "granger",
-   15
+   17
   ],
   [
    "feverishly",
@@ -16912,11 +17036,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "mayfair",
-   6
+   7
   ],
   [
    "episcopal",
-   11
+   13
   ],
   [
    "matthews",
@@ -16924,7 +17048,57 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "highland",
-   28
+   30
+  ]
+ ],
+ "tale:hillcrest-neighborhood-intro": [
+  [
+   "franciscos",
+   2
+  ],
+  [
+   "castro",
+   7
+  ],
+  [
+   "lgbtq",
+   7
+  ],
+  [
+   "schemes",
+   7
+  ],
+  [
+   "sameness",
+   1
+  ],
+  [
+   "bothers",
+   4
+  ],
+  [
+   "trimming",
+   4
+  ],
+  [
+   "hierarchy",
+   9
+  ],
+  [
+   "invites",
+   6
+  ],
+  [
+   "saints",
+   10
+  ],
+  [
+   "bookstores",
+   3
+  ],
+  [
+   "thrift",
+   3
   ]
  ],
  "tale:hodads-landmark-origin": [
@@ -16973,7 +17147,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "patties",
+   "sniffing",
    2
   ]
  ],
@@ -17004,7 +17178,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "battleground",
-   13
+   14
   ],
   [
    "walker",
@@ -17015,16 +17189,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "reign",
-   4
-  ],
-  [
    "twine",
    4
   ],
   [
    "designating",
    16
+  ],
+  [
+   "scott",
+   18
   ]
  ],
  "tale:horton-grand-hotel-landmark-origin": [
@@ -17057,16 +17231,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "resurrection",
-   3
-  ],
-  [
    "joining",
    13
   ],
   [
    "framework",
    14
+  ],
+  [
+   "resurrection",
+   4
   ],
   [
    "scheduled",
@@ -17083,16 +17257,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "ensuing",
-   4
-  ],
-  [
    "churchill",
    5
   ],
   [
    "steamships",
    5
+  ],
+  [
+   "ensuing",
+   6
   ],
   [
    "battlements",
@@ -17107,16 +17281,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    19
   ],
   [
-   "feverish",
-   5
-  ],
-  [
    "hostelry",
    5
-  ],
-  [
-   "notched",
-   6
   ],
   [
    "parapet",
@@ -17125,6 +17291,14 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "medieval",
    27
+  ],
+  [
+   "canal",
+   30
+  ],
+  [
+   "rooftop",
+   31
   ]
  ],
  "tale:hotel-del-coronado-landmark-building": [
@@ -17237,12 +17411,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "crumble",
-   7
-  ],
-  [
    "deteriorated",
    2
+  ],
+  [
+   "crumble",
+   8
   ],
   [
    "reconstructed",
@@ -17257,10 +17431,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "dripping",
-   15
-  ],
-  [
    "razed",
    4
   ],
@@ -17269,12 +17439,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    16
   ],
   [
-   "hemp",
-   17
+   "dripping",
+   16
   ],
   [
-   "magnificent",
+   "hemp",
    18
+  ],
+  [
+   "colored",
+   22
   ]
  ],
  "tale:house-of-pacific-relations-landmark-origin": [
@@ -17307,11 +17481,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "multicultural",
-   4
+   "disarmingly",
+   5
   ],
   [
-   "disarmingly",
+   "multicultural",
    5
   ],
   [
@@ -17349,10 +17523,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "interviewers",
-   5
-  ],
-  [
    "radiate",
    5
   ],
@@ -17369,12 +17539,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "miraculous",
+   "interviewers",
    6
   ],
   [
    "stomping",
    6
+  ],
+  [
+   "ranchhouse",
+   2
   ]
  ],
  "tale:hubert-h-bancroft-ranchhouse-landmark-origin": [
@@ -17519,11 +17693,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "arching",
+   "leaping",
    6
   ],
   [
-   "leaping",
+   "workaround",
    6
   ]
  ],
@@ -17669,11 +17843,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    24
   ],
   [
-   "quarry",
-   24
+   "deserts",
+   25
   ],
   [
-   "deserts",
+   "quarry",
    25
   ]
  ],
@@ -17711,16 +17885,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "phil",
-   8
-  ],
-  [
    "flightless",
    1
   ],
   [
    "ripening",
    4
+  ],
+  [
+   "phil",
+   9
   ],
   [
    "regulators",
@@ -17837,6 +18011,14 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
+   "educates",
+   4
+  ],
+  [
+   "riot",
+   12
+  ],
+  [
    "crackdown",
    2
   ],
@@ -17849,8 +18031,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "riot",
-   12
+   "unauthorized",
+   8
   ],
   [
    "escalated",
@@ -17865,16 +18047,58 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "educates",
+   "infantrymen",
+   5
+  ]
+ ],
+ "tale:i-15-north-mission-valley-to-tierrasanta-corridor": [
+  [
+   "graciously",
+   3
+  ],
+  [
+   "miracles",
    4
   ],
   [
-   "infantrymen",
+   "await",
    5
   ],
   [
-   "carroll",
+   "horror",
+   5
+  ],
+  [
+   "moses",
+   14
+  ],
+  [
+   "suite",
    6
+  ],
+  [
+   "earthquakes",
+   17
+  ],
+  [
+   "patriarchs",
+   17
+  ],
+  [
+   "corbels",
+   3
+  ],
+  [
+   "sarim",
+   19
+  ],
+  [
+   "revolts",
+   7
+  ],
+  [
+   "skirmishes",
+   7
   ]
  ],
  "tale:i-15-north-rainbow-to-county-line-corridor": [
@@ -17903,10 +18127,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "fitting",
-   6
-  ],
-  [
    "punishment",
    6
   ],
@@ -17919,8 +18139,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
+   "fitting",
+   8
+  ],
+  [
    "knuckle",
-   20
+   21
   ],
   [
    "overheated",
@@ -17973,8 +18197,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    25
   ],
   [
-   "shots",
-   7
+   "strength",
+   17
   ]
  ],
  "tale:i-15-north-rancho-penasquitos-to-rancho-bernardo-corridor": [
@@ -18033,10 +18257,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "condor",
-   5
-  ],
-  [
    "chick",
    1
   ],
@@ -18053,28 +18273,32 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "monorail",
+   "vulture",
    1
   ],
   [
-   "plummeted",
-   1
+   "chicks",
+   5
   ],
   [
-   "poachers",
-   1
+   "condor",
+   5
   ],
   [
-   "rhino",
-   1
+   "extinction",
+   9
   ],
   [
-   "rhinoceros",
-   1
+   "hatched",
+   9
   ],
   [
-   "scavenger",
-   1
+   "safari",
+   14
+  ],
+  [
+   "painstaking",
+   4
   ]
  ],
  "tale:i-15-north-scripps-ranch-to-rancho-penasquitos-corridor": [
@@ -18169,11 +18393,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "delusion",
+   "lung",
    5
   ],
   [
-   "lung",
+   "squint",
    5
   ]
  ],
@@ -18229,16 +18453,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:i-15-north-through-fallbrook-corridor": [
   [
-   "gallop",
-   2
-  ],
-  [
    "grooms",
    2
   ],
   [
    "hurricane",
    3
+  ],
+  [
+   "gallop",
+   4
   ],
   [
    "screamed",
@@ -18349,16 +18573,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "fightertown",
-   11
-  ],
-  [
    "tactics",
    11
   ],
   [
    "unfair",
    3
+  ],
+  [
+   "fightertown",
+   13
   ],
   [
    "brigadier",
@@ -18370,7 +18594,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "nevada",
-   16
+   17
   ],
   [
    "rattlesnake",
@@ -18399,12 +18623,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "topgun",
-   14
-  ],
-  [
    "maverick",
    7
+  ],
+  [
+   "topgun",
+   16
   ],
   [
    "analysts",
@@ -18415,15 +18639,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    22
   ],
   [
-   "nevada",
-   16
-  ],
-  [
    "dogfights",
    6
   ],
   [
    "mock",
+   17
+  ],
+  [
+   "nevada",
    17
   ]
  ],
@@ -18438,11 +18662,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sunburnt",
-   13
-  ],
-  [
-   "attempted",
-   16
+   15
   ],
   [
    "kindling",
@@ -18453,12 +18673,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "charred",
-   21
-  ],
-  [
-   "retreating",
-   21
+   "attempted",
+   19
   ],
   [
    "dampness",
@@ -18469,12 +18685,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
+   "retreating",
+   23
+  ],
+  [
+   "charred",
+   24
+  ],
+  [
    "dangerous",
    27
   ],
   [
-   "jumped",
-   28
+   "demands",
+   30
   ]
  ],
  "tale:i-15-north-tierrasanta-to-marine-corps-air-station-miramar-corridor": [
@@ -18571,28 +18795,32 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
+   "utopia",
+   32
+  ],
+  [
    "lassoing",
    7
   ],
   [
-   "hubris",
+   "negotiating",
    4
   ],
   [
-   "utopia",
-   29
-  ],
-  [
-   "behave",
-   12
+   "wildfires",
+   17
   ],
   [
    "annexed",
    13
   ],
   [
-   "thermals",
+   "hubris",
    6
+  ],
+  [
+   "behave",
+   14
   ],
   [
    "enforced",
@@ -18607,12 +18835,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "wildfires",
-   16
-  ],
-  [
-   "rattlesnake",
-   17
+   "delusion",
+   7
   ]
  ],
  "tale:i-15-south-hidden-meadows-to-escondido-corridor": [
@@ -18649,10 +18873,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "delusion",
-   5
-  ],
-  [
    "emigrants",
    5
   ],
@@ -18662,6 +18882,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "homesick",
+   6
+  ],
+  [
+   "projecting",
    6
   ]
  ],
@@ -18687,15 +18911,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "spotless",
-   5
-  ],
-  [
    "goodwill",
    6
   ],
   [
    "crusaders",
+   7
+  ],
+  [
+   "spotless",
    7
   ],
   [
@@ -18845,11 +19069,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "specialists",
-   7
+   "duality",
+   8
   ],
   [
-   "duality",
+   "specialists",
    8
   ],
   [
@@ -18879,20 +19103,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "rinc",
-   6
-  ],
-  [
    "muscatel",
    3
   ],
   [
    "hideout",
    7
-  ],
-  [
-   "bitten",
-   8
   ],
   [
    "courtesy",
@@ -18903,8 +19119,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
+   "rinc",
+   8
+  ],
+  [
    "tinder",
    4
+  ],
+  [
+   "bitten",
+   10
   ],
   [
    "micheltorena",
@@ -18999,12 +19223,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "grizzly",
-   9
-  ],
-  [
    "leaps",
    10
+  ],
+  [
+   "grizzly",
+   11
   ],
   [
    "homesteader",
@@ -19233,10 +19457,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "gamblers",
-   9
-  ],
-  [
    "tagged",
    9
   ],
@@ -19245,24 +19465,28 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "outrageous",
-   13
-  ],
-  [
-   "folly",
-   14
+   "gamblers",
+   11
   ],
   [
    "foul",
    15
   ],
   [
+   "folly",
+   17
+  ],
+  [
+   "petco",
+   17
+  ],
+  [
    "steamer",
-   15
+   17
   ],
   [
    "pole",
-   16
+   18
   ]
  ],
  "tale:i-5-north-barrio-logan-to-downtown-corridor-3": [
@@ -19354,7 +19578,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "waystation",
-   17
+   19
   ],
   [
    "flores",
@@ -19375,12 +19599,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "unpack",
-   10
-  ],
-  [
    "plat",
    3
+  ],
+  [
+   "unpack",
+   14
   ],
   [
    "kinds",
@@ -19396,11 +19620,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "townsite",
-   17
-  ],
-  [
-   "nuisance",
-   5
+   18
   ],
   [
    "observer",
@@ -19533,11 +19753,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "transports",
-   6
+   "steamed",
+   7
   ],
   [
-   "steamed",
+   "transports",
    7
   ],
   [
@@ -19591,10 +19811,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "phils",
-   3
-  ],
-  [
    "taxi",
    8
   ],
@@ -19613,13 +19829,13 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "unnerving",
    4
+  ],
+  [
+   "wooded",
+   10
   ]
  ],
  "tale:i-5-north-encinitas-to-la-costa-ave-corridor": [
-  [
-   "chasers",
-   3
-  ],
   [
    "beacons",
    1
@@ -19641,11 +19857,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "mystical",
-   4
-  ],
-  [
-   "hermes",
+   "chasers",
    5
   ],
   [
@@ -19653,16 +19865,24 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
+   "mystical",
+   6
+  ],
+  [
+   "hermes",
+   7
+  ],
+  [
    "vulcan",
-   5
+   7
   ],
   [
    "funky",
-   7
+   8
   ],
   [
-   "leucadia",
-   7
+   "invading",
+   8
   ]
  ],
  "tale:i-5-north-la-costa-ave-to-carlsbad-corridor": [
@@ -19857,12 +20077,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "monica",
+   "plovers",
    4
   ],
   [
-   "plovers",
-   4
+   "gated",
+   12
   ]
  ],
  "tale:i-5-north-mission-bay-to-la-jolla-corridor-3": [
@@ -19945,12 +20165,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "aquatic",
-   30
-  ],
-  [
    "boating",
    12
+  ],
+  [
+   "aquatic",
+   31
   ],
   [
    "kendalls",
@@ -19999,10 +20219,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "mudflat",
-   11
-  ],
-  [
    "excavation",
    12
   ],
@@ -20013,6 +20229,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "levee",
    12
+  ],
+  [
+   "defied",
+   13
   ]
  ],
  "tale:i-5-north-mission-hills-to-mission-bay-corridor-2": [
@@ -20061,8 +20281,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "yankee",
-   13
+   "haunted",
+   15
   ]
  ],
  "tale:i-5-north-national-city-to-barrio-logan-corridor-2": [
@@ -20207,12 +20427,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "sunburnt",
-   13
-  ],
-  [
    "clothing",
    14
+  ],
+  [
+   "pepper",
+   15
   ]
  ],
  "tale:i-5-north-palm-avenue-to-south-chula-vista-corridor": [
@@ -20284,11 +20504,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "geographically",
-   7
-  ],
-  [
-   "cavalrymen",
-   5
+   9
   ],
   [
    "dwarfed",
@@ -20299,10 +20515,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "cavalry",
-   22
-  ],
-  [
    "lengths",
    6
   ],
@@ -20311,8 +20523,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
+   "cavalry",
+   24
+  ],
+  [
    "exclave",
    14
+  ],
+  [
+   "nestor",
+   15
   ]
  ],
  "tale:i-5-north-sorrento-valley-to-del-mar-corridor": [
@@ -20579,12 +20799,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "spreadsheet",
-   5
-  ],
-  [
    "petitioning",
    6
+  ],
+  [
+   "spreadsheet",
+   7
   ],
   [
    "inaugurating",
@@ -20607,12 +20827,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "sprawls",
-   9
-  ],
-  [
    "outrage",
    10
+  ],
+  [
+   "sprawls",
+   11
   ]
  ],
  "tale:i-5-north-through-sorrento-valley-corridor": [
@@ -20633,11 +20853,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "uninspired",
-   4
+   "limitless",
+   5
   ],
   [
-   "limitless",
+   "uninspired",
    5
   ],
   [
@@ -20649,12 +20869,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "addison",
+   "despised",
    7
   ],
   [
-   "despised",
-   7
+   "addison",
+   9
   ],
   [
    "attempting",
@@ -20737,12 +20957,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "scruffy",
-   11
-  ],
-  [
    "crackled",
    3
+  ],
+  [
+   "scruffy",
+   13
   ],
   [
    "linen",
@@ -20758,7 +20978,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "counterculture",
-   15
+   17
   ],
   [
    "skate",
@@ -20857,11 +21077,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "bubble",
-   21
+   "outsiders",
+   22
   ],
   [
-   "outsiders",
+   "spires",
    22
   ]
  ],
@@ -21041,27 +21261,27 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "vogue",
-   13
+   "interest",
+   15
   ],
   [
-   "interest",
-   14
+   "vogue",
+   15
   ],
   [
    "packs",
    17
   ],
   [
-   "debates",
-   22
-  ],
-  [
    "outsiders",
    22
   ],
   [
-   "cinema",
+   "crush",
+   23
+  ],
+  [
+   "debates",
    23
   ]
  ],
@@ -21111,8 +21331,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "starred",
-   10
+   "obscure",
+   12
   ]
  ],
  "tale:i-5-south-old-town-to-downtown-corridor-3": [
@@ -21207,11 +21427,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "shovel",
-   23
+   "josefa",
+   6
   ],
   [
-   "josefa",
+   "revolved",
    6
   ]
  ],
@@ -21425,31 +21645,27 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "tokamak",
-   5
-  ],
-  [
    "covert",
    6
   ],
   [
+   "tokamak",
+   6
+  ],
+  [
    "reactor",
-   7
+   9
   ],
   [
    "spreadsheets",
    3
   ],
   [
-   "hotter",
-   12
-  ],
-  [
-   "fusion",
+   "heats",
    13
   ],
   [
-   "heats",
+   "hotter",
    13
   ],
   [
@@ -21458,6 +21674,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "drone",
+   15
+  ],
+  [
+   "fusion",
    15
   ],
   [
@@ -21479,20 +21699,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "herded",
-   4
-  ],
-  [
-   "riches",
-   4
-  ],
-  [
    "wildcat",
    4
   ],
   [
    "dullest",
    5
+  ],
+  [
+   "riches",
+   5
+  ],
+  [
+   "herded",
+   6
   ],
   [
    "mexicos",
@@ -21512,7 +21732,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "pastureland",
-   13
+   14
   ]
  ],
  "tale:i-5-south-university-city-to-sorrento-valley-corridor": [
@@ -21592,7 +21812,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "oven",
-   18
+   20
   ],
   [
    "households",
@@ -21603,12 +21823,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    22
   ],
   [
-   "carlos",
-   25
-  ],
-  [
    "flanks",
    26
+  ],
+  [
+   "carlos",
+   27
   ],
   [
    "charged",
@@ -21650,7 +21870,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "acorns",
-   37
+   39
   ]
  ],
  "tale:i-8-east-el-cajon-to-granite-hills-corridor": [
@@ -21737,10 +21957,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "piney",
-   2
-  ],
-  [
    "reveres",
    2
   ],
@@ -21750,6 +21966,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "beers",
+   3
+  ],
+  [
+   "disregard",
    3
   ]
  ],
@@ -21875,10 +22095,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    16
   ],
   [
-   "cobbled",
-   5
-  ],
-  [
    "attrition",
    6
   ],
@@ -21888,6 +22104,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ordeal",
+   6
+  ],
+  [
+   "savannah",
    6
   ]
  ],
@@ -21938,7 +22158,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "smoothly",
-   14
+   15
   ]
  ],
  "tale:i-8-east-midway-district-to-mission-valley-corridor": [
@@ -21971,11 +22191,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "machado",
-   8
+   "jacket",
+   10
   ],
   [
-   "jacket",
+   "machado",
    10
   ],
   [
@@ -22009,10 +22229,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "schenck",
-   7
-  ],
-  [
    "prophets",
    8
   ],
@@ -22021,16 +22237,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
+   "schenck",
+   9
+  ],
+  [
    "blanketing",
    10
-  ],
-  [
-   "norma",
-   10
-  ],
-  [
-   "effortlessly",
-   11
   ],
   [
    "flourished",
@@ -22039,6 +22251,14 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "burrows",
    3
+  ],
+  [
+   "schoolteachers",
+   3
+  ],
+  [
+   "norma",
+   12
   ]
  ],
  "tale:i-8-east-san-carlos-to-la-mesa-corridor": [
@@ -22055,10 +22275,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "aromatic",
-   7
-  ],
-  [
    "buckles",
    8
   ],
@@ -22069,6 +22285,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "humiliating",
    9
+  ],
+  [
+   "aromatic",
+   10
   ],
   [
    "glorious",
@@ -22151,12 +22371,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "prettiest",
-   6
-  ],
-  [
    "submerging",
    7
+  ],
+  [
+   "prettiest",
+   8
   ],
   [
    "reclaims",
@@ -22164,10 +22384,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ballparks",
-   11
-  ],
-  [
-   "effortlessly",
    11
   ],
   [
@@ -22183,12 +22399,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
+   "effortlessly",
+   14
+  ],
+  [
    "lucrative",
    14
   ],
   [
-   "politely",
-   14
+   "foul",
+   15
   ]
  ],
  "tale:i-8-east-viejas-to-descanso-junction-corridor": [
@@ -22255,12 +22475,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "aggregate",
-   15
-  ],
-  [
    "carports",
    4
+  ],
+  [
+   "aggregate",
+   16
   ]
  ],
  "tale:i-8-west-el-cajon-to-grossmont-corridor": [
@@ -22305,12 +22525,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "mapmakers",
-   15
-  ],
-  [
    "foothillers",
    8
+  ],
+  [
+   "mapmakers",
+   19
   ]
  ],
  "tale:i-8-west-la-mesa-to-san-carlos-corridor": [
@@ -22351,15 +22571,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "worthless",
-   10
-  ],
-  [
    "pungent",
    11
   ],
   [
    "ignite",
+   12
+  ],
+  [
+   "worthless",
    12
   ]
  ],
@@ -22382,14 +22602,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "byron",
-   8
-  ],
-  [
-   "hardin",
-   9
-  ],
-  [
-   "bacon",
    10
   ],
   [
@@ -22397,7 +22609,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "elses",
+   "hardin",
    11
   ],
   [
@@ -22405,12 +22617,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "hodads",
+   "bacon",
+   12
+  ],
+  [
+   "elses",
    13
   ],
   [
-   "mike",
+   "hodads",
    15
+  ],
+  [
+   "unfazed",
+   4
   ]
  ],
  "tale:i-8-west-mission-valley-to-midway-district-corridor": [
@@ -22539,14 +22759,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "billiard",
-   8
-  ],
-  [
-   "machado",
-   8
-  ],
-  [
    "soma",
    8
   ],
@@ -22555,38 +22767,46 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
+   "billiard",
+   9
+  ],
+  [
    "currently",
    9
   ],
   [
    "basketball",
    10
+  ],
+  [
+   "machado",
+   10
   ]
  ],
  "tale:i-8-west-san-carlos-to-allied-gardens-corridor": [
   [
    "lunacy",
-   2
+   4
   ],
   [
    "mortgages",
    6
   ],
   [
+   "swarm",
+   9
+  ],
+  [
    "rolando",
-   8
+   10
   ],
   [
    "subway",
-   8
+   10
   ],
   [
    "bordering",
-   9
-  ],
-  [
-   "swarm",
-   9
+   11
   ],
   [
    "gaming",
@@ -22609,8 +22829,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    27
   ],
   [
-   "overlook",
-   27
+   "classes",
+   28
   ]
  ],
  "tale:i-8-west-through-mission-valley-corridor": [
@@ -22636,7 +22856,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "moses",
-   13
+   14
   ],
   [
    "princes",
@@ -22651,16 +22871,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    17
   ],
   [
-   "sarim",
-   17
-  ],
-  [
    "bottomland",
    18
   ],
   [
-   "abraham",
-   24
+   "sarim",
+   19
+  ],
+  [
+   "quarries",
+   25
   ]
  ],
  "tale:i-805-north-chula-vista-to-lincoln-park-corridor-3": [
@@ -22777,24 +22997,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "birdland",
-   6
-  ],
-  [
    "curlew",
    6
   ],
   [
+   "birdland",
+   8
+  ],
+  [
    "specialists",
-   7
+   8
   ],
   [
    "brochure",
-   8
-  ],
-  [
-   "mania",
-   8
+   9
   ],
   [
    "donald",
@@ -22805,11 +23021,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
+   "mania",
+   10
+  ],
+  [
    "concentration",
    11
   ],
   [
-   "pediatric",
+   "riverside",
    11
   ]
  ],
@@ -22893,12 +23113,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "redlining",
-   13
-  ],
-  [
    "chests",
    6
+  ],
+  [
+   "redlining",
+   14
   ],
   [
    "educational",
@@ -23065,12 +23285,36 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:i-805-south-kearny-mesa-to-mission-valley-corridor": [
   [
+   "luring",
+   3
+  ],
+  [
+   "reasserts",
+   3
+  ],
+  [
+   "surrealism",
+   1
+  ],
+  [
    "skim",
    4
   ],
   [
    "angular",
    11
+  ],
+  [
+   "hydrology",
+   13
+  ],
+  [
+   "heaven",
+   6
+  ],
+  [
+   "mecca",
+   6
   ],
   [
    "toughest",
@@ -23085,32 +23329,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "retaining",
-   20
-  ],
-  [
-   "stomach",
-   10
-  ],
-  [
-   "chasms",
-   11
-  ],
-  [
-   "counties",
-   11
-  ],
-  [
-   "pediatric",
-   11
-  ],
-  [
-   "overpasses",
-   28
-  ],
-  [
-   "rady",
-   15
+   "impromptu",
+   7
   ]
  ],
  "tale:i-805-south-lincoln-park-to-national-city-corridor": [
@@ -23235,10 +23455,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "combative",
-   4
-  ],
-  [
    "pail",
    4
   ],
@@ -23249,6 +23465,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "proscenium",
    4
+  ],
+  [
+   "combative",
+   5
   ],
   [
    "firehouse",
@@ -23309,7 +23529,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "barbecues",
+   "wherever",
    12
   ]
  ],
@@ -23347,16 +23567,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "mozart",
-   9
+   "groove",
+   11
   ],
   [
    "spiritualist",
-   10
+   12
   ],
   [
-   "groove",
-   11
+   "mozart",
+   13
   ],
   [
    "musical",
@@ -23365,52 +23585,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:imperial-beach-neighborhood-intro": [
   [
+   "cincinnati",
+   5
+  ],
+  [
+   "southernmost",
+   7
+  ],
+  [
+   "happiest",
+   2
+  ],
+  [
+   "milch",
+   2
+  ],
+  [
    "milchs",
    2
   ],
   [
-   "cincinnati",
-   3
+   "noir",
+   4
   ],
   [
-   "southernmost",
+   "bewildered",
    5
+  ],
+  [
+   "lasted",
+   24
+  ],
+  [
+   "colorful",
+   16
+  ],
+  [
+   "havens",
+   2
+  ],
+  [
+   "intertwined",
+   2
   ],
   [
    "morph",
    2
-  ],
-  [
-   "colorful",
-   15
-  ],
-  [
-   "inhale",
-   4
-  ],
-  [
-   "unapologetically",
-   19
-  ],
-  [
-   "chilly",
-   20
-  ],
-  [
-   "lasted",
-   21
-  ],
-  [
-   "surfing",
-   34
-  ],
-  [
-   "fringe",
-   35
-  ],
-  [
-   "academy",
-   37
   ]
  ],
  "tale:independent-order-of-odd-fellows-building-landmark-origin": [
@@ -23486,19 +23706,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "lingered",
-   3
+   4
   ],
   [
    "classified",
    17
   ],
   [
-   "wilder",
-   23
-  ],
-  [
    "johnsons",
    6
+  ],
+  [
+   "wilder",
+   24
   ],
   [
    "borrow",
@@ -23510,7 +23730,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "mixing",
-   26
+   28
   ]
  ],
  "tale:initial-point-of-boundary-landmark-event": [
@@ -23520,7 +23740,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "southernmost",
-   5
+   7
   ],
   [
    "beefier",
@@ -23589,12 +23809,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "guards",
+   "ironwork",
    20
   ],
   [
-   "ironwork",
-   20
+   "guards",
+   21
   ],
   [
    "craze",
@@ -23644,7 +23864,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "marquees",
-   8
+   10
   ],
   [
    "phrases",
@@ -23655,12 +23875,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "pies",
+   "renaming",
    14
   ],
   [
-   "renaming",
-   14
+   "habits",
+   15
   ]
  ],
  "tale:j-b-draper-spec-house-no-1-landmark-origin": [
@@ -23701,12 +23921,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    24
   ],
   [
-   "dared",
-   29
-  ],
-  [
    "revivals",
    30
+  ],
+  [
+   "dared",
+   31
   ],
   [
    "pours",
@@ -23748,7 +23968,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "husband",
-   30
+   32
   ],
   [
    "progress",
@@ -23893,16 +24113,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "heaviest",
+   "transitioned",
    17
   ],
   [
    "hospitals",
-   17
+   18
   ],
   [
-   "transitioned",
-   17
+   "precious",
+   18
   ]
  ],
  "tale:jacumba-neighborhood-intro": [
@@ -23913,10 +24133,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "aches",
    2
-  ],
-  [
-   "luring",
-   1
   ],
   [
    "glitz",
@@ -23949,6 +24165,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "jacumba",
    10
+  ],
+  [
+   "luring",
+   3
   ],
   [
    "warming",
@@ -23985,10 +24205,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "inclines",
-   2
-  ],
-  [
    "pronounce",
    3
   ],
@@ -24003,6 +24219,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "vicente",
    15
+  ],
+  [
+   "inclines",
+   4
   ]
  ],
  "tale:jamul-rancho-jamul-landmark-event": [
@@ -24015,16 +24235,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "eyeing",
-   6
-  ],
-  [
    "buyout",
    8
   ],
   [
+   "eyeing",
+   8
+  ],
+  [
    "waving",
-   11
+   12
   ],
   [
    "unnatural",
@@ -24178,7 +24398,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "pastureland",
-   13
+   14
   ],
   [
    "casino",
@@ -24232,19 +24452,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "branded",
-   20
-  ],
-  [
-   "espresso",
-   24
+   23
   ],
   [
    "wholesale",
    26
   ],
   [
-   "condos",
-   34
+   "espresso",
+   27
   ],
   [
    "manages",
@@ -24253,6 +24469,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "rental",
    35
+  ],
+  [
+   "condos",
+   36
   ]
  ],
  "tale:john-and-alice-woodside-spec-house-1-landmark-origin": [
@@ -24289,20 +24509,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "hook",
-   17
-  ],
-  [
-   "artisan",
-   18
-  ],
-  [
    "dale",
    18
   ],
   [
    "sleepless",
    5
+  ],
+  [
+   "artisan",
+   21
+  ],
+  [
+   "hook",
+   21
   ]
  ],
  "tale:john-and-mary-wright-house-landmark-origin": [
@@ -24340,15 +24560,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "depots",
-   32
+   33
   ],
   [
    "condos",
-   34
+   36
   ],
   [
    "mary",
-   39
+   40
   ]
  ],
  "tale:john-d-spreckels-landmark-building": [
@@ -24439,12 +24659,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "glamorous",
+   "rested",
    19
   ],
   [
-   "rested",
-   19
+   "glamorous",
+   20
   ],
   [
    "freely",
@@ -24516,7 +24736,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "pushback",
-   10
+   11
   ],
   [
    "upas",
@@ -24540,7 +24760,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "convincing",
-   30
+   32
   ],
   [
    "tethered",
@@ -24562,7 +24782,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "elevating",
-   6
+   7
   ],
   [
    "kelly",
@@ -24590,11 +24810,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sounding",
-   14
+   15
   ],
   [
    "andalusian",
-   18
+   20
   ],
   [
    "titles",
@@ -24893,12 +25113,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "pints",
-   3
-  ],
-  [
    "conglomerates",
    12
+  ],
+  [
+   "lager",
+   4
   ]
  ],
  "tale:kate-sessions-park-landmark-origin": [
@@ -24974,7 +25194,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "vantage",
-   13
+   15
   ],
   [
    "hoarded",
@@ -24993,12 +25213,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    22
   ],
   [
-   "sloping",
+   "tilts",
    22
   ],
   [
-   "tilts",
-   22
+   "sandbar",
+   24
   ]
  ],
  "tale:kathryn-and-rudolph-blankenburg-william-sterling-hebbard-house-landmark-origin": [
@@ -25107,8 +25327,24 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
+   "outraged",
+   5
+  ],
+  [
    "controversy",
    7
+  ],
+  [
+   "tranquility",
+   12
+  ],
+  [
+   "waging",
+   6
+  ],
+  [
+   "normal",
+   40
   ],
   [
    "areas",
@@ -25117,6 +25353,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "demolish",
    18
+  ],
+  [
+   "proposal",
+   8
   ],
   [
    "allow",
@@ -25129,26 +25369,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "fury",
    10
-  ],
-  [
-   "outraged",
-   3
-  ],
-  [
-   "waged",
-   12
-  ],
-  [
-   "swamp",
-   31
-  ],
-  [
-   "normal",
-   38
-  ],
-  [
-   "brink",
-   17
   ]
  ],
  "tale:kit-carson-landmark-people": [
@@ -25211,10 +25431,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "clan",
-   1
-  ],
-  [
    "customary",
    1
   ],
@@ -25248,6 +25464,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "override",
+   1
+  ],
+  [
+   "responsibilities",
    1
   ]
  ],
@@ -25335,10 +25555,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "skips",
-   2
-  ],
-  [
    "fitness",
    5
   ],
@@ -25348,6 +25564,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cares",
+   3
+  ],
+  [
+   "certificate",
    3
   ]
  ],
@@ -25397,7 +25617,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "hailing",
+   "intently",
    1
   ]
  ],
@@ -25444,11 +25664,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sought",
-   10
+   11
   ],
   [
    "courses",
-   24
+   26
   ]
  ],
  "tale:la-jolla-playhouse-landmark-origin": [
@@ -25648,7 +25868,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "jackrabbits",
-   26
+   27
   ]
  ],
  "tale:la-jolla-village-dr-nobel-dr-regents-rd-east-segment-2-corridor": [
@@ -25674,7 +25894,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "subtle",
-   13
+   14
   ],
   [
    "cloth",
@@ -25693,12 +25913,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "shake",
-   29
-  ],
-  [
    "nobel",
    30
+  ],
+  [
+   "shake",
+   31
   ]
  ],
  "tale:la-jolla-village-dr-nobel-dr-regents-rd-west-segment-2-corridor": [
@@ -25931,10 +26151,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "glides",
-   24
-  ],
-  [
    "rescued",
    25
   ],
@@ -25943,8 +26159,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    25
   ],
   [
+   "glides",
+   26
+  ],
+  [
    "antique",
-   27
+   28
   ],
   [
    "date",
@@ -25974,18 +26194,18 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "interchanges",
-   14
+   16
   ],
   [
    "flips",
    21
   ],
   [
-   "trolleys",
-   24
+   "scaled",
+   26
   ],
   [
-   "scaled",
+   "trolleys",
    26
   ],
   [
@@ -25994,7 +26214,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "stopping",
-   34
+   35
   ],
   [
    "roared",
@@ -26011,20 +26231,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "blossomed",
-   5
-  ],
-  [
    "locomotive",
-   13
-  ],
-  [
-   "vantage",
    13
   ],
   [
    "charted",
    14
+  ],
+  [
+   "vantage",
+   15
+  ],
+  [
+   "blossomed",
+   7
   ],
   [
    "mines",
@@ -26061,10 +26281,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "homage",
-   7
-  ],
-  [
    "lumped",
    2
   ],
@@ -26077,12 +26293,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "mailed",
-   3
+   "homage",
+   9
   ],
   [
-   "mapmakers",
-   15
+   "mailed",
+   3
   ],
   [
    "blinked",
@@ -26094,7 +26310,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cling",
-   17
+   19
+  ],
+  [
+   "mapmakers",
+   19
   ],
   [
    "presa",
@@ -26147,7 +26367,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "clashed",
+   "mathematical",
    8
   ]
  ],
@@ -26185,10 +26405,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    19
   ],
   [
-   "optional",
-   5
-  ],
-  [
    "pictured",
    5
   ],
@@ -26197,8 +26413,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "bait",
+   "convenience",
    20
+  ],
+  [
+   "cabins",
+   23
   ]
  ],
  "tale:lake-hodges-landmark-surroundings": [
@@ -26239,15 +26459,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "tightrope",
-   12
-  ],
-  [
    "marshland",
    13
   ],
   [
    "managers",
+   14
+  ],
+  [
+   "tightrope",
    14
   ]
  ],
@@ -26273,11 +26493,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "relies",
-   10
+   "meters",
+   11
   ],
   [
-   "meters",
+   "relies",
    11
   ],
   [
@@ -26294,7 +26514,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "aqueducts",
-   17
+   18
   ],
   [
    "piped",
@@ -26336,7 +26556,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "blink",
-   19
+   22
   ],
   [
    "cabins",
@@ -26478,7 +26698,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "wagering",
-   27
+   31
   ],
   [
    "confidence",
@@ -26585,8 +26805,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "tragedy",
-   20
+   "emerging",
+   21
   ]
  ],
  "tale:lawrence-anderson-spec-house-1-landmark-origin": [
@@ -26673,11 +26893,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    28
   ],
   [
-   "slate",
-   29
+   "clerks",
+   30
   ],
   [
-   "clerks",
+   "slate",
    30
   ]
  ],
@@ -26703,20 +26923,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "salesmen",
-   10
-  ],
-  [
    "transient",
    11
   ],
   [
-   "moniker",
-   20
+   "salesmen",
+   12
   ],
   [
    "freely",
    22
+  ],
+  [
+   "moniker",
+   25
   ],
   [
    "sprang",
@@ -26773,12 +26993,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "bilingual",
-   7
-  ],
-  [
    "verses",
    2
+  ],
+  [
+   "bilingual",
+   9
   ]
  ],
  "tale:lemon-grove-and-la-mesa-landmark-role": [
@@ -26812,15 +27032,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "functioned",
-   30
-  ],
-  [
-   "settlements",
    31
   ],
   [
-   "depots",
+   "settlements",
    32
+  ],
+  [
+   "depots",
+   33
   ],
   [
    "tethered",
@@ -26829,44 +27049,44 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:lemon-grove-citrus-colony-landmark-cultural": [
   [
+   "grammar",
+   15
+  ],
+  [
    "alvarez",
    13
   ],
   [
-   "grammar",
-   13
+   "desegregation",
+   16
   ],
   [
    "principal",
-   25
+   26
   ],
   [
-   "desegregation",
-   14
+   "versus",
+   22
+  ],
+  [
+   "successful",
+   32
+  ],
+  [
+   "boycott",
+   6
   ],
   [
    "superior",
    14
   ],
   [
-   "boycott",
-   5
+   "judge",
+   30
   ],
   [
    "plaintiff",
    5
-  ],
-  [
-   "versus",
-   20
-  ],
-  [
-   "judge",
-   29
-  ],
-  [
-   "successful",
-   30
   ],
   [
    "ruling",
@@ -27024,7 +27244,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "flags",
-   35
+   36
   ]
  ],
  "tale:lester-hotel-landmark-origin": [
@@ -27053,20 +27273,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "matching",
-   11
-  ],
-  [
    "louder",
    12
   ],
   [
-   "prior",
-   15
+   "matching",
+   13
   ],
   [
    "handoffs",
    4
+  ],
+  [
+   "prior",
+   17
   ],
   [
    "sons",
@@ -27080,51 +27300,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:leucadia-neighborhood-intro": [
   [
    "jupiter",
-   3
+   5
+  ],
+  [
+   "hermes",
+   7
+  ],
+  [
+   "poets",
+   7
+  ],
+  [
+   "vulcan",
+   7
   ],
   [
    "nonconformity",
    3
   ],
   [
-   "hermes",
-   5
-  ],
-  [
-   "poets",
-   5
-  ],
-  [
-   "vulcan",
-   5
-  ],
-  [
-   "funky",
-   7
-  ],
-  [
    "leucadia",
-   7
-  ],
-  [
-   "mystics",
-   7
+   9
   ],
   [
    "spiritualists",
-   7
-  ],
-  [
-   "lovers",
-   8
+   9
   ],
   [
    "medicinal",
-   4
+   6
   ],
   [
    "mystical",
-   4
+   6
+  ],
+  [
+   "lovers",
+   10
+  ],
+  [
+   "funky",
+   8
+  ],
+  [
+   "neptune",
+   14
   ]
  ],
  "tale:levi-and-hannah-lindskoog-spec-house-1-landmark-origin": [
@@ -27157,12 +27377,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "bancroft",
-   19
-  ],
-  [
    "filing",
    21
+  ],
+  [
+   "bancroft",
+   23
   ],
   [
    "romanticism",
@@ -27207,16 +27427,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "wallet",
-   11
-  ],
-  [
    "oilman",
    3
   ],
   [
    "serial",
    3
+  ],
+  [
+   "wallet",
+   12
   ],
   [
    "unknown",
@@ -27266,61 +27486,61 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "scrubbed",
-   16
+   17
   ],
   [
-   "artisan",
+   "boutique",
    18
   ]
  ],
  "tale:liberty-station-neighborhood-intro": [
   [
+   "enlistees",
+   3
+  ],
+  [
+   "escort",
+   6
+  ],
+  [
+   "thirds",
+   6
+  ],
+  [
+   "regimented",
+   2
+  ],
+  [
+   "sergeants",
+   2
+  ],
+  [
    "swab",
    2
   ],
   [
-   "enlistees",
-   1
-  ],
-  [
-   "escort",
-   4
-  ],
-  [
-   "thirds",
-   4
-  ],
-  [
    "landlocked",
-   8
-  ],
-  [
-   "lofts",
-   11
-  ],
-  [
-   "sweated",
-   3
+   10
   ],
   [
    "destroyer",
-   12
+   14
   ],
   [
    "warship",
-   13
+   15
   ],
   [
-   "badly",
+   "martial",
    4
   ],
   [
    "andalusian",
-   18
+   20
   ],
   [
-   "picnic",
-   25
+   "inspections",
+   6
   ]
  ],
  "tale:lincoln-hotel-landmark-origin": [
@@ -27354,7 +27574,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "wine",
-   26
+   27
   ],
   [
    "cornices",
@@ -27366,7 +27586,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "eager",
-   35
+   38
   ],
   [
    "adapted",
@@ -27376,51 +27596,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:linda-vista-neighborhood-intro": [
   [
    "hmong",
-   2
+   4
+  ],
+  [
+   "cambodian",
+   7
+  ],
+  [
+   "lemongrass",
+   7
   ],
   [
    "impending",
    2
   ],
   [
+   "restart",
+   2
+  ],
+  [
    "multicultural",
-   4
-  ],
-  [
-   "cambodian",
-   5
-  ],
-  [
-   "lemongrass",
    5
   ],
   [
    "eleanor",
-   7
-  ],
-  [
-   "widely",
-   13
+   8
   ],
   [
    "broth",
-   15
+   17
   ],
   [
-   "mixers",
-   5
-  ],
-  [
-   "responded",
-   5
+   "crunch",
+   7
   ],
   [
    "materialize",
-   6
+   7
   ],
   [
-   "simmered",
-   6
+   "bombers",
+   28
+  ],
+  [
+   "saigon",
+   28
   ]
  ],
  "tale:lindo-lake-landmark-cultural": [
@@ -27561,66 +27781,66 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "buff",
-   3
-  ],
-  [
    "millennium",
    13
   ],
   [
    "alterations",
    4
+  ],
+  [
+   "buff",
+   5
   ]
  ],
  "tale:little-italy-neighborhood-intro": [
   [
-   "obituary",
-   2
+   "amici",
+   8
   ],
   [
-   "amici",
-   6
+   "obituary",
+   3
   ],
   [
    "sloped",
-   4
-  ],
-  [
-   "bocce",
    6
   ],
   [
-   "recipes",
-   14
+   "stubbornest",
+   2
   ],
   [
-   "ramp",
-   20
+   "bocce",
+   8
+  ],
+  [
+   "recipes",
+   16
   ],
   [
    "garlic",
-   10
-  ],
-  [
-   "hint",
-   12
-  ],
-  [
-   "riddle",
-   27
-  ],
-  [
-   "costs",
-   30
-  ],
-  [
-   "pizza",
-   14
+   13
   ],
   [
    "yellowfin",
-   14
+   16
+  ],
+  [
+   "pizza",
+   18
+  ],
+  [
+   "riddle",
+   29
+  ],
+  [
+   "pose",
+   5
+  ],
+  [
+   "timers",
+   20
   ]
  ],
  "tale:livingston-house-site-landmark-origin": [
@@ -27665,12 +27885,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "platted",
-   10
-  ],
-  [
    "dramas",
    11
+  ],
+  [
+   "platted",
+   12
   ]
  ],
  "tale:ln-and-elizabeth-horton-edward-bryans-spec-house-landmark-origin": [
@@ -27696,11 +27916,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "mild",
-   29
+   31
   ],
   [
    "translating",
-   29
+   31
   ],
   [
    "infill",
@@ -27712,7 +27932,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "plunge",
-   36
+   38
   ],
   [
    "rafter",
@@ -27754,19 +27974,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "emiliano",
-   13
-  ],
-  [
-   "zapata",
-   13
+   14
   ],
   [
    "nassco",
    14
   ],
   [
+   "zapata",
+   14
+  ],
+  [
    "mural",
-   18
+   22
   ]
  ],
  "tale:logan-heights-landmark-cultural": [
@@ -27791,12 +28011,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "carnitas",
+   "sustaining",
    9
   ],
   [
-   "sustaining",
-   9
+   "carnitas",
+   11
   ],
   [
    "grinds",
@@ -27815,8 +28035,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "pillars",
-   37
+   "murals",
+   40
   ]
  ],
  "tale:logan-heights-landmark-origin": [
@@ -27841,16 +28061,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    22
   ],
   [
-   "pylons",
-   22
-  ],
-  [
    "crush",
    23
   ],
   [
+   "pylons",
+   23
+  ],
+  [
    "occupied",
-   24
+   25
   ],
   [
    "snapping",
@@ -27858,11 +28078,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "chicano",
-   28
+   30
   ],
   [
    "cured",
-   29
+   30
   ],
   [
    "painting",
@@ -27892,7 +28112,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "councils",
-   16
+   18
   ],
   [
    "wither",
@@ -27900,7 +28120,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "retreating",
-   21
+   23
   ],
   [
    "vibrates",
@@ -27921,52 +28141,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:logan-heights-neighborhood-intro": [
   [
+   "toasted",
+   7
+  ],
+  [
+   "simmered",
+   8
+  ],
+  [
+   "carnitas",
+   11
+  ],
+  [
+   "paintbrushes",
+   3
+  ],
+  [
+   "tortillas",
+   16
+  ],
+  [
+   "chicano",
+   30
+  ],
+  [
    "bolder",
    5
   ],
   [
-   "toasted",
-   5
-  ],
-  [
-   "simmered",
-   6
-  ],
-  [
-   "paintbrushes",
-   2
-  ],
-  [
-   "carnitas",
-   9
-  ],
-  [
-   "pylons",
-   22
-  ],
-  [
-   "stunning",
-   11
-  ],
-  [
-   "sunsets",
-   3
+   "corn",
+   20
   ],
   [
    "converting",
-   12
+   13
   ],
   [
-   "chicano",
-   28
+   "churned",
+   14
   ],
   [
    "emiliano",
-   13
+   14
   ],
   [
    "zapata",
-   13
+   14
   ]
  ],
  "tale:lolitas-mexican-food-landmark-cultural": [
@@ -28061,11 +28281,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    19
   ],
   [
-   "bona",
+   "decibel",
    5
   ],
   [
-   "decibel",
+   "resume",
    5
   ]
  ],
@@ -28108,7 +28328,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "collect",
-   12
+   13
   ],
   [
    "pension",
@@ -28165,8 +28385,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "tally",
-   6
+   "theories",
+   2
   ]
  ],
  "tale:louis-and-evelyn-robinson-ralph-e-hurlburt-and-charles-h-tifal-house-landmark-origin": [
@@ -28283,10 +28503,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "greely",
-   2
-  ],
-  [
    "frequently",
    8
   ],
@@ -28315,8 +28531,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "nesmith",
+   "greely",
    4
+  ],
+  [
+   "frenzy",
+   23
   ]
  ],
  "tale:louis-rose-landmark-people": [
@@ -28329,12 +28549,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "eclipsed",
-   4
-  ],
-  [
    "synagogue",
    5
+  ],
+  [
+   "eclipsed",
+   6
   ],
   [
    "nurtured",
@@ -28533,20 +28753,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "looming",
-   19
-  ],
-  [
    "maine",
-   20
-  ],
-  [
-   "retreating",
    21
   ],
   [
-   "yields",
+   "retreating",
+   23
+  ],
+  [
+   "looming",
    25
+  ],
+  [
+   "yields",
+   27
   ],
   [
    "capitan",
@@ -28575,12 +28795,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "moody",
-   9
-  ],
-  [
    "thinkers",
    10
+  ],
+  [
+   "moody",
+   11
   ],
   [
    "colder",
@@ -28588,19 +28808,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "visionaries",
-   13
+   14
   ],
   [
    "margaret",
    17
   ],
   [
-   "fancy",
-   19
-  ],
-  [
    "pitches",
    20
+  ],
+  [
+   "fancy",
+   21
   ],
   [
    "rejected",
@@ -28659,52 +28879,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:marina-district-neighborhood-intro": [
   [
-   "crewmates",
-   2
-  ],
-  [
    "favorita",
-   2
+   4
   ],
   [
    "frigates",
-   2
+   4
   ],
   [
    "lyon",
-   2
+   4
   ],
   [
    "nathaniel",
-   2
+   4
   ],
   [
    "princesa",
-   2
+   4
+  ],
+  [
+   "crewmates",
+   3
   ],
   [
    "quartermaster",
+   3
+  ],
+  [
+   "boneyard",
    2
   ],
   [
-   "grimmer",
-   1
-  ],
-  [
-   "mince",
-   1
-  ],
-  [
-   "haunt",
-   6
-  ],
-  [
-   "decimated",
-   2
+   "muertos",
+   5
   ],
   [
    "scurvy",
-   8
+   10
+  ],
+  [
+   "unmarked",
+   11
+  ],
+  [
+   "penthouses",
+   3
   ]
  ],
  "tale:marston-building-landmark-origin": [
@@ -28722,7 +28942,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "steamship",
-   8
+   10
   ],
   [
    "flimsy",
@@ -28737,12 +28957,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "swathes",
-   6
-  ],
-  [
    "bears",
-   24
+   26
   ]
  ],
  "tale:martin-and-katherine-ortilieb-duplex-landmark-origin": [
@@ -28879,12 +29095,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "lofts",
+   "surroundings",
    11
   ],
   [
-   "surroundings",
-   11
+   "lofts",
+   13
   ],
   [
    "nailed",
@@ -28930,11 +29146,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "prospective",
-   25
-  ],
-  [
-   "entered",
-   33
+   26
   ],
   [
    "showpiece",
@@ -28942,7 +29154,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "upscale",
-   33
+   34
+  ],
+  [
+   "entered",
+   35
   ]
  ],
  "tale:mcclintock-storage-warehouse-landmark-origin": [
@@ -29022,7 +29238,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "fancy",
-   19
+   21
   ],
   [
    "neglected",
@@ -29030,7 +29246,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "deeds",
-   26
+   27
   ],
   [
    "cornices",
@@ -29039,10 +29255,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "commands",
    36
-  ],
-  [
-   "brickwork",
-   38
   ]
  ],
  "tale:mcmurtrie-witherow-house-landmark-origin": [
@@ -29075,11 +29287,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "goodness",
-   10
+   "flatbed",
+   12
   ],
   [
-   "flatbed",
+   "goodness",
    12
   ],
   [
@@ -29184,11 +29396,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "michael",
-   11
+   13
   ],
   [
    "fellow",
-   16
+   17
   ],
   [
    "bedding",
@@ -29314,15 +29526,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "compelling",
-   7
-  ],
-  [
-   "michael",
-   11
+   8
   ],
   [
    "fussiness",
    12
+  ],
+  [
+   "michael",
+   13
   ],
   [
    "robber",
@@ -29383,8 +29595,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "idle",
-   15
+   "headlights",
+   16
   ]
  ],
  "tale:mingei-international-museum-landmark-event": [
@@ -29525,12 +29737,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "leverage",
+   "philippines",
    6
   ],
   [
-   "philippines",
-   6
+   "leverage",
+   7
   ],
   [
    "manila",
@@ -29589,44 +29801,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:mira-mesa-neighborhood-intro": [
   [
+   "mania",
+   10
+  ],
+  [
+   "fees",
+   12
+  ],
+  [
+   "admired",
+   4
+  ],
+  [
+   "hubris",
+   6
+  ],
+  [
    "stormed",
    6
   ],
   [
-   "mania",
-   8
+   "blossomed",
+   7
   ],
   [
-   "fees",
-   10
-  ],
-  [
-   "discover",
-   20
-  ],
-  [
-   "converted",
-   25
-  ],
-  [
-   "permits",
-   26
-  ],
-  [
-   "fund",
-   28
+   "unholy",
+   2
   ],
   [
    "mira",
-   33
-  ],
-  [
-   "revolt",
-   33
+   35
   ],
   [
    "grocery",
-   35
+   37
+  ],
+  [
+   "aromatic",
+   10
+  ],
+  [
+   "mart",
+   11
+  ],
+  [
+   "salesmen",
+   12
   ]
  ],
  "tale:miramar-ranch-north-neighborhood-intro": [
@@ -29636,7 +29856,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "zones",
-   29
+   31
   ],
   [
    "difficult",
@@ -29644,26 +29864,88 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "leafy",
-   22
+   24
   ],
   [
    "section",
    25
   ],
   [
-   "boulevards",
-   30
-  ],
-  [
    "quintessential",
    33
+  ],
+  [
+   "boulevards",
+   34
   ],
   [
    "embraced",
    38
   ]
  ],
+ "tale:miramar-neighborhood-intro": [
+  [
+   "beeramar",
+   3
+  ],
+  [
+   "sculpin",
+   3
+  ],
+  [
+   "loosely",
+   4
+  ],
+  [
+   "adriatic",
+   2
+  ],
+  [
+   "archdukes",
+   2
+  ],
+  [
+   "dogfight",
+   5
+  ],
+  [
+   "constellation",
+   6
+  ],
+  [
+   "brands",
+   8
+  ],
+  [
+   "archduke",
+   1
+  ],
+  [
+   "confinement",
+   1
+  ],
+  [
+   "detainees",
+   1
+  ],
+  [
+   "maximilians",
+   1
+  ]
+ ],
  "tale:mission-beach-landmark-origin": [
+  [
+   "aromas",
+   3
+  ],
+  [
+   "dipper",
+   14
+  ],
+  [
+   "belmont",
+   15
+  ],
   [
    "natatorium",
    1
@@ -29673,44 +29955,32 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
+   "cake",
+   9
+  ],
+  [
+   "prior",
+   17
+  ],
+  [
+   "amusement",
+   25
+  ],
+  [
+   "roller",
+   30
+  ],
+  [
+   "coaster",
+   31
+  ],
+  [
    "debuts",
    2
   ],
   [
    "protracted",
    2
-  ],
-  [
-   "termite",
-   2
-  ],
-  [
-   "thrills",
-   2
-  ],
-  [
-   "amaze",
-   3
-  ],
-  [
-   "capitalist",
-   3
-  ],
-  [
-   "corroded",
-   3
-  ],
-  [
-   "creaks",
-   3
-  ],
-  [
-   "dipper",
-   12
-  ],
-  [
-   "belmont",
-   13
   ]
  ],
  "tale:mission-brewery-landmark-origin": [
@@ -29731,15 +30001,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "inspections",
-   4
-  ],
-  [
-   "crank",
+   "embedding",
    6
   ],
   [
-   "embedding",
+   "inspections",
    6
   ],
   [
@@ -29749,6 +30015,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "temperance",
    7
+  ],
+  [
+   "crank",
+   8
   ],
   [
    "refrigeration",
@@ -29761,6 +30031,56 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "conversion",
    11
+  ]
+ ],
+ "tale:mission-hills-neighborhood-intro": [
+  [
+   "webcams",
+   2
+  ],
+  [
+   "phils",
+   5
+  ],
+  [
+   "birdsong",
+   3
+  ],
+  [
+   "disrupt",
+   1
+  ],
+  [
+   "clocks",
+   9
+  ],
+  [
+   "eagles",
+   12
+  ],
+  [
+   "staircases",
+   12
+  ],
+  [
+   "interchanges",
+   16
+  ],
+  [
+   "nest",
+   17
+  ],
+  [
+   "sensory",
+   18
+  ],
+  [
+   "inclusive",
+   2
+  ],
+  [
+   "crank",
+   8
   ]
  ],
  "tale:mission-san-antonio-de-pala-landmark-origin": [
@@ -29835,20 +30155,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "pastureland",
-   13
-  ],
-  [
    "supplying",
    13
   ],
   [
-   "alfalfa",
+   "cream",
    14
   ],
   [
-   "cream",
+   "pastureland",
    14
+  ],
+  [
+   "alfalfa",
+   15
   ],
   [
    "butter",
@@ -29902,65 +30222,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "smothered",
-   9
+   10
   ],
   [
    "vegetable",
-   9
+   10
   ],
   [
    "calculation",
    13
-  ]
- ],
- "tale:mission-valley-neighborhood-intro": [
-  [
-   "reasserts",
-   3
-  ],
-  [
-   "surrealism",
-   1
-  ],
-  [
-   "mecca",
-   6
-  ],
-  [
-   "impromptu",
-   7
-  ],
-  [
-   "centric",
-   8
-  ],
-  [
-   "smothered",
-   9
-  ],
-  [
-   "hydrology",
-   12
-  ],
-  [
-   "vengeance",
-   5
-  ],
-  [
-   "lying",
-   20
-  ],
-  [
-   "intersections",
-   21
-  ],
-  [
-   "cradle",
-   25
-  ],
-  [
-   "memories",
-   28
   ]
  ],
  "tale:montecito-ranch-house-landmark-origin": [
@@ -29993,12 +30263,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "expansive",
-   16
-  ],
-  [
    "livelihoods",
    18
+  ],
+  [
+   "expansive",
+   19
   ],
   [
    "dwelling",
@@ -30082,7 +30352,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "flophouses",
-   6
+   7
   ],
   [
    "tattoo",
@@ -30139,12 +30409,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "hinge",
-   14
-  ],
-  [
    "categorize",
    4
+  ],
+  [
+   "hinge",
+   16
   ],
   [
    "minding",
@@ -30160,7 +30430,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "platforms",
-   32
+   33
   ]
  ],
  "tale:mormon-battalion-historic-site-landmark-people": [
@@ -30270,7 +30540,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "valle",
-   9
+   10
   ],
   [
    "crumples",
@@ -30281,12 +30551,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    17
   ],
   [
-   "helix",
-   22
-  ],
-  [
    "standardized",
    6
+  ],
+  [
+   "helix",
+   26
   ],
   [
    "stalls",
@@ -30294,11 +30564,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "semi",
-   29
+   30
   ],
   [
    "flattening",
-   35
+   37
   ]
  ],
  "tale:mount-hope-cemetery-landmark-origin": [
@@ -30308,7 +30578,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "equalizer",
-   4
+   6
   ],
   [
    "coffins",
@@ -30340,7 +30610,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cents",
-   17
+   18
   ],
   [
    "joins",
@@ -30366,7 +30636,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "greenwood",
-   13
+   15
   ],
   [
    "eternity",
@@ -30403,16 +30673,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:mount-laguna-neighborhood-intro": [
   [
-   "essentials",
-   2
-  ],
-  [
    "resupply",
    2
   ],
   [
    "creaky",
    3
+  ],
+  [
+   "essentials",
+   4
   ],
   [
    "blisters",
@@ -30447,8 +30717,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "unhurried",
-   22
+   "cabins",
+   23
   ]
  ],
  "tale:mount-soledad-national-veterans-memorial-landmark-origin": [
@@ -30508,19 +30778,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "salesmen",
-   10
+   12
   ],
   [
    "vistas",
-   12
+   15
   ],
   [
    "faraway",
    2
-  ],
-  [
-   "moniker",
-   20
   ],
   [
    "flatland",
@@ -30529,6 +30795,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "scanning",
    22
+  ],
+  [
+   "moniker",
+   25
   ],
   [
    "salesmanship",
@@ -30548,7 +30818,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "compact",
-   22
+   23
   ]
  ],
  "tale:munk-and-the-surf-forecast-that-timed-d-day-filler-hosted": [
@@ -30854,51 +31124,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:national-city-neighborhood-intro": [
   [
    "napoleone",
-   2
+   4
+  ],
+  [
+   "worldview",
+   4
   ],
   [
    "napoleones",
    2
   ],
   [
-   "sizzle",
+   "fizzled",
    3
   ],
   [
-   "worldview",
-   3
+   "shifters",
+   1
+  ],
+  [
+   "forgave",
+   4
+  ],
+  [
+   "pizza",
+   18
+  ],
+  [
+   "waits",
+   19
+  ],
+  [
+   "matthew",
+   11
   ],
   [
    "cityhood",
    5
   ],
   [
-   "eclipse",
-   6
-  ],
-  [
-   "immortalized",
-   11
+   "sizzle",
+   5
   ],
   [
    "sleeves",
-   11
-  ],
-  [
-   "pizza",
-   14
-  ],
-  [
-   "waits",
-   17
-  ],
-  [
-   "graveyard",
-   20
-  ],
-  [
-   "mayfair",
-   6
+   12
   ]
  ],
  "tale:naval-air-station-north-island-landmark-role": [
@@ -31073,16 +31343,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "docking",
-   5
-  ],
-  [
    "secretary",
    9
   ],
   [
    "destroyers",
-   15
+   16
   ],
   [
    "casualty",
@@ -31093,12 +31359,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "destroyer",
-   12
+   "docking",
+   7
   ],
   [
    "tender",
    7
+  ],
+  [
+   "destroyer",
+   14
   ]
  ],
  "tale:nesmith-greeley-building-landmark-origin": [
@@ -31107,16 +31377,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "nesmith",
-   4
-  ],
-  [
    "sophistication",
    4
   ],
   [
    "screamed",
    5
+  ],
+  [
+   "nesmith",
+   6
   ],
   [
    "receipt",
@@ -31140,15 +31410,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "partnered",
-   30
+   31
   ],
   [
    "shaking",
    36
   ],
   [
-   "brickwork",
-   38
+   "needs",
+   40
   ]
  ],
  "tale:nestor-neighborhood-intro": [
@@ -31239,8 +31509,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "whipped",
-   21
+   "normal",
+   40
   ]
  ],
  "tale:north-clairemont-neighborhood-intro": [
@@ -31253,12 +31523,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "barbecues",
+   "sheared",
    12
   ],
   [
-   "sheared",
-   12
+   "barbecues",
+   13
   ],
   [
    "arcs",
@@ -31278,17 +31548,17 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cliffside",
-   36
+   38
   ],
   [
    "tops",
-   38
+   40
   ]
  ],
  "tale:north-park-theatre-landmark-event": [
   [
    "escapism",
-   2
+   3
   ],
   [
    "trapdoor",
@@ -31311,16 +31581,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "crashes",
-   10
-  ],
-  [
    "involved",
    11
   ],
   [
    "organists",
    3
+  ],
+  [
+   "crashes",
+   12
   ],
   [
    "interesting",
@@ -31387,28 +31657,44 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:oak-park-neighborhood-intro": [
   [
+   "arlington",
+   4
+  ],
+  [
    "alerting",
    3
   ],
   [
-   "arlington",
+   "ksdo",
    3
   ],
   [
-   "ksdo",
-   2
-  ],
-  [
    "relaying",
-   2
+   3
   ],
   [
    "transmitter",
-   6
+   7
   ],
   [
    "watt",
-   6
+   7
+  ],
+  [
+   "attack",
+   11
+  ],
+  [
+   "hydrated",
+   3
+  ],
+  [
+   "hymns",
+   8
+  ],
+  [
+   "pearl",
+   15
   ],
   [
    "fateful",
@@ -31417,22 +31703,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "hawaiis",
    1
-  ],
-  [
-   "attack",
-   10
-  ],
-  [
-   "transmitters",
-   12
-  ],
-  [
-   "pearl",
-   14
-  ],
-  [
-   "hymns",
-   7
   ]
  ],
  "tale:ob-rag-landmark-origin": [
@@ -31507,14 +31777,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "cameron",
-   4
-  ],
-  [
-   "crowe",
-   4
-  ],
-  [
    "mobilize",
    4
   ],
@@ -31533,56 +31795,64 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "logos",
    5
+  ],
+  [
+   "cameron",
+   6
+  ],
+  [
+   "crowe",
+   6
   ]
  ],
  "tale:ocean-beach-neighborhood-intro": [
   [
    "obligatory",
-   3
-  ],
-  [
-   "dolworth",
-   2
+   5
   ],
   [
    "doughty",
-   2
+   4
   ],
   [
    "kyle",
-   2
-  ],
-  [
-   "nowells",
-   2
+   4
   ],
   [
    "skunk",
-   2
+   4
   ],
   [
    "stoopid",
-   2
+   4
   ],
   [
    "sublime",
-   2
+   4
   ],
   [
-   "terriers",
-   2
-  ],
-  [
-   "suspicion",
+   "mcdonald",
    5
   ],
   [
    "spectator",
-   6
+   8
   ],
   [
-   "frontman",
+   "suspicion",
+   8
+  ],
+  [
+   "dolworth",
    3
+  ],
+  [
+   "terriers",
+   3
+  ],
+  [
+   "byron",
+   10
   ]
  ],
  "tale:ocean-view-hills-neighborhood-intro": [
@@ -31612,7 +31882,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "earthmovers",
-   36
+   37
   ],
   [
    "borderlands",
@@ -31628,11 +31898,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sliding",
-   29
+   30
   ],
   [
    "zones",
-   29
+   31
   ]
  ],
  "tale:oceanside-blvd-east-segment-2-corridor": [
@@ -31837,15 +32107,23 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:oceanside-neighborhood-intro": [
   [
-   "inventive",
+   "cody",
    4
   ],
   [
-   "charlies",
-   2
+   "inventive",
+   5
   ],
   [
-   "cody",
+   "seau",
+   6
+  ],
+  [
+   "expeditionary",
+   10
+  ],
+  [
+   "charlies",
    2
   ],
   [
@@ -31857,32 +32135,24 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "seau",
-   5
-  ],
-  [
-   "please",
-   3
-  ],
-  [
-   "expeditionary",
-   8
-  ],
-  [
-   "samoan",
-   8
-  ],
-  [
-   "embodied",
-   5
+   "tnts",
+   2
   ],
   [
    "motorcycle",
-   12
+   14
+  ],
+  [
+   "samoan",
+   9
+  ],
+  [
+   "graves",
+   18
   ],
   [
    "pies",
-   14
+   18
   ]
  ],
  "tale:olaf-wieghorst-museum-landmark-origin": [
@@ -32069,10 +32339,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "slinging",
-   5
-  ],
-  [
    "hisses",
    6
   ],
@@ -32082,6 +32348,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "dulce",
+   7
+  ],
+  [
+   "oriented",
    7
   ]
  ],
@@ -32115,10 +32385,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "idealistic",
-   3
-  ],
-  [
    "socialist",
    3
   ],
@@ -32131,58 +32397,62 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "bolton",
+   "capitalism",
+   4
+  ],
+  [
+   "doorframes",
    4
   ]
  ],
  "tale:old-town-neighborhood-intro": [
   [
    "armas",
-   3
-  ],
-  [
-   "freemasons",
-   2
+   5
   ],
   [
    "cavalrymen",
+   7
+  ],
+  [
+   "leatherjacket",
    5
+  ],
+  [
+   "freemasons",
+   3
+  ],
+  [
+   "stewart",
+   7
   ],
   [
    "mariners",
    5
   ],
   [
-   "stewart",
-   6
+   "yankee",
+   15
   ],
   [
-   "leatherjacket",
-   3
+   "daughters",
+   18
+  ],
+  [
+   "visited",
+   18
   ],
   [
    "marry",
    7
   ],
   [
+   "salvation",
+   15
+  ],
+  [
    "boisterous",
    1
-  ],
-  [
-   "tenacity",
-   1
-  ],
-  [
-   "yankee",
-   13
-  ],
-  [
-   "migrated",
-   14
-  ],
-  [
-   "skirmishes",
-   7
   ]
  ],
  "tale:olivenhain-neighborhood-intro": [
@@ -32215,12 +32485,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "streetlights",
-   27
-  ],
-  [
    "banned",
    28
+  ],
+  [
+   "streetlights",
+   29
   ],
   [
    "equestrian",
@@ -32242,7 +32512,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "rack",
-   7
+   8
   ],
   [
    "involved",
@@ -32316,7 +32586,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "exhausting",
-   22
+   24
   ],
   [
    "visit",
@@ -32324,15 +32594,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "slightly",
-   32
+   34
   ],
   [
    "trip",
    36
-  ],
-  [
-   "hemisphere",
-   39
   ]
  ],
  "tale:one-runway-filler": [
@@ -32369,10 +32635,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "tempo",
-   8
-  ],
-  [
    "controllers",
    9
   ],
@@ -32383,6 +32645,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "sequence",
    11
+  ],
+  [
+   "tempo",
+   13
   ]
  ],
  "tale:onyx-building-landmark-origin": [
@@ -32445,16 +32711,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "ditching",
-   9
-  ],
-  [
    "caps",
    12
   ],
   [
    "massachusetts",
    13
+  ],
+  [
+   "ditching",
+   14
   ],
   [
    "spiked",
@@ -32478,10 +32744,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "pretending",
-   38
-  ],
-  [
-   "pivoted",
    40
   ]
  ],
@@ -32504,11 +32766,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "bocce",
-   6
+   8
   ],
   [
    "patios",
-   21
+   23
   ],
   [
    "dating",
@@ -32521,10 +32783,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "homesteads",
    35
-  ],
-  [
-   "wandered",
-   40
   ]
  ],
  "tale:ortizs-taco-shop-landmark-origin": [
@@ -32573,7 +32831,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "griddled",
+   "immigration",
    5
   ]
  ],
@@ -32627,6 +32885,56 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ]
  ],
+ "tale:otay-mesa-neighborhood-intro": [
+  [
+   "couriers",
+   3
+  ],
+  [
+   "evolves",
+   1
+  ],
+  [
+   "melville",
+   10
+  ],
+  [
+   "transports",
+   7
+  ],
+  [
+   "crosswinds",
+   2
+  ],
+  [
+   "thermals",
+   8
+  ],
+  [
+   "tricky",
+   3
+  ],
+  [
+   "commander",
+   33
+  ],
+  [
+   "haulers",
+   15
+  ],
+  [
+   "gusting",
+   4
+  ],
+  [
+   "airplane",
+   39
+  ],
+  [
+   "honored",
+   19
+  ]
+ ],
  "tale:otay-ranch-neighborhood-intro": [
   [
    "roundabouts",
@@ -32642,15 +32950,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "boulevards",
-   30
+   34
   ],
   [
    "immaculate",
-   35
+   37
   ],
   [
    "typical",
-   35
+   37
   ]
  ],
  "tale:otay-valley-regional-park-landmark-origin": [
@@ -32667,16 +32975,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "standstill",
-   2
-  ],
-  [
    "vireos",
    2
   ],
   [
    "annexations",
    3
+  ],
+  [
+   "standstill",
+   4
   ],
   [
    "uncontrolled",
@@ -32717,10 +33025,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "reject",
-   7
-  ],
-  [
    "showy",
    7
   ],
@@ -32729,8 +33033,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
+   "reject",
+   8
+  ],
+  [
    "searching",
-   12
+   14
   ],
   [
    "plucked",
@@ -32805,52 +33113,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:pacific-highlands-ranch-neighborhood-intro": [
   [
+   "mizner",
+   6
+  ],
+  [
+   "monica",
+   6
+  ],
+  [
+   "gastronomy",
+   2
+  ],
+  [
+   "addison",
+   9
+  ],
+  [
+   "chef",
+   10
+  ],
+  [
+   "beverly",
+   11
+  ],
+  [
+   "bradley",
+   15
+  ],
+  [
+   "decorated",
+   15
+  ],
+  [
    "glimpsing",
    1
   ],
   [
-   "mizner",
+   "jolt",
    4
   ],
   [
-   "monica",
+   "pinnacle",
    4
   ],
   [
    "surgically",
    5
-  ],
-  [
-   "addison",
-   7
-  ],
-  [
-   "chef",
-   7
-  ],
-  [
-   "vibe",
-   2
-  ],
-  [
-   "caliber",
-   8
-  ],
-  [
-   "beverly",
-   9
-  ],
-  [
-   "bradley",
-   11
-  ],
-  [
-   "pinnacle",
-   3
-  ],
-  [
-   "decorated",
-   13
   ]
  ],
  "tale:pacific-islander-festival-landmark-event": [
@@ -32963,15 +33271,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "havens",
-   1
-  ],
-  [
    "palisades",
    7
   ],
   [
    "clack",
+   2
+  ],
+  [
+   "havens",
    2
   ],
   [
@@ -33029,11 +33337,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "stringing",
-   14
+   "nestor",
+   15
   ],
   [
-   "nestor",
+   "stringing",
    15
   ],
   [
@@ -33064,7 +33372,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "annexation",
-   16
+   18
   ],
   [
    "optimistic",
@@ -33100,7 +33408,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "trades",
-   35
+   39
   ]
  ],
  "tale:palomar-apartment-building-landmark-origin": [
@@ -33150,7 +33458,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "uptown",
-   22
+   23
   ]
  ],
  "tale:panama-cafe-landmark-origin": [
@@ -33175,16 +33483,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "lively",
-   19
-  ],
-  [
    "endures",
    21
   ],
   [
-   "hummed",
+   "lively",
    21
+  ],
+  [
+   "hummed",
+   22
   ],
   [
    "period",
@@ -33196,11 +33504,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "special",
-   32
+   34
   ],
   [
-   "smoothed",
-   35
+   "establishment",
+   37
   ]
  ],
  "tale:panama-hotel-landmark-origin": [
@@ -33241,16 +33549,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "canal",
-   28
-  ],
-  [
    "bets",
    30
   ],
   [
-   "glassy",
+   "canal",
    30
+  ],
+  [
+   "glassy",
+   32
   ]
  ],
  "tale:panama-california-exposition-landmark-event": [
@@ -33275,15 +33583,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "happy",
-   6
-  ],
-  [
    "podium",
    7
   ],
   [
    "davidson",
+   8
+  ],
+  [
+   "happy",
    8
   ],
   [
@@ -33379,15 +33687,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "filipino",
-   25
-  ],
-  [
    "sunburned",
    17
   ],
   [
    "fewer",
+   27
+  ],
+  [
+   "filipino",
    27
   ],
   [
@@ -33399,8 +33707,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "generational",
-   35
+   "ashore",
+   37
   ]
  ],
  "tale:paramount-apartments-landmark-origin": [
@@ -33425,28 +33733,28 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "severing",
-   19
-  ],
-  [
    "cinematic",
    20
+  ],
+  [
+   "severing",
+   21
   ],
   [
    "streetscapes",
    24
   ],
   [
-   "leveling",
-   29
-  ],
-  [
    "arrives",
    31
   ],
   [
+   "leveling",
+   31
+  ],
+  [
    "lasting",
-   38
+   40
   ],
   [
    "whoever",
@@ -33499,8 +33807,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "looming",
-   19
+   "owen",
+   22
   ]
  ],
  "tale:paul-and-nellie-mccoy-spec-house-2-landmark-origin": [
@@ -33583,12 +33891,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    22
   ],
   [
-   "blossoms",
-   23
+   "airstrip",
+   25
   ],
   [
-   "airstrip",
-   24
+   "blossoms",
+   26
   ],
   [
    "exclusive",
@@ -33713,16 +34021,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "chow",
-   1
-  ],
-  [
    "mein",
    1
   ],
   [
    "woks",
    1
+  ],
+  [
+   "chow",
+   2
   ],
   [
    "cafe",
@@ -33741,11 +34049,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "burger",
+   "sauce",
    11
   ],
   [
-   "sauce",
+   "trendy",
    11
   ]
  ],
@@ -33884,11 +34192,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "endured",
-   29
+   31
   ],
   [
    "pointed",
-   37
+   40
   ]
  ],
  "tale:pilot-boat-landmark-building": [
@@ -33930,7 +34238,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "softened",
-   9
+   10
   ],
   [
    "ladder",
@@ -34014,7 +34322,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "snow",
-   25
+   26
   ],
   [
    "snowstorms",
@@ -34080,11 +34388,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "headache",
-   25
+   27
   ],
   [
    "loading",
-   25
+   27
   ]
  ],
  "tale:point-loma-neighborhood-intro": [
@@ -34126,7 +34434,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "brig",
-   8
+   9
   ],
   [
    "parrots",
@@ -34168,11 +34476,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "unapologetically",
-   19
-  ],
-  [
-   "sway",
-   6
+   20
   ],
   [
    "neighbor",
@@ -34221,12 +34525,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "herded",
-   4
-  ],
-  [
    "justice",
    16
+  ],
+  [
+   "poway",
+   38
   ]
  ],
  "tale:poway-neighborhood-intro": [
@@ -34297,12 +34601,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "fumes",
-   15
-  ],
-  [
    "muscles",
    4
+  ],
+  [
+   "fumes",
+   16
   ],
   [
    "bargains",
@@ -34360,7 +34664,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "clearly",
-   30
+   32
   ],
   [
    "dice",
@@ -34378,7 +34682,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "symphony",
-   6
+   7
   ],
   [
    "orchestras",
@@ -34401,12 +34705,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "rady",
-   15
-  ],
-  [
    "risers",
    4
+  ],
+  [
+   "rady",
+   17
   ],
   [
    "resolved",
@@ -34423,12 +34727,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "outnumber",
+   "setbacks",
    7
   ],
   [
-   "setbacks",
-   7
+   "outnumber",
+   9
   ],
   [
    "riverside",
@@ -34519,52 +34823,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:ramona-neighborhood-intro": [
   [
+   "stokes",
+   6
+  ],
+  [
    "joaqu",
-   3
+   4
   ],
   [
    "ortega",
-   4
-  ],
-  [
-   "stokes",
-   4
+   5
   ],
   [
    "pamo",
-   2
+   3
+  ],
+  [
+   "grandees",
+   7
+  ],
+  [
+   "turkeys",
+   4
+  ],
+  [
+   "aristocracy",
+   8
   ],
   [
    "bestselling",
    3
   ],
   [
-   "turkeys",
+   "kickstarted",
    3
   ],
   [
-   "grandees",
-   5
+   "carpenter",
+   13
   ],
   [
-   "aristocracy",
-   6
+   "scoring",
+   1
   ],
   [
-   "paste",
-   6
-  ],
-  [
-   "fraying",
-   2
-  ],
-  [
-   "valle",
+   "outnumber",
    9
-  ],
-  [
-   "deserted",
-   10
   ]
  ],
  "tale:ranchita-neighborhood-intro": [
@@ -34577,10 +34881,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "embraces",
-   1
-  ],
-  [
    "grinning",
    6
   ],
@@ -34591,6 +34891,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "weirdness",
    9
+  ],
+  [
+   "embraces",
+   3
   ],
   [
    "sentry",
@@ -34648,11 +34952,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "vaqueros",
-   34
+   36
   ],
   [
    "sailor",
-   37
+   39
   ]
  ],
  "tale:rancho-bernardo-rd-bernardo-center-dr-west-segment-3-corridor": [
@@ -34701,8 +35005,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "atomics",
-   23
+   "technology",
+   24
   ]
  ],
  "tale:rancho-del-rey-neighborhood-intro": [
@@ -34731,20 +35035,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "mario",
-   7
-  ],
-  [
    "protests",
    7
   ],
   [
-   "negotiating",
-   2
-  ],
-  [
    "unbolted",
    8
+  ],
+  [
+   "mario",
+   9
   ],
   [
    "vandalism",
@@ -34752,6 +35052,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "pedestal",
+   12
+  ],
+  [
+   "sculptor",
    12
   ]
  ],
@@ -34794,15 +35098,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "explains",
-   25
+   26
   ],
   [
    "speaking",
-   31
+   33
   ],
   [
    "authorities",
-   33
+   34
   ]
  ],
  "tale:rancho-penasquitos-neighborhood-intro": [
@@ -34823,11 +35127,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "plywood",
-   15
+   "displays",
+   16
   ],
   [
-   "displays",
+   "plywood",
    16
   ],
   [
@@ -34835,11 +35139,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    17
   ],
   [
-   "tucking",
-   17
+   "ruiz",
+   18
   ],
   [
-   "ruiz",
+   "tucking",
    18
   ],
   [
@@ -34923,10 +35227,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "splinters",
-   7
-  ],
-  [
    "rices",
    1
   ],
@@ -34943,16 +35243,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
+   "splinters",
+   9
+  ],
+  [
    "forbidding",
    5
   ],
   [
    "blunder",
-   14
+   18
   ],
   [
-   "flashy",
-   15
+   "overpowering",
+   2
   ]
  ],
  "tale:reservoir-country-filler": [
@@ -34977,11 +35281,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "shorelines",
-   16
+   "herons",
+   17
   ],
   [
-   "herons",
+   "shorelines",
    17
   ],
   [
@@ -34998,11 +35302,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "lying",
-   20
+   21
   ],
   [
    "rhythms",
-   11
+   12
   ]
  ],
  "tale:reuben-h-fleet-landmark-people": [
@@ -35086,7 +35390,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "designations",
-   30
+   31
   ],
   [
    "silhouettes",
@@ -35223,12 +35527,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "reimagined",
-   14
-  ],
-  [
    "narrowly",
    4
+  ],
+  [
+   "reimagined",
+   16
   ],
   [
    "swaths",
@@ -35244,7 +35548,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "nightlife",
-   37
+   38
   ]
  ],
  "tale:robinson-rose-house-landmark-origin": [
@@ -35299,40 +35603,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:rolando-neighborhood-intro": [
   [
-   "shields",
-   4
+   "drape",
+   8
   ],
   [
-   "drape",
-   6
+   "shields",
+   5
+  ],
+  [
+   "rolando",
+   10
+  ],
+  [
+   "embraces",
+   3
+  ],
+  [
+   "droves",
+   5
+  ],
+  [
+   "weakness",
+   5
+  ],
+  [
+   "perfection",
+   25
   ],
   [
    "baffling",
    2
   ],
   [
-   "rolando",
-   8
-  ],
-  [
    "cooperate",
    10
   ],
   [
-   "tuck",
-   16
-  ],
-  [
-   "perfection",
-   23
-  ],
-  [
-   "taming",
-   6
+   "submission",
+   10
   ],
   [
    "bulldozer",
-   38
+   40
+  ],
+  [
+   "dipping",
+   11
   ]
  ],
  "tale:rose-canyon-fault-landmark-origin": [
@@ -35573,62 +35889,62 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "scissors",
-   16
+   "precious",
+   18
   ],
   [
-   "precious",
+   "scissors",
    18
   ]
  ],
  "tale:sabre-springs-neighborhood-intro": [
   [
    "chicarita",
-   2
+   4
+  ],
+  [
+   "dashing",
+   3
+  ],
+  [
+   "equalizer",
+   6
+  ],
+  [
+   "gazed",
+   3
   ],
   [
    "paned",
    3
   ],
   [
-   "dashing",
+   "crease",
+   14
+  ],
+  [
+   "palpably",
    1
   ],
   [
-   "equalizer",
-   4
+   "cavalry",
+   24
+  ],
+  [
+   "sabre",
+   27
+  ],
+  [
+   "deer",
+   18
   ],
   [
    "skirmish",
    8
   ],
   [
-   "crease",
-   12
-  ],
-  [
-   "masking",
-   4
-  ],
-  [
-   "sketch",
-   16
-  ],
-  [
-   "deer",
-   17
-  ],
-  [
-   "dinners",
-   19
-  ],
-  [
-   "convert",
-   5
-  ],
-  [
-   "warmed",
-   20
+   "stony",
+   8
   ]
  ],
  "tale:salt-works-since-1871-filler-hosted": [
@@ -35637,12 +35953,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "fundamental",
-   8
-  ],
-  [
    "migratory",
    9
+  ],
+  [
+   "fundamental",
+   10
   ],
   [
    "pans",
@@ -35650,7 +35966,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "punta",
-   10
+   12
   ],
   [
    "pantry",
@@ -35665,20 +35981,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    19
   ],
   [
-   "butcher",
+   "recipe",
    21
   ],
   [
-   "recipe",
-   21
+   "butcher",
+   22
   ],
   [
    "ponds",
    30
   ],
   [
-   "sole",
-   30
+   "seawater",
+   33
   ]
  ],
  "tale:samuel-i-fox-building-landmark-origin": [
@@ -35700,14 +36016,14 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "samuel",
-   17
-  ],
-  [
-   "unlocked",
-   18
+   19
   ],
   [
    "circles",
+   20
+  ],
+  [
+   "unlocked",
    20
   ],
   [
@@ -35753,20 +36069,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "claire",
-   12
-  ],
-  [
-   "tavares",
-   12
-  ],
-  [
    "fireworks",
    13
   ],
   [
    "modesty",
    13
+  ],
+  [
+   "claire",
+   14
+  ],
+  [
+   "tavares",
+   14
   ],
   [
    "patrick",
@@ -35938,7 +36254,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "receives",
-   5
+   6
   ],
   [
    "elevations",
@@ -35957,27 +36273,27 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "treatment",
-   15
-  ],
-  [
    "vicente",
    15
   ],
   [
-   "perpetual",
-   18
+   "treatment",
+   16
   ],
   [
    "pressurized",
    18
   ],
   [
+   "perpetual",
+   19
+  ],
+  [
    "conduits",
    6
   ],
   [
-   "splits",
+   "topped",
    25
   ]
  ],
@@ -36284,7 +36600,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:san-diego-country-estates-neighborhood-intro": [
   [
    "frankly",
-   6
+   8
   ],
   [
    "loops",
@@ -36308,7 +36624,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "stables",
-   29
+   31
   ],
   [
    "equestrian",
@@ -36320,7 +36636,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "rancher",
-   36
+   38
   ]
  ],
  "tale:san-diego-fire-department-shops-at-station-6-landmark-origin": [
@@ -36396,7 +36712,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "elevating",
-   6
+   7
   ],
   [
    "alignments",
@@ -36420,7 +36736,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "trough",
-   30
+   33
   ]
  ],
  "tale:san-diego-hardware-landmark-origin": [
@@ -36437,10 +36753,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "tradespeople",
-   6
-  ],
-  [
    "bolts",
    7
   ],
@@ -36453,24 +36765,28 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
+   "tradespeople",
+   8
+  ],
+  [
    "gestures",
    9
   ],
   [
    "financiers",
-   11
+   13
   ],
   [
    "reimagined",
-   14
+   16
   ],
   [
    "nails",
    17
   ],
   [
-   "pays",
-   22
+   "cues",
+   6
   ]
  ],
  "tale:san-diego-model-railroad-museum-landmark-cultural": [
@@ -36653,16 +36969,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
+   "paintings",
+   12
+  ],
+  [
    "succeeded",
-   11
+   12
   ],
   [
    "hush",
-   12
-  ],
-  [
-   "paintings",
-   12
+   14
   ],
   [
    "gifts",
@@ -36769,7 +37085,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "mapping",
+   "prado",
    20
   ]
  ],
@@ -36916,7 +37232,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "consolidated",
-   15
+   16
   ],
   [
    "shuttle",
@@ -37037,11 +37353,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "brewers",
-   6
+   "bitterness",
+   7
   ],
   [
-   "bitterness",
+   "brewers",
    7
   ],
   [
@@ -37058,11 +37374,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "avocados",
-   26
+   27
   ],
   [
    "breweries",
-   28
+   29
   ]
  ],
  "tale:san-diego-trolley-landmark-event": [
@@ -37141,16 +37457,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "cobbled",
-   5
-  ],
-  [
    "carriages",
    6
   ],
   [
    "railcars",
    6
+  ],
+  [
+   "cobbled",
+   7
   ],
   [
    "germany",
@@ -37161,8 +37477,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "vaulted",
-   7
+   "proven",
+   8
   ]
  ],
  "tale:san-diego-trolley-landmark-people": [
@@ -37208,7 +37524,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ignoring",
-   15
+   17
   ],
   [
    "departure",
@@ -37272,7 +37588,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "aisles",
-   9
+   10
   ],
   [
    "nosed",
@@ -37357,11 +37673,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "emptied",
-   21
+   "downtowns",
+   22
   ],
   [
-   "downtowns",
+   "emptied",
    22
   ]
  ],
@@ -37395,11 +37711,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "willpower",
-   8
+   "religion",
+   10
   ],
   [
-   "religion",
+   "willpower",
    10
   ],
   [
@@ -37433,10 +37749,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "rhinos",
-   7
-  ],
-  [
    "antelope",
    2
   ],
@@ -37445,16 +37757,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "breed",
-   11
+   "rhinos",
+   9
   ],
   [
    "stressed",
    3
   ],
   [
+   "breed",
+   13
+  ],
+  [
    "safari",
-   12
+   14
   ],
   [
    "bloodlines",
@@ -37699,16 +38015,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "sway",
-   6
-  ],
-  [
    "slide",
-   28
+   29
   ],
   [
    "berkeley",
-   29
+   30
   ],
   [
    "technically",
@@ -37716,6 +38028,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ]
  ],
  "tale:san-marcos-neighborhood-intro": [
+  [
+   "cliches",
+   2
+  ],
   [
    "theologians",
    2
@@ -37725,8 +38041,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "nestling",
-   3
+   "vallecitos",
+   9
+  ],
+  [
+   "undulating",
+   10
+  ],
+  [
+   "jose",
+   16
   ],
   [
    "pasturelands",
@@ -37741,28 +38065,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "vallecitos",
-   8
+   "traps",
+   15
   ],
   [
    "cupping",
    1
   ],
   [
-   "theology",
-   5
-  ],
-  [
-   "jose",
-   12
-  ],
-  [
-   "collegiate",
-   15
-  ],
-  [
-   "carpeting",
-   2
+   "nestling",
+   4
   ]
  ],
  "tale:san-onofre-landmark-event": [
@@ -37815,54 +38127,54 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ]
  ],
- "tale:san-pasqual-valley-neighborhood-intro": [
+ "tale:san-pasqual-valley-landmark-origin": [
+  [
+   "giraffes",
+   8
+  ],
+  [
+   "rhinos",
+   9
+  ],
+  [
+   "guejito",
+   4
+  ],
+  [
+   "tramped",
+   2
+  ],
+  [
+   "safari",
+   14
+  ],
+  [
+   "undivided",
+   6
+  ],
+  [
+   "bloodiest",
+   17
+  ],
+  [
+   "coexistence",
+   1
+  ],
   [
    "gunsmoke",
    1
   ],
   [
-   "giraffes",
-   6
+   "winemakers",
+   5
+  ],
+  [
+   "blossoms",
+   26
   ],
   [
    "encounter",
    7
-  ],
-  [
-   "rhinos",
-   7
-  ],
-  [
-   "uncannily",
-   7
-  ],
-  [
-   "guejito",
-   2
-  ],
-  [
-   "savanna",
-   10
-  ],
-  [
-   "overrun",
-   11
-  ],
-  [
-   "horsemen",
-   12
-  ],
-  [
-   "safari",
-   12
-  ],
-  [
-   "lances",
-   13
-  ],
-  [
-   "bloodiest",
-   15
   ]
  ],
  "tale:san-vicente-dam-and-reservoir-landmark-event": [
@@ -37918,51 +38230,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:san-ysidro-neighborhood-intro": [
   [
    "cabbages",
-   2
+   4
   ],
   [
    "bolton",
-   4
+   6
   ],
   [
    "juana",
-   4
+   6
   ],
   [
    "reformer",
-   4
+   6
   ],
   [
    "berries",
-   5
+   7
   ],
   [
    "bilingual",
-   7
-  ],
-  [
-   "riverbanks",
-   7
+   9
   ],
   [
    "landers",
-   8
+   10
   ],
   [
    "smythe",
+   10
+  ],
+  [
+   "rubs",
+   3
+  ],
+  [
+   "riverbanks",
    8
   ],
   [
    "vegetable",
-   9
-  ],
-  [
-   "commune",
    10
   ],
   [
-   "misjudged",
-   3
+   "hatfield",
+   19
   ]
  ],
  "tale:santa-ana-winds-filler": [
@@ -38008,7 +38320,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "dread",
-   15
+   17
   ],
   [
    "hinges",
@@ -38107,11 +38419,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    17
   ],
   [
-   "knuckle",
-   20
+   "kettner",
+   21
   ],
   [
-   "kettner",
+   "knuckle",
    21
   ]
  ],
@@ -38258,7 +38570,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ysabel",
-   28
+   30
   ],
   [
    "elizabeth",
@@ -38354,7 +38666,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "lakes",
-   33
+   35
   ],
   [
    "disbelief",
@@ -38392,18 +38704,18 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "aggregate",
-   15
-  ],
-  [
-   "nest",
-   15
+   16
   ],
   [
    "wasteland",
-   15
+   16
   ],
   [
    "herons",
+   17
+  ],
+  [
+   "nest",
    17
   ],
   [
@@ -38411,8 +38723,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    19
   ],
   [
-   "scarred",
-   20
+   "milton",
+   9
   ]
  ],
  "tale:sarah-brock-william-templeton-johnson-house-landmark-origin": [
@@ -38441,11 +38753,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "yesterday",
-   13
+   "greenery",
+   14
   ],
   [
-   "greenery",
+   "yesterday",
    14
   ],
   [
@@ -38476,7 +38788,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "skyscraper",
-   13
+   14
   ],
   [
    "jargon",
@@ -38487,12 +38799,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    31
   ],
   [
-   "dodge",
-   35
-  ],
-  [
    "restless",
    38
+  ],
+  [
+   "dodge",
+   40
   ]
  ],
  "tale:scissors-crossing-neighborhood-intro": [
@@ -38526,7 +38838,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "scissors",
-   16
+   18
   ],
   [
    "thru",
@@ -38579,16 +38891,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "slate",
-   29
-  ],
-  [
    "sprang",
    29
   ],
   [
+   "slate",
+   30
+  ],
+  [
    "returning",
-   36
+   38
   ]
  ],
  "tale:scripps-institution-of-oceanography-landmark-origin": [
@@ -38602,10 +38914,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "frustrating",
-   1
-  ],
-  [
-   "kickstarted",
    1
   ],
   [
@@ -38639,6 +38947,60 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "baker",
    10
+  ],
+  [
+   "beachhead",
+   3
+  ]
+ ],
+ "tale:scripps-ranch-neighborhood-intro": [
+  [
+   "warping",
+   3
+  ],
+  [
+   "tanked",
+   2
+  ],
+  [
+   "kayak",
+   6
+  ],
+  [
+   "nowadays",
+   3
+  ],
+  [
+   "verdant",
+   1
+  ],
+  [
+   "pedal",
+   7
+  ],
+  [
+   "splitting",
+   16
+  ],
+  [
+   "blunder",
+   18
+  ],
+  [
+   "flopped",
+   2
+  ],
+  [
+   "splinters",
+   9
+  ],
+  [
+   "sierra",
+   11
+  ],
+  [
+   "siphoning",
+   3
   ]
  ],
  "tale:sdpl-california-collection-landmark-cultural": [
@@ -38701,12 +39063,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "playgrounds",
+   "riverfront",
    3
   ],
   [
-   "riverfront",
-   3
+   "playgrounds",
+   4
   ],
   [
    "innovation",
@@ -38714,7 +39076,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "materialize",
-   6
+   7
   ],
   [
    "install",
@@ -38817,10 +39179,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "harnessed",
-   1
-  ],
-  [
    "prescott",
    1
   ],
@@ -38839,56 +39197,60 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "cosmopolitan",
    6
+  ],
+  [
+   "reconstruction",
+   7
   ]
  ],
  "tale:serra-mesa-neighborhood-intro": [
   [
+   "birdland",
+   8
+  ],
+  [
    "ruffin",
-   2
+   3
+  ],
+  [
+   "limbo",
+   6
+  ],
+  [
+   "concentrates",
+   4
   ],
   [
    "avian",
    5
   ],
   [
-   "birdland",
-   6
-  ],
-  [
-   "concentrates",
-   3
-  ],
-  [
-   "limbo",
-   4
-  ],
-  [
    "womens",
-   10
-  ],
-  [
-   "pediatric",
    11
   ],
   [
-   "rady",
-   15
+   "parent",
+   12
   ],
   [
-   "birch",
+   "pediatric",
+   12
+  ],
+  [
+   "pero",
    16
   ],
   [
-   "hospitals",
+   "korean",
+   25
+  ],
+  [
+   "birch",
    17
   ],
   [
-   "parent",
-   10
-  ],
-  [
-   "korean",
-   23
+   "rady",
+   17
   ]
  ],
  "tale:set-here-shot-elsewhere-filler": [
@@ -38937,8 +39299,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "filming",
-   7
+   "mayhem",
+   2
   ]
  ],
  "tale:sewing-factory-landmark-origin": [
@@ -38998,7 +39360,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "announcement",
-   3
+   5
   ],
   [
    "cornice",
@@ -39021,10 +39383,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "tradespeople",
-   6
-  ],
-  [
    "declaration",
    24
   ],
@@ -39039,12 +39397,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "cartographers",
-   5
-  ],
-  [
    "shelltown",
    15
+  ],
+  [
+   "cartographers",
+   7
   ],
   [
    "redrawn",
@@ -39063,12 +39421,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    29
   ],
   [
-   "generational",
-   35
-  ],
-  [
    "redraw",
    4
+  ],
+  [
+   "generational",
+   37
   ],
   [
    "administrative",
@@ -39080,7 +39438,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "reshape",
-   29
+   31
   ]
  ],
  "tale:shelter-valley-neighborhood-intro": [
@@ -39102,7 +39460,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "scissors",
-   16
+   18
   ],
   [
    "signing",
@@ -39118,7 +39476,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "trough",
-   30
+   33
   ]
  ],
  "tale:sherman-heights-historic-district-landmark-origin": [
@@ -39132,7 +39490,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "matthew",
-   9
+   11
   ],
   [
    "designating",
@@ -39140,7 +39498,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "flattening",
-   35
+   37
   ],
   [
    "linked",
@@ -39149,52 +39507,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:sherman-heights-neighborhood-intro": [
   [
+   "chah",
+   3
+  ],
+  [
    "repainted",
    3
   ],
   [
-   "chah",
-   1
+   "spiritualist",
+   12
+  ],
+  [
+   "elites",
+   7
+  ],
+  [
+   "financiers",
+   13
+  ],
+  [
+   "mozart",
+   13
+  ],
+  [
+   "piano",
+   21
+  ],
+  [
+   "swearing",
+   12
+  ],
+  [
+   "bankrolling",
+   6
   ],
   [
    "turreted",
    8
   ],
   [
-   "mozart",
-   9
-  ],
-  [
-   "spiritualist",
-   10
-  ],
-  [
-   "financiers",
-   11
-  ],
-  [
-   "unsustainable",
-   3
-  ],
-  [
    "immigrants",
-   18
-  ],
-  [
-   "piano",
    19
   ],
   [
-   "elites",
-   5
-  ],
-  [
-   "gorgeous",
-   5
-  ],
-  [
-   "bubble",
-   21
+   "montezuma",
+   36
   ]
  ],
  "tale:si-fox-home-landmark-origin": [
@@ -39235,16 +39593,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "fitting",
-   6
-  ],
-  [
    "victorians",
    25
   ],
   [
    "knocked",
    29
+  ],
+  [
+   "reinvents",
+   30
   ]
  ],
  "tale:silver-strand-landmark-event": [
@@ -39315,19 +39673,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "nuisance",
-   5
-  ],
-  [
    "sandwich",
    5
   ],
   [
-   "adapt",
+   "chilling",
    7
   ],
   [
-   "chilling",
+   "nuisance",
    7
   ],
   [
@@ -39337,6 +39691,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "dredgers",
    8
+  ],
+  [
+   "adapt",
+   9
   ],
   [
    "natures",
@@ -39411,15 +39769,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "docking",
-   5
-  ],
-  [
    "realm",
    6
   ],
   [
    "auctioned",
+   7
+  ],
+  [
+   "docking",
    7
   ],
   [
@@ -39527,11 +39885,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "namesake",
-   16
+   "modernization",
+   18
   ],
   [
-   "modernization",
+   "namesake",
    18
   ],
   [
@@ -39539,12 +39897,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "hardworking",
+   "reeked",
    6
   ],
   [
-   "reeked",
-   6
+   "imprint",
+   24
   ]
  ],
  "tale:sing-sing-landmark-origin": [
@@ -39565,10 +39923,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "decorum",
-   4
-  ],
-  [
    "brothels",
    6
   ],
@@ -39577,11 +39931,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "flophouses",
+   "decorum",
    6
   ],
   [
-   "slightest",
+   "flophouses",
    7
   ],
   [
@@ -39589,12 +39943,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "gamblers",
+   "slightest",
    9
   ],
   [
    "sanitized",
-   9
+   10
+  ],
+  [
+   "gamblers",
+   11
   ]
  ],
  "tale:skyline-neighborhood-intro": [
@@ -39640,7 +39998,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "scrappy",
-   16
+   18
   ],
   [
    "warplanes",
@@ -39662,7 +40020,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "tradespeople",
-   6
+   8
   ],
   [
    "snyder",
@@ -39682,7 +40040,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "immovable",
-   21
+   23
   ],
   [
    "indispensable",
@@ -39699,52 +40057,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:solana-beach-neighborhood-intro": [
   [
+   "cedros",
+   12
+  ],
+  [
+   "lomas",
+   15
+  ],
+  [
+   "quigley",
+   6
+  ],
+  [
+   "wellington",
+   6
+  ],
+  [
    "barrelled",
    1
   ],
   [
-   "cedros",
-   10
+   "gambit",
+   4
   ],
   [
-   "quigley",
-   5
+   "starter",
+   4
   ],
   [
-   "wellington",
-   5
-  ],
-  [
-   "lomas",
-   13
-  ],
-  [
-   "shapers",
-   20
-  ],
-  [
-   "surfboard",
-   20
+   "vibe",
+   4
   ],
   [
    "solana",
-   24
-  ],
-  [
-   "overly",
-   3
-  ],
-  [
-   "reconnected",
-   3
-  ],
-  [
-   "worst",
-   12
+   26
   ],
   [
    "overpass",
-   28
+   31
+  ],
+  [
+   "surfboard",
+   21
+  ],
+  [
+   "shapers",
+   24
   ]
  ],
  "tale:sorrento-hills-neighborhood-intro": [
@@ -39754,7 +40112,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "geographically",
-   7
+   9
   ],
   [
    "balcony",
@@ -39762,15 +40120,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "platforms",
-   32
+   33
   ],
   [
    "perch",
    37
-  ],
-  [
-   "wedged",
-   40
   ]
  ],
  "tale:sorrento-mesa-neighborhood-intro": [
@@ -39799,15 +40153,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "condominiums",
-   13
-  ],
-  [
    "zoned",
    14
   ],
   [
    "circuit",
+   15
+  ],
+  [
+   "condominiums",
    15
   ],
   [
@@ -39875,12 +40229,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:sorrento-valley-neighborhood-intro": [
   [
-   "cleft",
-   4
-  ],
-  [
    "fronted",
-   4
+   6
   ],
   [
    "shreds",
@@ -39888,7 +40238,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "cleanrooms",
-   7
+   8
+  ],
+  [
+   "cleft",
+   6
+  ],
+  [
+   "closet",
+   3
+  ],
+  [
+   "molecular",
+   13
   ],
   [
    "telecommunications",
@@ -39899,28 +40261,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
+   "powerplant",
+   1
+  ],
+  [
+   "pressurizing",
+   1
+  ],
+  [
    "startups",
    4
   ],
   [
-   "coyote",
-   10
-  ],
-  [
-   "glorified",
-   10
-  ],
-  [
-   "optics",
-   10
-  ],
-  [
-   "molecular",
-   12
-  ],
-  [
-   "breakthroughs",
-   6
+   "tolerate",
+   4
   ]
  ],
  "tale:souplantation-mourned-v-heavy-filler-hosted": [
@@ -40161,67 +40515,87 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    29
   ],
   [
-   "marina",
-   38
-  ],
-  [
    "buffer",
    39
+  ],
+  [
+   "marina",
+   40
   ]
  ],
  "tale:south-park-neighborhood-intro": [
+  [
+   "websters",
+   3
+  ],
+  [
+   "unproven",
+   6
+  ],
+  [
+   "tenements",
+   7
+  ],
   [
    "assured",
    3
   ],
   [
-   "websters",
-   1
-  ],
-  [
-   "unproven",
-   4
-  ],
-  [
-   "tenements",
-   5
-  ],
-  [
    "pirate",
-   6
-  ],
-  [
-   "airwaves",
-   7
-  ],
-  [
-   "bartlett",
-   7
-  ],
-  [
-   "webster",
    7
   ],
   [
    "unpack",
-   10
+   14
   ],
   [
-   "raids",
-   12
+   "bartlett",
+   8
+  ],
+  [
+   "webster",
+   8
+  ],
+  [
+   "positioning",
+   1
+  ],
+  [
+   "gloss",
+   18
   ],
   [
    "transmitters",
-   12
+   13
   ],
   [
-   "pretension",
-   15
+   "effortlessly",
+   14
   ]
  ],
  "tale:southcrest-neighborhood-intro": [
   [
    "harborside",
+   4
+  ],
+  [
+   "upwards",
+   2
+  ],
+  [
+   "jasmine",
+   8
+  ],
+  [
+   "dial",
+   14
+  ],
+  [
+   "southcrest",
+   18
+  ],
+  [
+   "blossoming",
    3
   ],
   [
@@ -40229,44 +40603,24 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
+   "shrill",
+   1
+  ],
+  [
+   "dominion",
+   4
+  ],
+  [
    "crackling",
    9
   ],
   [
-   "dial",
-   12
-  ],
-  [
-   "jasmine",
-   6
-  ],
-  [
-   "dockworkers",
-   14
-  ],
-  [
-   "sirens",
-   14
-  ],
-  [
    "destroyers",
-   15
+   16
   ],
   [
    "earshot",
-   16
-  ],
-  [
-   "southcrest",
-   16
-  ],
-  [
-   "tidewater",
-   8
-  ],
-  [
-   "afterthought",
-   19
+   17
   ]
  ],
  "tale:spreckels-organ-pavilion-landmark-building": [
@@ -40325,48 +40679,48 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
+   "scholarly",
+   9
+  ],
+  [
+   "dispatches",
+   6
+  ],
+  [
+   "interviewers",
+   6
+  ],
+  [
+   "receipts",
+   10
+  ],
+  [
+   "olives",
+   11
+  ],
+  [
    "hires",
    2
   ],
   [
-   "dispatches",
-   5
-  ],
-  [
-   "interviewers",
-   5
-  ],
-  [
-   "scholarly",
-   7
-  ],
-  [
-   "receipts",
-   8
-  ],
-  [
-   "employs",
-   1
-  ],
-  [
    "manuscripts",
-   9
-  ],
-  [
-   "olives",
-   9
+   10
   ],
   [
    "howe",
-   13
+   17
   ],
   [
    "hubert",
-   13
+   17
   ],
   [
-   "orchestrating",
-   13
+   "collector",
+   21
+  ],
+  [
+   "bancroft",
+   23
   ]
  ],
  "tale:sprinter-landmark-origin": [
@@ -40416,7 +40770,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "stringing",
-   14
+   15
   ]
  ],
  "tale:sr-125-north-mission-trails-to-sr-52-corridor": [
@@ -40433,15 +40787,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "bordering",
-   9
-  ],
-  [
    "guernsey",
    9
   ],
   [
    "actor",
+   11
+  ],
+  [
+   "bordering",
    11
   ],
   [
@@ -40646,7 +41000,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "canal",
-   28
+   30
   ],
   [
    "donors",
@@ -40695,15 +41049,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "outfits",
-   7
-  ],
-  [
    "decisive",
    8
   ],
   [
    "gearing",
+   8
+  ],
+  [
+   "outfits",
    8
   ],
   [
@@ -40946,7 +41300,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "dependable",
-   14
+   16
   ],
   [
    "wastewater",
@@ -40957,11 +41311,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "swings",
-   20
+   "pioneered",
+   21
   ],
   [
-   "pioneered",
+   "swings",
    21
   ],
   [
@@ -41015,8 +41369,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "branding",
-   24
+   "barred",
+   27
   ]
  ],
  "tale:sr-52-west-mission-trails-regional-park-to-tierrasanta-corridor": [
@@ -41045,16 +41399,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "shrine",
-   13
-  ],
-  [
    "symbol",
    14
   ],
   [
-   "collides",
-   22
+   "shrine",
+   15
   ],
   [
    "insulated",
@@ -41065,8 +41415,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    27
   ],
   [
-   "bear",
+   "collides",
    28
+  ],
+  [
+   "bear",
+   31
   ]
  ],
  "tale:sr-52-west-santee-lakes-to-mission-trails-regional-park-corridor": [
@@ -41088,7 +41442,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ranks",
-   13
+   14
   ],
   [
    "smartest",
@@ -41326,10 +41680,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "whirlwind",
-   4
-  ],
-  [
-   "storied",
    6
   ],
   [
@@ -41345,20 +41695,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
+   "storied",
+   8
+  ],
+  [
    "transplanted",
    14
   ],
   [
    "satellite",
-   16
+   18
   ],
   [
    "vans",
    19
-  ],
-  [
-   "mixers",
-   5
   ],
   [
    "desks",
@@ -41367,6 +41717,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "fiercest",
    24
+  ],
+  [
+   "graded",
+   34
   ]
  ],
  "tale:sr-56-east-rancho-pe-asquitos-to-i-15-jct-corridor": [
@@ -41388,7 +41742,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sabre",
-   25
+   27
   ],
   [
    "soldier",
@@ -41434,11 +41788,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "issued",
-   9
-  ],
-  [
-   "oversized",
-   14
+   11
   ],
   [
    "bike",
@@ -41446,19 +41796,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "plywood",
-   15
+   16
+  ],
+  [
+   "oversized",
+   18
   ],
   [
    "defending",
-   22
+   24
   ],
   [
    "offs",
    24
-  ],
-  [
-   "tailed",
-   25
   ],
   [
    "sycamores",
@@ -41467,6 +41817,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "dating",
    27
+  ],
+  [
+   "tailed",
+   29
   ]
  ],
  "tale:sr-56-east-through-rancho-pe-asquitos-corridor": [
@@ -41538,26 +41892,22 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "mizner",
-   4
-  ],
-  [
-   "addison",
-   7
-  ],
-  [
-   "chef",
-   7
+   6
   ],
   [
    "jewels",
    8
   ],
   [
-   "beverly",
+   "addison",
    9
   ],
   [
-   "bradley",
+   "chef",
+   10
+  ],
+  [
+   "beverly",
    11
   ],
   [
@@ -41567,6 +41917,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "satisfying",
    14
+  ],
+  [
+   "bradley",
+   15
   ]
  ],
  "tale:sr-56-west-through-rancho-pe-asquitos-2-corridor": [
@@ -41612,7 +41966,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "watering",
-   26
+   27
   ],
   [
    "disappeared",
@@ -41626,7 +41980,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "wattage",
-   3
+   5
   ],
   [
    "environmentalists",
@@ -41661,12 +42015,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
-   "stringing",
+   "sycamore",
    14
   ],
   [
-   "sycamore",
-   14
+   "stringing",
+   15
   ]
  ],
  "tale:sr-67-north-lakeside-to-san-vicente-reservoir-corridor": [
@@ -41714,7 +42068,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "resilient",
-   35
+   36
   ]
  ],
  "tale:sr-75-north-coronado-cays-to-coronado-corridor": [
@@ -41863,8 +42217,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "installations",
-   14
+   "causeway",
+   8
   ]
  ],
  "tale:sr-75-north-through-coronado-corridor": [
@@ -41885,10 +42239,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "unpacked",
-   9
-  ],
-  [
    "collapses",
    10
   ],
@@ -41898,6 +42248,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "suitcase",
+   11
+  ],
+  [
+   "unpacked",
    11
   ],
   [
@@ -41952,7 +42306,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "motto",
-   5
+   6
   ],
   [
    "cadence",
@@ -41960,7 +42314,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "plotting",
-   14
+   16
   ],
   [
    "editor",
@@ -42036,7 +42390,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ysabel",
-   28
+   30
   ]
  ],
  "tale:sr-78-east-i-5-jct-to-oceanside-corridor": [
@@ -42051,10 +42405,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "skylights",
    1
-  ],
-  [
-   "suspicion",
-   5
   ],
   [
    "pendletons",
@@ -42074,6 +42424,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "retrofitting",
+   8
+  ],
+  [
+   "suspicion",
    8
   ],
   [
@@ -42191,24 +42545,24 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:sr-78-east-safari-park-to-san-pasqual-corridor": [
   [
-   "bloodiest",
-   15
-  ],
-  [
-   "lancers",
-   15
-  ],
-  [
    "manure",
    4
   ],
   [
-   "clashes",
-   5
+   "bloodiest",
+   17
+  ],
+  [
+   "lancers",
+   17
   ],
   [
    "dragoons",
    5
+  ],
+  [
+   "clashes",
+   6
   ],
   [
    "outmaneuvered",
@@ -42261,8 +42615,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "mania",
-   8
+   "recycling",
+   9
   ]
  ],
  "tale:sr-78-east-santa-ysabel-to-wynola-corridor": [
@@ -42296,7 +42650,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "declined",
-   4
+   6
   ],
   [
    "vanishingly",
@@ -42346,7 +42700,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "emigrant",
-   10
+   11
   ],
   [
    "agave",
@@ -42375,15 +42729,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "bickering",
-   6
-  ],
-  [
    "surgeon",
    6
   ],
   [
    "academies",
+   7
+  ],
+  [
+   "bickering",
    7
   ],
   [
@@ -42403,12 +42757,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "attack",
+   "jurisdictions",
    10
   ],
   [
-   "jurisdictions",
-   10
+   "attack",
+   11
   ],
   [
    "knuckled",
@@ -42438,14 +42792,14 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "bona",
-   5
-  ],
-  [
-   "fide",
-   5
+   7
   ],
   [
    "commitment",
+   7
+  ],
+  [
+   "fide",
    7
   ],
   [
@@ -42500,7 +42854,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "conditions",
-   16
+   17
   ],
   [
    "flumes",
@@ -42599,16 +42953,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "sirens",
-   14
-  ],
-  [
    "depended",
    16
   ],
   [
    "outlasts",
    16
+  ],
+  [
+   "sirens",
+   17
   ],
   [
    "taxes",
@@ -42754,7 +43108,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "customs",
-   37
+   38
   ]
  ],
  "tale:sr-905-east-san-ysidro-to-i-805-corridor": [
@@ -42804,7 +43158,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "estuary",
-   37
+   38
   ]
  ],
  "tale:sr-94-east-dictionary-hill-to-rancho-san-diego-corridor": [
@@ -42972,7 +43326,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "luminous",
-   7
+   9
   ],
   [
    "preparatory",
@@ -43041,12 +43395,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "scribbled",
-   7
-  ],
-  [
    "wagers",
    8
+  ],
+  [
+   "scribbled",
+   9
   ],
   [
    "hortons",
@@ -43077,14 +43431,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "associate",
    23
-  ],
-  [
-   "garages",
-   40
-  ],
-  [
-   "wandered",
-   40
   ]
  ],
  "tale:star-of-india-landmark-building": [
@@ -43133,8 +43479,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "seaworthy",
-   6
+   "servicing",
+   3
   ]
  ],
  "tale:star-of-india-landmark-event": [
@@ -43217,12 +43563,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "earthly",
+   "summon",
    11
   ],
   [
-   "summon",
-   11
+   "earthly",
+   12
   ],
   [
    "wizard",
@@ -43247,16 +43593,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "buff",
-   3
-  ],
-  [
    "barroom",
    1
   ],
   [
    "invoke",
    1
+  ],
+  [
+   "buff",
+   5
   ],
   [
    "stung",
@@ -43380,7 +43726,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "trolleys",
-   24
+   26
   ],
   [
    "glossy",
@@ -43447,20 +43793,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "surged",
-   19
-  ],
-  [
-   "crosswalks",
-   5
-  ],
-  [
    "boarded",
-   20
+   21
+  ],
+  [
+   "surged",
+   21
   ],
   [
    "triggered",
    21
+  ],
+  [
+   "crosswalks",
+   6
   ],
   [
    "headliners",
@@ -43472,7 +43818,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "stages",
-   24
+   26
   ],
   [
    "disappeared",
@@ -43480,7 +43826,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "bottle",
-   35
+   37
   ],
   [
    "cranes",
@@ -43564,7 +43910,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "ideal",
-   25
+   27
   ],
   [
    "milk",
@@ -43572,11 +43918,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "walkable",
-   36
+   38
   ],
   [
    "comfortable",
-   38
+   40
   ]
  ],
  "tale:sunbow-neighborhood-intro": [
@@ -43705,12 +44051,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "ignore",
-   18
-  ],
-  [
    "cowboy",
    19
+  ],
+  [
+   "ignore",
+   20
   ],
   [
    "boardroom",
@@ -43721,12 +44067,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "unbothered",
-   28
+   "stables",
+   31
   ],
   [
-   "stables",
-   29
+   "drywall",
+   33
   ]
  ],
  "tale:sweetwater-dam-landmark-building": [
@@ -43932,51 +44278,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:talmadge-neighborhood-intro": [
   [
    "actress",
-   3
+   5
   ],
   [
    "ballyhoo",
-   2
+   4
+  ],
+  [
+   "natalie",
+   9
+  ],
+  [
+   "schenck",
+   9
+  ],
+  [
+   "constance",
+   10
+  ],
+  [
+   "norma",
+   12
+  ],
+  [
+   "producer",
+   12
   ],
   [
    "entrances",
    2
   ],
   [
-   "hawking",
-   3
-  ],
-  [
-   "natalie",
-   7
-  ],
-  [
-   "schenck",
-   7
-  ],
-  [
-   "constance",
-   8
-  ],
-  [
-   "producer",
-   8
+   "streetlamps",
+   12
   ],
   [
    "snip",
    1
   ],
   [
-   "norma",
-   10
+   "hawking",
+   4
   ],
   [
-   "ceremonial",
-   13
-  ],
-  [
-   "fairmount",
-   21
+   "sarim",
+   19
   ]
  ],
  "tale:taylor-guitars-landmark-building": [
@@ -44105,16 +44451,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "terra",
-   23
-  ],
-  [
    "redrew",
    6
   ],
   [
+   "terra",
+   25
+  ],
+  [
    "speaking",
-   31
+   33
   ],
   [
    "eighteenth",
@@ -44205,10 +44551,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "arrangement",
-   22
-  ],
-  [
    "bunch",
    22
   ],
@@ -44218,6 +44560,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "airspace",
+   23
+  ],
+  [
+   "arrangement",
    23
   ]
  ],
@@ -44286,7 +44632,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "mirage",
-   4
+   6
   ],
   [
    "ladder",
@@ -44306,7 +44652,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "snow",
-   25
+   26
   ],
   [
    "laguna",
@@ -44331,11 +44677,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "weighing",
-   6
+   "calculations",
+   8
   ],
   [
-   "calculations",
+   "weighing",
    8
   ],
   [
@@ -44401,10 +44747,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "wallet",
-   11
-  ],
-  [
    "incorporates",
    3
   ],
@@ -44413,8 +44755,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "grandmothers",
-   6
+   "wallet",
+   12
+  ],
+  [
+   "exotic",
+   36
   ]
  ],
  "tale:the-blue-fire-filler": [
@@ -44502,7 +44848,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "switch",
-   15
+   17
   ],
   [
    "ocotillo",
@@ -44581,11 +44927,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "saints",
-   7
+   "feast",
+   10
   ],
   [
-   "feast",
+   "saints",
    10
   ],
   [
@@ -44593,12 +44939,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "disguise",
-   15
-  ],
-  [
    "scheduled",
    16
+  ],
+  [
+   "disguise",
+   17
   ],
   [
    "explorers",
@@ -44640,19 +44986,19 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "coyotes",
-   31
-  ],
-  [
-   "hawks",
-   34
+   32
   ],
   [
    "backyards",
-   35
+   37
+  ],
+  [
+   "hawks",
+   39
   ],
   [
    "tops",
-   38
+   40
   ]
  ],
  "tale:the-canyon-fingers-landmark-mechanism": [
@@ -44701,7 +45047,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "hydrology",
+   "plateaus",
    12
   ]
  ],
@@ -45016,7 +45362,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "swallows",
-   16
+   17
   ],
   [
    "sheep",
@@ -45073,11 +45419,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    36
   ],
   [
-   "humanity",
-   19
+   "clustered",
+   21
   ],
   [
-   "clustered",
+   "humanity",
    21
   ],
   [
@@ -45095,12 +45441,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "prior",
-   15
-  ],
-  [
    "uncover",
    4
+  ],
+  [
+   "prior",
+   17
   ],
   [
    "newest",
@@ -45121,16 +45467,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "splinters",
-   7
-  ],
-  [
    "contracted",
    2
   ],
   [
    "foolishness",
    2
+  ],
+  [
+   "splinters",
+   9
   ],
   [
    "curled",
@@ -45200,7 +45546,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "candy",
-   13
+   14
   ],
   [
    "sees",
@@ -45342,7 +45688,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "perform",
-   14
+   16
   ],
   [
    "workday",
@@ -45353,12 +45699,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    20
   ],
   [
-   "weekly",
-   20
-  ],
-  [
    "migration",
    21
+  ],
+  [
+   "weekly",
+   22
   ]
  ],
  "tale:the-golden-lie-filler": [
@@ -45546,7 +45892,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "climates",
-   12
+   13
   ],
   [
    "vents",
@@ -45634,7 +45980,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "crosses",
-   33
+   35
   ]
  ],
  "tale:the-life-house-landmark-origin": [
@@ -45647,12 +45993,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "fuss",
+   "minimal",
    7
   ],
   [
-   "minimal",
-   7
+   "fuss",
+   9
   ],
   [
    "leaps",
@@ -45660,7 +46006,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "comfortably",
-   12
+   14
   ],
   [
    "teardowns",
@@ -45680,7 +46026,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "compact",
-   22
+   23
   ],
   [
    "maintained",
@@ -45710,7 +46056,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "parent",
-   10
+   12
   ],
   [
    "shrank",
@@ -45734,7 +46080,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "letter",
-   31
+   32
   ]
  ],
  "tale:the-lodge-at-torrey-pines-landmark-building": [
@@ -45879,11 +46225,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    25
   ],
   [
-   "summers",
-   26
+   "bake",
+   28
   ],
   [
-   "bake",
+   "summers",
    28
   ]
  ],
@@ -45925,16 +46271,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    11
   ],
   [
-   "continents",
-   11
-  ],
-  [
    "santiago",
    11
   ],
   [
    "engaged",
    3
+  ],
+  [
+   "continents",
+   13
   ]
  ],
  "tale:the-military-s-true-size-filler": [
@@ -46075,16 +46421,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    16
   ],
   [
+   "negotiate",
+   22
+  ],
+  [
    "patios",
-   21
+   23
   ],
   [
    "retreating",
-   21
-  ],
-  [
-   "negotiate",
-   22
+   23
   ]
  ],
  "tale:the-mushroom-house-landmark-building": [
@@ -46225,16 +46571,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "peacefully",
-   6
-  ],
-  [
    "straw",
    27
   ],
   [
    "painting",
    31
+  ],
+  [
+   "belt",
+   37
   ]
  ],
  "tale:the-ocean-breathes-filler": [
@@ -46283,7 +46629,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "charts",
+   "lowest",
    11
   ]
  ],
@@ -46530,7 +46876,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "wilder",
-   23
+   24
   ],
   [
    "fills",
@@ -46958,7 +47304,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "beaten",
-   15
+   17
   ],
   [
    "gentlest",
@@ -47078,7 +47424,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "glittering",
-   33
+   34
   ]
  ],
  "tale:the-slow-tear-filler": [
@@ -47207,10 +47553,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "handy",
-   2
-  ],
-  [
    "passport",
    8
   ],
@@ -47229,6 +47571,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "frying",
    9
+  ],
+  [
+   "dish",
+   10
   ]
  ],
  "tale:the-third-language-filler": [
@@ -47266,7 +47612,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "slowing",
-   12
+   13
   ],
   [
    "dialect",
@@ -47315,10 +47661,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    15
   ],
   [
-   "antidote",
-   4
-  ],
-  [
    "seduce",
    4
   ],
@@ -47327,8 +47669,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
+   "antidote",
+   6
+  ],
+  [
    "wagering",
-   27
+   31
   ]
  ],
  "tale:the-two-country-airport-filler": [
@@ -47415,16 +47761,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "quarry",
-   24
-  ],
-  [
    "ceased",
    11
   ],
   [
    "scooping",
    11
+  ],
+  [
+   "quarry",
+   25
   ],
   [
    "supported",
@@ -47437,12 +47783,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "hydrated",
-   1
-  ],
-  [
    "distances",
    4
+  ],
+  [
+   "hydrated",
+   3
   ],
   [
    "ponder",
@@ -47450,7 +47796,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "comfortably",
-   12
+   14
   ],
   [
    "faucet",
@@ -47549,16 +47895,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "browse",
-   6
-  ],
-  [
    "cans",
    6
-  ],
-  [
-   "greenbelts",
-   7
   ],
   [
    "premises",
@@ -47569,8 +47907,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "medians",
+   "browse",
    8
+  ],
+  [
+   "greenbelts",
+   9
+  ],
+  [
+   "medians",
+   10
   ],
   [
    "bobcats",
@@ -47595,15 +47941,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "climates",
-   12
-  ],
-  [
    "exhaling",
    7
   ],
   [
-   "shove",
+   "climates",
    13
   ],
   [
@@ -47611,12 +47953,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    13
   ],
   [
+   "shove",
+   14
+  ],
+  [
    "discovers",
    1
   ],
   [
    "blades",
-   21
+   22
   ],
   [
    "races",
@@ -47665,10 +48011,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    12
   ],
   [
-   "politely",
-   14
-  ],
-  [
    "fragility",
    4
   ],
@@ -47677,8 +48019,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
+   "politely",
+   16
+  ],
+  [
    "timers",
-   18
+   20
   ]
  ],
  "tale:the-winter-tenants-filler": [
@@ -47783,10 +48129,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:the-giant-dipper-that-survived-v-heavy-filler-hosted": [
   [
-   "shakes",
-   6
-  ],
-  [
    "screams",
    7
   ],
@@ -47803,8 +48145,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
+   "shakes",
+   10
+  ],
+  [
    "dipper",
-   12
+   14
   ],
   [
    "wonderland",
@@ -47816,7 +48162,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "amusement",
-   23
+   25
   ],
   [
    "however",
@@ -47824,11 +48170,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "roller",
-   28
+   30
   ],
   [
    "coaster",
-   29
+   31
   ]
  ],
  "tale:the-san-diego-chicken-v-heavy-filler-hosted": [
@@ -48011,10 +48357,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "cornered",
-   2
-  ],
-  [
    "sphere",
    2
   ],
@@ -48029,6 +48371,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "showroom",
    10
+  ],
+  [
+   "goldmine",
+   11
   ]
  ],
  "tale:thomas-shepherd-house-landmark-origin": [
@@ -48037,12 +48383,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "nobility",
-   5
-  ],
-  [
    "commitment",
    7
+  ],
+  [
+   "nobility",
+   8
   ],
   [
    "hermosa",
@@ -48065,20 +48411,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    16
   ],
   [
-   "refined",
-   16
-  ],
-  [
    "shepherd",
    17
   ],
   [
-   "collides",
-   22
+   "refined",
+   18
+  ],
+  [
+   "detour",
+   26
   ],
   [
    "aristocratic",
-   25
+   27
   ]
  ],
  "tale:three-climates-in-thirty-minutes-filler": [
@@ -48100,7 +48446,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "temperatures",
-   11
+   12
   ],
   [
    "clamp",
@@ -48173,12 +48519,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "earshot",
-   16
-  ],
-  [
    "tierrasanta",
    37
+  ],
+  [
+   "earshot",
+   17
   ]
  ],
  "tale:tijuana-river-estuary-landmark-origin": [
@@ -48262,7 +48608,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "slices",
-   21
+   22
   ],
   [
    "tamed",
@@ -48271,10 +48617,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "technically",
    31
-  ],
-  [
-   "wedged",
-   40
   ]
  ],
  "tale:timkin-building-landmark-origin": [
@@ -48308,7 +48650,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "decay",
-   22
+   23
   ],
   [
    "furiously",
@@ -48320,11 +48662,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "stingaree",
-   25
+   29
   ],
   [
-   "wagering",
-   27
+   "dignified",
+   30
   ]
  ],
  "tale:tivoli-bar-grill-landmark-origin": [
@@ -48369,12 +48711,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    8
   ],
   [
-   "gamblers",
+   "tombstone",
    9
   ],
   [
-   "tombstone",
-   9
+   "invest",
+   10
   ]
  ],
  "tale:tivoli-bar-grill-landmark-people": [
@@ -48461,11 +48803,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "raid",
-   6
+   "crusaders",
+   7
   ],
   [
-   "crusaders",
+   "raid",
    7
   ],
   [
@@ -48473,7 +48815,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "gloriously",
+   "prizefights",
    2
   ]
  ],
@@ -48500,15 +48842,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "coordinated",
-   12
+   14
   ],
   [
    "undisturbed",
    19
-  ],
-  [
-   "rattlesnakes",
-   27
   ],
   [
    "sprint",
@@ -48523,8 +48861,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    14
   ],
   [
-   "highlands",
-   32
+   "rattlesnakes",
+   33
+  ],
+  [
+   "triggering",
+   16
   ]
  ],
  "tale:torrey-pines-golf-course-landmark-event": [
@@ -48534,7 +48876,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "imminent",
-   3
+   4
   ],
   [
    "uncovering",
@@ -48645,15 +48987,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "parry",
-   6
-  ],
-  [
    "alarm",
-   7
-  ],
-  [
-   "mentor",
    7
   ],
   [
@@ -48661,7 +48995,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
+   "parry",
+   8
+  ],
+  [
    "gnarled",
+   9
+  ],
+  [
+   "mentor",
    9
   ],
   [
@@ -48680,51 +49022,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:torrey-pines-neighborhood-intro": [
   [
    "pinus",
-   2
+   4
   ],
   [
    "thermonuclear",
-   2
+   4
   ],
   [
    "torreyana",
-   2
-  ],
-  [
-   "limitless",
-   5
-  ],
-  [
-   "tokamak",
-   5
-  ],
-  [
-   "internet",
-   6
+   4
   ],
   [
    "parry",
-   6
+   8
   ],
   [
    "mentor",
+   9
+  ],
+  [
+   "reactor",
+   9
+  ],
+  [
+   "tokamak",
+   6
+  ],
+  [
+   "stability",
+   12
+  ],
+  [
+   "internet",
    7
   ],
   [
    "plasma",
-   7
+   8
   ],
   [
-   "reactor",
-   7
+   "fusion",
+   15
   ],
   [
-   "suns",
-   2
-  ],
-  [
-   "stability",
-   10
+   "distinctively",
+   4
   ]
  ],
  "tale:tourmaline-surfing-park-landmark-sports": [
@@ -48773,7 +49115,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "punches",
+   "slashed",
    7
   ]
  ],
@@ -48815,16 +49157,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
-   "format",
-   7
-  ],
-  [
    "stereo",
    2
   ],
   [
-   "aisles",
+   "format",
    9
+  ],
+  [
+   "aisles",
+   10
   ]
  ],
  "tale:twin-city-maquiladora-system-landmark-role": [
@@ -48946,15 +49288,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "upscale",
-   33
-  ],
-  [
-   "syndicate",
    34
   ],
   [
+   "syndicate",
+   38
+  ],
+  [
    "drywall",
-   31
+   33
   ],
   [
    "quintessential",
@@ -49018,51 +49360,51 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  "tale:university-heights-neighborhood-intro": [
   [
    "backlot",
-   2
+   4
   ],
   [
    "dharma",
-   2
+   4
   ],
   [
    "sushi",
-   2
-  ],
-  [
-   "shirley",
-   7
-  ],
-  [
-   "admissions",
-   2
+   4
   ],
   [
    "hawked",
-   2
+   4
+  ],
+  [
+   "shirley",
+   9
+  ],
+  [
+   "admissions",
+   3
   ],
   [
    "starred",
-   10
+   12
   ],
   [
    "lofts",
-   11
-  ],
-  [
-   "townsite",
-   17
+   13
   ],
   [
    "texas",
-   18
-  ],
-  [
-   "michelin",
    20
   ],
   [
-   "bubble",
-   21
+   "michelin",
+   24
+  ],
+  [
+   "meditation",
+   17
+  ],
+  [
+   "townsite",
+   18
   ]
  ],
  "tale:uptown-historic-resources-survey-landmark-origin": [
@@ -49087,10 +49429,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    1
   ],
   [
-   "shields",
-   4
-  ],
-  [
    "clipboard",
    5
   ],
@@ -49103,16 +49441,20 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    5
   ],
   [
+   "shields",
+   5
+  ],
+  [
    "exhaustive",
    6
   ],
   [
-   "documentary",
-   7
-  ],
-  [
    "butchered",
    2
+  ],
+  [
+   "documentary",
+   8
   ]
  ],
  "tale:uss-midway-museum-landmark-origin": [
@@ -49141,19 +49483,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "planets",
-   9
-  ],
-  [
    "hulking",
    10
   ],
   [
-   "important",
-   12
+   "planets",
+   11
   ],
   [
-   "rulebook",
+   "important",
    12
   ],
   [
@@ -49163,6 +49501,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "width",
    12
+  ],
+  [
+   "treacherous",
+   13
   ]
  ],
  "tale:va-medical-center-san-diego-landmark-origin": [
@@ -49217,69 +49559,77 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:valencia-park-neighborhood-intro": [
   [
+   "luminous",
+   9
+  ],
+  [
+   "mausoleum",
+   15
+  ],
+  [
+   "cobalt",
+   11
+  ],
+  [
+   "councils",
+   18
+  ],
+  [
+   "streetlight",
+   3
+  ],
+  [
+   "barriers",
+   14
+  ],
+  [
+   "redlining",
+   14
+  ],
+  [
+   "notched",
+   8
+  ],
+  [
+   "greenwood",
+   15
+  ],
+  [
    "rootedness",
    1
   ],
   [
-   "cobalt",
-   10
-  ],
-  [
-   "barriers",
-   13
-  ],
-  [
-   "mausoleum",
-   13
-  ],
-  [
-   "redlining",
-   13
-  ],
-  [
-   "luminous",
-   7
-  ],
-  [
-   "councils",
-   16
-  ],
-  [
-   "investments",
-   18
-  ],
-  [
-   "stirring",
-   2
-  ],
-  [
    "abraham",
-   24
+   26
   ],
   [
    "valencia",
-   25
-  ],
-  [
-   "greenwood",
-   13
+   27
   ]
  ],
  "tale:valley-center-neighborhood-intro": [
+  [
+   "understatement",
+   6
+  ],
+  [
+   "florencio",
+   4
+  ],
+  [
+   "castro",
+   7
+  ],
+  [
+   "grizzly",
+   11
+  ],
   [
    "rumored",
    4
   ],
   [
-   "understatement",
-   4
-  ],
-  [
    "downshifts",
-   2
-  ],
-  [
-   "florencio",
    2
   ],
   [
@@ -49291,7 +49641,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    6
   ],
   [
-   "castro",
+   "companions",
    3
   ],
   [
@@ -49303,16 +49653,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    7
   ],
   [
-   "candidate",
-   1
-  ],
-  [
-   "grizzly",
-   9
-  ],
-  [
-   "shrugged",
-   11
+   "weighing",
+   8
   ]
  ],
  "tale:veterans-museum-at-balboa-park-landmark-origin": [
@@ -49417,48 +49759,52 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:vista-neighborhood-intro": [
   [
+   "sweeten",
+   3
+  ],
+  [
+   "fooled",
+   6
+  ],
+  [
    "midpoint",
    1
   ],
   [
-   "sweeten",
-   1
-  ],
-  [
-   "fooled",
-   5
-  ],
-  [
-   "wasteland",
-   15
-  ],
-  [
-   "waystation",
-   17
+   "gallop",
+   4
   ],
   [
    "dismissed",
-   19
-  ],
-  [
-   "unhurried",
    22
   ],
   [
-   "mere",
-   23
+   "wasteland",
+   16
   ],
   [
-   "bother",
-   25
+   "stricken",
+   2
   ],
   [
-   "scatter",
-   28
+   "approaching",
+   8
   ],
   [
-   "realization",
-   32
+   "miraculous",
+   8
+  ],
+  [
+   "handy",
+   3
+  ],
+  [
+   "tempo",
+   13
+  ],
+  [
+   "sustain",
+   15
   ]
  ],
  "tale:warner-springs-neighborhood-intro": [
@@ -49507,7 +49853,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "bucket",
+   "warner",
    25
   ]
  ],
@@ -49599,12 +49945,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    23
   ],
   [
-   "mere",
-   23
-  ],
-  [
    "scrambles",
    6
+  ],
+  [
+   "mere",
+   28
   ]
  ],
  "tale:webster-neighborhood-intro": [
@@ -49614,7 +49960,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "webster",
-   7
+   8
   ],
   [
    "bisecting",
@@ -49626,7 +49972,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "mausoleum",
-   13
+   15
   ],
   [
    "inner",
@@ -49634,7 +49980,7 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "sloping",
-   22
+   24
   ],
   [
    "blur",
@@ -49663,16 +50009,16 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    2
   ],
   [
-   "luxurious",
-   2
-  ],
-  [
    "startled",
    2
   ],
   [
+   "luxurious",
+   3
+  ],
+  [
    "swiftly",
-   2
+   3
   ],
   [
    "featured",
@@ -49791,12 +50137,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    3
   ],
   [
-   "antidote",
+   "emblem",
    4
   ],
   [
-   "emblem",
-   4
+   "antidote",
+   6
   ],
   [
    "rafter",
@@ -49805,12 +50151,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
  ],
  "tale:william-penn-hotel-landmark-origin": [
   [
-   "begs",
+   "penn",
    2
   ],
   [
-   "penn",
-   2
+   "begs",
+   4
   ],
   [
    "erasure",
@@ -49834,22 +50180,22 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "decay",
-   22
+   23
   ],
   [
    "renewal",
-   30
-  ],
-  [
-   "crosses",
-   33
-  ],
-  [
-   "tumble",
-   33
+   31
   ],
   [
    "coalition",
+   35
+  ],
+  [
+   "crosses",
+   35
+  ],
+  [
+   "shield",
    35
   ]
  ],
@@ -49880,11 +50226,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "deliver",
-   23
+   25
   ],
   [
    "eager",
-   35
+   38
   ],
   [
    "scrambled",
@@ -49926,15 +50272,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   ],
   [
    "patron",
-   28
+   30
   ],
   [
    "smith",
-   28
+   30
   ],
   [
    "clearly",
-   30
+   32
   ],
   [
    "offer",
@@ -50071,12 +50417,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    21
   ],
   [
-   "heavyweight",
-   29
-  ],
-  [
    "believe",
    30
+  ],
+  [
+   "heavyweight",
+   31
   ],
   [
    "brain",
@@ -50109,12 +50455,8 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    18
   ],
   [
-   "tempt",
-   5
-  ],
-  [
    "chips",
-   25
+   26
   ],
   [
    "gambles",
@@ -50171,12 +50513,12 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "unveiled",
-   11
+   "reflected",
+   13
   ],
   [
-   "reflected",
-   12
+   "unveiled",
+   13
   ]
  ],
  "tale:woolworth-building-landmark-origin": [
@@ -50189,11 +50531,11 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "woolworth",
-   6
+   "currently",
+   9
   ],
   [
-   "currently",
+   "woolworth",
    9
   ],
   [
@@ -50363,10 +50705,6 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    10
   ],
   [
-   "lofts",
-   11
-  ],
-  [
    "transient",
    11
   ],
@@ -50377,6 +50715,10 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
   [
    "bricklayers",
    3
+  ],
+  [
+   "lamp",
+   13
   ]
  ],
  "tale:zonies-v-heavy-filler-hosted": [
@@ -50443,15 +50785,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    4
   ],
   [
-   "venues",
-   7
-  ],
-  [
    "alleys",
    8
   ],
   [
    "digit",
+   8
+  ],
+  [
+   "venues",
    8
   ],
   [
@@ -50467,15 +50809,15 @@ export const TALE_SIGNATURES: Record<string, [string, number][]> = {
    9
   ],
   [
-   "pilgrims",
-   3
-  ],
-  [
    "zonies",
    3
   ],
   [
    "complain",
+   12
+  ],
+  [
+   "minivans",
    12
   ]
  ]
