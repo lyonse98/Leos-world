@@ -207,7 +207,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 466;
+const MIN_CHECKS = 467;
 
 let passed = 0;
 let failed = 0;
@@ -2072,6 +2072,9 @@ check('monte carlo: 200 random plans hold the invariants', () => {
 // Gate truth table — the App-layer composition both tour types
 // mount under: (a) driving exposes no Q&A; (d) flag-off exposes
 // none regardless of mode; passenger + flag is the only open cell.
+// Dec 3, 2026: the QA park stands over the whole table — in the
+// shipped state every cell is closed, and the table below is the
+// machinery's truth behind the park (one flip restores it).
 check('qa gate: driving mode is closed', () => {
   assert.equal(rm.routeQaAvailable('driving'), false);
   assert.equal(rm.qaGateOpen(true, 'driving'), false);
@@ -2080,9 +2083,13 @@ check('qa gate: flag off is closed regardless of mode', () => {
   assert.equal(rm.qaGateOpen(false, 'passenger'), false);
   assert.equal(rm.qaGateOpen(false, 'driving'), false);
 });
-check('qa gate: passenger + flag on is the only open cell', () => {
+check('qa gate: parked, every cell is closed; un-parked, passenger + flag on is the only open cell', () => {
   assert.equal(rm.routeQaAvailable('passenger'), true);
+  assert.equal(rm.inTourQaParked(), true);
+  assert.equal(rm.qaGateOpen(true, 'passenger'), false);
+  rm.inTourQaPark.parked = false;
   assert.equal(rm.qaGateOpen(true, 'passenger'), true);
+  rm.inTourQaPark.parked = true;
 });
 
 // Runner-level Q&A: bundle the runner entry (routePlayback +
@@ -2194,6 +2201,83 @@ const qaPlan = () =>
     { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] },
     { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 100000 },
   );
+
+await checkAsync('pk runner: THE QA PARK + THE SEAT DOOR — parked refusals, the door’s carry, and the one-flip restore (Dec 3, 2026)', async () => {
+  // Erik's ruling (Dec 3, 2026): in-tour Q&A is retired
+  // behind the Ask Miles seat; both tour modes carry the
+  // door instead. This check runs in the SHIPPED state (the
+  // qa / channel blocks below un-park locally to exercise
+  // the machinery): the gates read parked, the App's parked
+  // wiring (no generator dep — qaGateOpen closed at build)
+  // refuses, a wired generator still refuses, and the door's
+  // carry + pause/resume behave.
+  assert.equal(rp.routeMode.inTourQaParked(), true, 'the QA park ships on');
+  assert.equal(rp.routeMode.qaGateOpen(true, 'passenger'), false, 'the App Q&A gate is closed while parked');
+  assert.equal(rp.routeMode.seatDoorGateOpen(true, 'passenger'), true, 'the seat door stands for Passenger/Walking');
+  assert.equal(rp.routeMode.seatDoorGateOpen(true, 'driving'), false, 'no seat door for Driving');
+
+  // The App's parked wiring: no generator dep at all.
+  const audio0 = new RealFakeAudio(400);
+  const events0 = [];
+  const parkedRunner = new rp.RoutePlanRunner({
+    audio: audio0,
+    synthUrl: async t => 'blob:audio/' + encodeURIComponent(t.slice(0, 16)),
+    onEvent: (t, p) => events0.push({ t, p }),
+  });
+  await parkedRunner.start(qaPlan());
+  assert.equal(parkedRunner.submitQuestion('What is this place?'), false, 'no generator dep → refused');
+  assert.equal(events0.filter(e => e.t === 'question_asked').length, 0, 'nothing filed');
+  parkedRunner.endTour();
+
+  // A wired generator changes nothing while parked.
+  const audio = new RealFakeAudio(400);
+  const events = [];
+  const heard = [];
+  const runner = new rp.RoutePlanRunner({
+    audio,
+    synthUrl: async t => 'blob:audio/' + encodeURIComponent(t.slice(0, 16)),
+    generateAnswer: async () => 'ANSWER: the tower was built in 1915.',
+    answerModelLabel: 'test-model',
+    onEvent: (t, p) => events.push({ t, p }),
+    onStoryHeard: u => heard.push(u.id),
+  });
+  await runner.start(qaPlan());
+  await until(() => heard.includes('s1|landmark_origin'), 's1 sounded');
+  assert.equal(runner.submitQuestion('When was the tower built?'), false, 'parked → refused even with a generator wired');
+  assert.equal(events.filter(e => e.t === 'question_asked').length, 0, 'nothing filed while parked');
+
+  // THE DOOR: the carry anchors to the last sounded story,
+  // the door's pause holds the tour, and the return resumes
+  // it in place — the story state is continuous across it.
+  const carry = runner.seatCarry();
+  assert.equal(carry.placeKey, 's1', 'the carry anchors to the last sounded story');
+  assert.equal(carry.placeName, 's1|landmark_origin');
+  assert.ok(Array.isArray(carry.toldTales), 'the told-tale carry rides along');
+  runner.pauseByUser();
+  assert.equal(runner.view().userPaused, true, 'the door’s pause holds the tour');
+  runner.resumeByUser();
+  assert.equal(runner.view().userPaused, false, 'the return resumes the tour');
+  assert.equal(runner.seatCarry().placeKey, 's1', 'the tour’s state is continuous across the door');
+
+  // One flip restores the machinery whole.
+  rp.routeMode.inTourQaPark.parked = false;
+  assert.equal(runner.submitQuestion('When was the tower built?'), true, 'one flip restores the question machinery');
+  await until(
+    () => runner.view().qaPhase === 'idle' && runner.view().questionsAnswered === 1,
+    'restored answer to sound and settle',
+  );
+  rp.routeMode.inTourQaPark.parked = true;
+  runner.endTour();
+});
+
+// THE QA PARK (Dec 3, 2026): the qa / channel runner blocks
+// below exercise the in-tour Q&A machinery BEHIND the park —
+// un-parked for their duration, restored after the last
+// Q&A-dependent block (the channel interlock suite). The pk
+// check above pins the shipped (parked) behavior. The flip
+// lands on rp.routeMode — the runner's own module instance
+// (see runner-entry.ts).
+rp.routeMode.inTourQaPark.parked = false;
 
 await checkAsync('qa runner: no generator dep (driving) → question refused, nothing filed', async () => {
   const audio = new RealFakeAudio();
@@ -2477,6 +2561,12 @@ await checkAsync('channel runner: Q&A and suggestions reciprocate the one-interr
   assert.equal(runner.submitSuggestionAsk('food'), true, 'the channel frees when the answer settles');
   runner.endTour();
 });
+
+// THE QA PARK, restored (Dec 3, 2026): the qa / channel
+// blocks ran un-parked to exercise the machinery; everything
+// after this line runs in the shipped state again (the
+// suggestion park has its own restore, below).
+rp.routeMode.inTourQaPark.parked = true;
 
 // ---- unsolicited proposals (v16.2 Slice 5): the runner-level
 // seam engine. Passenger/Walking only, behind the SAME gate

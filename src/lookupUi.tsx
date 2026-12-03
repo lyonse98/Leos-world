@@ -2,8 +2,13 @@
 //
 // A third surface beside the tours, opened from the landing's
 // mode step (a peer of the Driving and Passenger/Walking
-// doors) and existing only while no tour runs. The engine is
-// core/lookup.ts; this component is its rendering: the ask
+// doors) while no tour runs — and, since Dec 3, 2026, from
+// inside a tour through the seat door: the tour pauses behind
+// it, the session is seeded with the tour's context carry
+// (its current place + the tales it already told), and the
+// header's back door reads "Back to tour" and resumes the
+// paused tour in place. The engine is core/lookup.ts; this
+// component is its rendering: the ask
 // box, the camera and dictation inputs, the answer thread,
 // and the two funnel doors. Erik's Amendment 1 is the card's
 // shape: the TEXT renders the moment it exists; the link and
@@ -51,11 +56,11 @@ import {
   type LookupPhotoCategory,
 } from './core/lookup';
 import { emitEvent } from './core/backend';
+import type { SeatContextCarry, TourMode } from './core/routeMode';
 import { reverseArea } from './core/facts';
 import { findNamedArea } from './services/namedAreas';
 import { dictationAvailable, startDictation, type DictationHandle } from './core/speechInput';
 import { makePrimeUrl } from './core/player';
-import type { TourMode } from './core/routeMode';
 
 interface ThreadEntry {
   id: number;
@@ -76,6 +81,16 @@ export function LookupSeat(props: {
   accuracyM: number | null;
   onClose: () => void;
   onStartTour: (mode: TourMode) => void;
+  /**
+   * The seat door's context carry (Dec 3, 2026): present only
+   * when the seat was opened from inside a tour. Applied once
+   * on mount through session.seedFromTour; absent (the
+   * landing's door) the session is exactly the seat it has
+   * always been.
+   */
+  seedCarry?: SeatContextCarry | null;
+  /** True when a tour is paused behind this seat: the back door reads "Back to tour". */
+  fromTour?: boolean;
 }) {
   const { position, accuracyM } = props;
   const sessionIdRef = useRef<string>(`lookup-${Date.now()}`);
@@ -97,6 +112,17 @@ export function LookupSeat(props: {
     sessionRef.current.warm();
   }
   const session = sessionRef.current;
+
+  // The seat door's seed (Dec 3, 2026): a tour-entered session
+  // opens anchored to the tour's place, briefed with its told
+  // tales. Applied exactly once, before the first ask can
+  // land; the landing's seat passes no carry and never seeds.
+  const seededRef = useRef(false);
+  useEffect(() => {
+    if (seededRef.current) return;
+    seededRef.current = true;
+    if (props.seedCarry) void session.seedFromTour(props.seedCarry);
+  }, [session, props.seedCarry]);
 
   const [area, setArea] = useState<{ neighborhood: string | null; city: string | null } | null>(null);
   const [placeLine, setPlaceLine] = useState<string>('Finding where you are…');
@@ -444,7 +470,7 @@ export function LookupSeat(props: {
           onClick={props.onClose}
           className="flex items-center gap-1 rounded-full bg-cream2 px-3 py-2 text-xs font-bold text-ink transition hover:bg-sage/25"
         >
-          <ChevronLeft className="h-4 w-4" /> Landing
+          <ChevronLeft className="h-4 w-4" /> {props.fromTour ? 'Back to tour' : 'Landing'}
         </button>
         <p className="text-base font-extrabold text-ink">Ask Miles</p>
         <div className="flex-1" />

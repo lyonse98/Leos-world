@@ -102,7 +102,8 @@ import {
   type SpendLedgerStore,
 } from './liveSpend';
 import { shortCutTwinIdFor } from '../data/shortCuts';
-import type { TourMode } from './routeMode';
+import type { SeatContextCarry, TourMode } from './routeMode';
+import { taleIdForRow, type ToldTaleCarry } from './taleLockout';
 import { calculateDistance, estimateSpeechDurationS } from '../utils/geo';
 
 // ------------------------------------------------------------ constants (the spec's numbers, named once)
@@ -705,9 +706,12 @@ function livePrompt(args: {
   subjectName: string | null;
   facts: LookupPlaceFacts | null;
   nearby: LookupNearbyPlace[];
+  /** The door carry's told-tale briefing (Dec 3, 2026); empty for every non-door session. */
+  toldTalesLine?: string;
 }): string {
   const lines: string[] = [`LOOKUP QUESTION FROM A WALKER: ${args.question}`, '', args.areaLine];
   if (args.subjectName) lines.push(`The question is about: ${args.subjectName}.`);
+  if (args.toldTalesLine) lines.push(args.toldTalesLine);
   if (args.facts) {
     const f = args.facts;
     lines.push(
@@ -730,18 +734,35 @@ function livePrompt(args: {
   return lines.join('\n');
 }
 
-function condensedPrompt(args: { question: string; areaLine: string; row: LibraryRow }): string {
+function condensedPrompt(args: {
+  question: string;
+  areaLine: string;
+  row: LibraryRow;
+  /** The salvage's acknowledgment instruction (Dec 3, 2026); set only when the tour already told this row's tale and the shelf holds no untold alternate. */
+  toldTaleNote?: string;
+}): string {
   const q = args.question.trim() === '' ? "What's this? Tell me about this place." : args.question;
-  return [
+  const lines = [
     `LOOKUP QUESTION FROM A WALKER: ${q}`,
     '',
     args.areaLine,
     `Below is Miles's researched library story of ${args.row.place_name} — it is your ONLY factual source for this answer. Compose a lookup-length answer: about 110 to 160 words of spoken prose, no lists, that answers the walker's question from the story. Compress and reorder freely; add no fact, date, name, number, or quote the story does not contain. If the story does not cover the question, say plainly in one sentence that the library doesn't say, and stop.`,
-    '',
-    'LIBRARY STORY:',
-    args.row.story_text,
-  ].join('\n');
+  ];
+  if (args.toldTaleNote) lines.push('', args.toldTaleNote);
+  lines.push('', 'LIBRARY STORY:', args.row.story_text);
+  return lines.join('\n');
 }
+
+/**
+ * The salvage's acknowledgment instruction (Dec 3, 2026): the
+ * condensed answer's row carries a tale the tour already told
+ * and the shelf holds no untold telling of the place — the
+ * answer acknowledges the overlap briefly instead of
+ * re-telling, and answers only what the question asks beyond
+ * the telling.
+ */
+const TOLD_TALE_ACK_NOTE =
+  'THE TOUR ALREADY TOLD THIS STORY: the tour this walker just came from already told the story below, in full, minutes ago. Do NOT retell it. Open by briefly acknowledging that they just heard this story on the tour, then answer only what the question asks beyond the telling — a detail or facet the story supports. If the question asks for the telling itself (an open "tell me about this place"), acknowledge the overlap, give a one-sentence essence of the story, and stop.';
 
 // ------------------------------------------------------------ the session
 
@@ -816,6 +837,17 @@ export class LookupSession {
   private placesCache: Map<string, ShelfPlace> | null = null;
   private subject: ShelfPlace | null = null;
   private anchor: { lat: number; lng: number } | null = null;
+  /**
+   * The seat door's carry (Dec 3, 2026): set only by
+   * seedFromTour, only for a session opened from inside a
+   * tour, and dead when the session closes. The told tales
+   * are the salvage from the retired in-tour Q&A engine —
+   * briefing for this session's answers, never a lockout:
+   * the session's own resolution and inheritance rules above
+   * govern as they always have.
+   */
+  private tourToldTales: ToldTaleCarry[] = [];
+  private tourToldTaleIds = new Set<string>();
   private lastInput: LookupAskInput | null = null;
   /** Places the walker has denied or dismissed this session: never proximity-offered again. */
   private rejectedProximityKeys = new Set<string>();
@@ -835,6 +867,58 @@ export class LookupSession {
   /** Pre-load the shelf index (the seat warms it on open; ask() loads it lazily regardless). */
   warm(): void {
     void this.loadIndex();
+  }
+
+  /**
+   * Seed this session from a tour (Dec 3, 2026): the seat
+   * door's context carry, applied once, when the seat opens
+   * from inside a tour. The anchor place becomes the
+   * session's initial subject — a starting HYPOTHESIS under
+   * the standing inheritance rules (resolveSubject snapshots
+   * and clears the subject on every ask; a question that
+   * resolves independently replaces it, exactly as a subject
+   * earned by an answer is replaced). The anchor point is the
+   * place's own coordinates, so the material-move rule judges
+   * the walker's distance from the place the tour just told
+   * about. The told-tale list is held for the session's
+   * briefings (the salvage). Returns the seeded place's name,
+   * or null when the carry named no shelf place.
+   */
+  async seedFromTour(carry: SeatContextCarry): Promise<string | null> {
+    this.tourToldTales = carry.toldTales ?? [];
+    this.tourToldTaleIds = new Set(this.tourToldTales.map(t => t.taleId));
+    const places = await this.loadPlaces();
+    let place: ShelfPlace | null = null;
+    if (carry.placeKey && places.get(carry.placeKey)) {
+      place = places.get(carry.placeKey) as ShelfPlace;
+    } else if (carry.placeName) {
+      const key = placeKeyForName(this.indexCache, carry.placeName);
+      if (key && places.get(key)) place = places.get(key) as ShelfPlace;
+    }
+    if (place) {
+      this.subject = place;
+      const primary = primaryShelfRow(place);
+      if (primary) this.anchor = { lat: primary.lat, lng: primary.lng };
+    }
+    this.deps.emit('lookup_seeded_from_tour', {
+      place_key: place?.placeKey ?? null,
+      told_tales: this.tourToldTales.length,
+    });
+    return place?.placeName ?? null;
+  }
+
+  /**
+   * The told-tale briefing for live answers, in the in-tour
+   * engine's own form (labels carry their signature terms):
+   * the same sentence the Tour briefs its live generation
+   * with. Empty unless this session was seeded from a tour
+   * that had told tales — a non-door session's prompts are
+   * byte-identical to before the door existed.
+   */
+  private tourToldTalesLine(): string {
+    if (this.tourToldTales.length === 0) return '';
+    const list = this.tourToldTales.slice(0, 12).map(t => t.label).join('; ');
+    return `Tales already told this tour — do not retell any of these, under any place's name or framing: ${list}. If the place you are telling is known for one of these tales, tell a DIFFERENT story about the place instead.`;
   }
 
   private loadIndex(): Promise<LibraryIndexEntry[]> {
@@ -1373,17 +1457,53 @@ export class LookupSession {
   ): Promise<LookupAnswerDraft | null> {
     const baseRow = primaryShelfRow(place);
     if (!baseRow) return null;
-    const chosen = preferDepth ? (nextShelfRow(place, baseRow.angle) ?? baseRow) : baseRow;
-    const row = await this.deps.fetchLibraryRow(chosen.place_key, chosen.angle);
+    let chosen = preferDepth ? (nextShelfRow(place, baseRow.angle) ?? baseRow) : baseRow;
+    let row = await this.deps.fetchLibraryRow(chosen.place_key, chosen.angle);
     if (!row) return null;
     const question = input.text;
     const openTell = isOpenTellQuestion(question) || (input.image != null && question.trim() === '');
+
+    // THE SALVAGE (Dec 3, 2026): a door-entered session is
+    // briefed with the tales the tour already told. When the
+    // row this answer would compose from (or play) carries a
+    // told tale, the seat does not simply re-tell it: where
+    // the shelf holds another telling of the place whose tale
+    // was NOT told, the answer composes from that row instead
+    // (and the open tell's audio branch below follows the
+    // swapped row); where it doesn't, the condensed answer is
+    // briefed to acknowledge the overlap briefly rather than
+    // repeat the telling (TOLD_TALE_ACK_NOTE), and the
+    // existing-audio branch is skipped — the told telling's
+    // own audio never replays as the answer. This is a
+    // briefing, not a lockout: it consults only the carry,
+    // only inside this session, and an unseeded session never
+    // reaches it.
+    let ackToldTale = false;
+    if (this.tourToldTaleIds.size > 0) {
+      const rowTale = taleIdForRow(row.place_key, row.angle);
+      if (rowTale !== null && this.tourToldTaleIds.has(rowTale)) {
+        const alt = this.untoldShelfRow(place, chosen);
+        const altRow = alt ? await this.deps.fetchLibraryRow(alt.place_key, alt.angle) : null;
+        if (alt && altRow) {
+          chosen = alt;
+          row = altRow;
+          this.deps.emit('lookup_told_tale_avoided', {
+            place_key: place.placeKey,
+            told_tale: rowTale,
+            used_angle: alt.angle,
+          });
+        } else {
+          ackToldTale = true;
+        }
+      }
+    }
 
     // (a/b) Existing audio for the open tell: a short cut when
     // the place holds one, else the primary telling itself when
     // it is already lookup-length. The full playback spends the
     // telling (spec §3 ledger rule) — settled via audioSettled.
-    if (openTell && !preferDepth) {
+    // Skipped under ackToldTale: that audio IS the told tale.
+    if (openTell && !preferDepth && !ackToldTale) {
       const twinId = shortCutTwinIdFor(row.place_key, row.angle);
       if (twinId) {
         const cut = twinId.lastIndexOf('|');
@@ -1398,14 +1518,22 @@ export class LookupSession {
     // (c) The condensed answer: the story is the only source.
     // A standing monthly cap degrades to the existing audio
     // (spec §8), as does a generation failure — the seat never
-    // answers a shelf place with silence.
+    // answers a shelf place with silence. (Under ackToldTale
+    // that degrade can serve the told tale's own audio: the
+    // cap corner outranks the salvage — silence is the only
+    // alternative, and the seat never serves silence.)
     if (!this.deps.beginSpend(SPEND_SURFACE_LOOKUP_ANSWER)) {
       return this.shelfAudioAnswer(place, row, input, followupIndex);
     }
     let text: string;
     try {
       text = await this.deps.generateAnswer(
-        condensedPrompt({ question, areaLine: areaLineOf(input.area), row }),
+        condensedPrompt({
+          question,
+          areaLine: areaLineOf(input.area),
+          row,
+          ...(ackToldTale ? { toldTaleNote: TOLD_TALE_ACK_NOTE } : {}),
+        }),
       );
     } catch {
       this.deps.emit('lookup_failed', { stage: 'generation', path: 'shelf-condensed' });
@@ -1433,6 +1561,31 @@ export class LookupSession {
       usedAngle: row.angle,
       place,
     });
+  }
+
+  /**
+   * The salvage's alternate row (Dec 3, 2026): another telling
+   * of the place whose tale the tour did NOT tell — a
+   * different base angle preferred (another telling, not
+   * another cut of the told one), then any other full row;
+   * short cuts and fillers never qualify (a short cut is its
+   * base's tale by registry construction). Null when the
+   * shelf holds nothing untold for the place.
+   */
+  private untoldShelfRow(place: ShelfPlace, used: LibraryIndexEntry): LibraryIndexEntry | null {
+    const pool = place.rows
+      .filter(r => !r.angle.endsWith(SHORT_CUT_SUFFIX) && !isFillerAngle(r.angle) && r.angle !== used.angle)
+      .sort((a, b) => angleRank(a.angle) - angleRank(b.angle) || a.angle.localeCompare(b.angle));
+    const usedBase = baseAngleOf(used.angle);
+    const ordered = [
+      ...pool.filter(r => baseAngleOf(r.angle) !== usedBase),
+      ...pool.filter(r => baseAngleOf(r.angle) === usedBase),
+    ];
+    for (const candidate of ordered) {
+      const tale = taleIdForRow(candidate.place_key, candidate.angle);
+      if (tale === null || !this.tourToldTaleIds.has(tale)) return candidate;
+    }
+    return null;
   }
 
   private shelfAudioAnswer(
@@ -1547,7 +1700,14 @@ export class LookupSession {
     let text: string;
     try {
       text = await this.deps.generateAnswer(
-        livePrompt({ question, areaLine, subjectName, facts, nearby }),
+        livePrompt({
+          question,
+          areaLine,
+          subjectName,
+          facts,
+          nearby,
+          toldTalesLine: this.tourToldTalesLine(),
+        }),
       );
     } catch {
       this.deps.emit('lookup_failed', { stage: 'generation', path: 'live' });

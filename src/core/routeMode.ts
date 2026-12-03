@@ -20,6 +20,7 @@
 // No live calls happen at import time, in tests, or in the harness.
 //
 import { normalizePlaceName, selectPriorDrive, type RouteDriveRecord } from './routeHistory';
+import type { ToldTaleCarry } from './taleLockout';
 import { houseRank, houseRankForPlaceKey, isHouseStory } from './houseClass';
 import { isPortalTarget } from './housePortal';
 import { activePartners, partnerForUnit, PARTNERS, type Partner } from '../data/partners';
@@ -119,9 +120,15 @@ export function routeQaAvailable(mode: TourMode): boolean {
  * Passenger/Walking. Flag off means no mode was ever declared
  * (the v15 landing has no mode box), so Q&A stays off there too —
  * the gate is closed by construction, not by a second switch.
+ * Since Dec 3, 2026 the park (inTourQaPark, below) is folded in
+ * outermost, exactly as suggestionGateOpen folds its park: while
+ * the park stands, this gate is closed for every mode, so no
+ * in-tour question surface mounts, the App's question handlers
+ * refuse, and the route build never wires the runner's answer
+ * generator (the runner's dep-absence refusal does the rest).
  */
 export function qaGateOpen(flagEnabled: boolean, mode: TourMode): boolean {
-  return flagEnabled && routeQaAvailable(mode);
+  return !inTourQaParked() && flagEnabled && routeQaAvailable(mode);
 }
 
 /** THE PARK (Erik's ruling, Dec 2, 2026): mid-tour suggestions
@@ -151,13 +158,96 @@ export function qaGateOpen(flagEnabled: boolean, mode: TourMode): boolean {
  *  pattern, not a bare const: the verification harnesses flip
  *  it to exercise the machinery behind the park and restore
  *  it; production code never writes it. Q&A is a different
- *  channel and is NOT parked — qaGateOpen and the engines'
- *  question paths never consult this switch. */
+ *  channel: THIS switch never governed it — in-tour Q&A has
+ *  its own park (inTourQaPark, below, Dec 3, 2026), and the
+ *  two parks stand or fall independently. */
 export const suggestionPark: { parked: boolean } = { parked: true };
 
 /** Is the mid-tour suggestion channel parked? (See suggestionPark.) */
 export function suggestionsParked(): boolean {
   return suggestionPark.parked;
+}
+
+/** THE SECOND PARK (Erik's ruling, Dec 3, 2026): in-tour Q&A
+ *  is RETIRED behind the Ask Miles seat. Erik's directives,
+ *  verbatim: "make sure tour modes have QA mode linked inside
+ *  a tour so it takes you from tour to the QA mode if you want"
+ *  and "or should it ask via QA mode engine and then return to
+ *  tour onsgead of asking within a tour and embedding that QA
+ *  withjn the tour narratjvr" — confirmed with Erik as the
+ *  design: questions go through the QA-mode engine (the lookup
+ *  seat) and return to the tour; Q&A is never embedded in the
+ *  tour narrative. Both tour modes now carry an "Ask Miles"
+ *  door under the same declared-mode fence Q&A lawfully had
+ *  (seatDoorGateOpen below); tapping it pauses the tour and
+ *  opens the seat, and the seat's "Back to tour" door resumes
+ *  the paused tour in place.
+ *
+ *  ONE switch in ONE place, mirroring suggestionPark. Every
+ *  surface that could open the in-tour channel consults it:
+ *  qaGateOpen above folds inTourQaParked() in outermost (the
+ *  App's question form mount, both App question handlers, and
+ *  the route build's generator-dep wiring all read that one
+ *  predicate), and the route runner's submitQuestion refuses
+ *  on it directly, so even a wired generator cannot be
+ *  reached while parked. The machinery behind the gate — the
+ *  engines' question pipelines, the form component — is
+ *  untouched, and un-parking is flipping `parked` to false
+ *  below, one line (plus re-mounting nothing: the form still
+ *  sits behind qaGateOpen in the tour sheets, where the flip
+ *  reopens it). The route composer never knew about Q&A and
+ *  is untouched, byte-pinned as ever.
+ *
+ *  The flag is an exported object on the suggestionPark
+ *  pattern: the verification harnesses flip it to exercise
+ *  the machinery behind the park and restore it; production
+ *  code never writes it. */
+export const inTourQaPark: { parked: boolean } = { parked: true };
+
+/** Is the in-tour Q&A channel parked? (See inTourQaPark.) */
+export function inTourQaParked(): boolean {
+  return inTourQaPark.parked;
+}
+
+/**
+ * The seat door's gate (Dec 3, 2026): the door into the Ask
+ * Miles seat from inside a tour stands exactly where in-tour
+ * Q&A lawfully stood — the route-mode flag on AND a declared
+ * Passenger/Walking mode. Driving gets no door, no surface.
+ * Deliberately NOT closed by inTourQaPark: the park retires
+ * the embedded channel, and this door is its replacement, so
+ * the two gates are opposites by design — while the QA park
+ * stands, qaGateOpen is closed everywhere and this gate alone
+ * decides where a tour may open the seat.
+ */
+export function seatDoorGateOpen(flagEnabled: boolean, mode: TourMode): boolean {
+  return flagEnabled && routeQaAvailable(mode);
+}
+
+/**
+ * The context a tour hands the seat when its door is tapped
+ * (Dec 3, 2026): the anchor place — the last seated story's
+ * place, else the tour's current area resolution — plus the
+ * SALVAGE from the retired in-tour engine: the tour's
+ * TOLD-TALE list, the one asset the in-tour engine had that
+ * the seat lacked (its answers were briefed with what the
+ * tour had already told). The seat session opened from a tour
+ * receives both as its starting hypothesis under the seat's
+ * standing inheritance rules; the carry is session-scoped
+ * briefing, not a second lockout, and dies with the seat
+ * session. A null place field means the tour had no place to
+ * anchor (the told tales still carry).
+ */
+export interface SeatContextCarry {
+  /** The anchor's shelf place_key, when the tour's last story carries one. */
+  placeKey: string | null;
+  /** The anchor's display name (the seat resolves names when no key rides). */
+  placeName: string | null;
+  /** The anchor's coordinates, when the seated story carried them. */
+  lat: number | null;
+  lng: number | null;
+  /** Tales the tour has already told, registry identities + labels + signature terms. */
+  toldTales: ToldTaleCarry[];
 }
 
 /** Solicited suggestions (v16.2 Slice 4; the fence was RULED

@@ -33,6 +33,7 @@ import {
   resolveToneSuggestion,
   duoGateOpen,
   routeOptionLabel,
+  seatDoorGateOpen,
   seatWovenMembers,
   selectMemberFetchEntries,
   suggestionGateOpen,
@@ -44,6 +45,7 @@ import {
   type LibraryUnit,
   type RouteAudience,
   type RouteChoiceRecord,
+  type SeatContextCarry,
   type ThreadCandidate,
   type ThreadChoice,
   type ThreadMenuRecord,
@@ -858,11 +860,29 @@ function MilesApp() {
   };
   const [askOpen, setAskOpen] = useState(false);
   // The lookup seat (Dec 2, 2026): a third surface beside the
-  // tours, opened from the landing's mode step. It lives only
-  // while no tour runs — the landing is its only door, and its
-  // tour handoff starts through startTour like any other start.
+  // tours, opened from the landing's mode step. In this state
+  // it lives only while no tour runs — the landing is its
+  // door, and its tour handoff starts through startTour like
+  // any other start.
   const [lookupOpen, setLookupOpen] = useState(false);
+  // The seat door (Dec 3, 2026): the seat's SECOND door, from
+  // inside a tour. While tourSeatOpen stands, a tour is paused
+  // behind the seat (doorHoldRef remembers which engine, and
+  // whether the door itself did the pausing), and seatCarry
+  // holds the context the tour handed over — its current
+  // place plus the tales it already told (the salvage from
+  // the retired in-tour Q&A). The seat's "Back to tour" door
+  // resumes the held tour in place; starting a new tour from
+  // inside the seat replaces the held one (startTourFromLookup).
+  const [tourSeatOpen, setTourSeatOpen] = useState(false);
+  const [seatCarry, setSeatCarry] = useState<SeatContextCarry | null>(null);
+  const doorHoldRef = useRef<{ kind: 'freeform' | 'route'; pausedByUs: boolean } | null>(null);
   const qaOpen = qaGateOpen(ROUTE_MODE_ENABLED, rideMode);
+  // The seat door's gate (Dec 3, 2026): the door stands where
+  // in-tour Q&A lawfully stood — flag on + declared
+  // Passenger/Walking. It is NOT closed by the Q&A park: the
+  // park retires the embedded channel, this door replaces it.
+  const seatDoorAvailable = seatDoorGateOpen(ROUTE_MODE_ENABLED, rideMode);
   // Solicited suggestions (v16.2 Slice 4): the sibling gate —
   // same fence (flag + declared Passenger/Walking), separate
   // channel. In Driving, suggestionsOpen is false and no
@@ -1263,11 +1283,127 @@ function MilesApp() {
    * already mapped to the declared two-value gate by the seat),
    * and the freeform tour starts from here through the ordinary
    * start — same latch, same gates, same engine discipline.
+   *
+   * THE REPLACEMENT EDGE (Dec 3, 2026): when the seat was
+   * entered from a tour, a tour is PAUSED behind it. Starting
+   * a new tour here closes that held tour and replaces it —
+   * startTour ends the incumbent engine (and a held route
+   * tour) through the ordinary arbitration — never two tours
+   * stacked. The replacement is filed (seat_tour_replaced) so
+   * the field can tell a door replacement from a fresh start.
    */
   const startTourFromLookup = (mode: TourMode) => {
+    const heldKind = tourSeatOpen ? (doorHoldRef.current?.kind ?? null) : null;
     setLookupOpen(false);
+    if (tourSeatOpen) {
+      setTourSeatOpen(false);
+      setSeatCarry(null);
+      doorHoldRef.current = null;
+      void emitEvent(
+        'seat-door',
+        'seat_tour_replaced',
+        { held_tour: heldKind },
+        { lat: position?.lat ?? null, lng: position?.lng ?? null, movementMode: rideMode },
+      );
+    }
     setTourMode(mode);
     startTour(false, mode);
+  };
+
+  /**
+   * The seat door, freeform side (Dec 3, 2026): pause the
+   * tour where it stands — its state is HELD, never ended —
+   * take its context carry, and open the seat over it. The
+   * door pauses only a tour that is actually sounding: a tour
+   * the listener already paused (or one holding a banner)
+   * keeps its own state, and the return respects it.
+   */
+  const openSeatFromFreeform = () => {
+    if (!seatDoorAvailable) return;
+    const carry = engine.seatCarry();
+    const pausedByUs = !view.userPaused && view.banner === null;
+    if (pausedByUs) engine.pauseByUser();
+    doorHoldRef.current = { kind: 'freeform', pausedByUs };
+    setSeatCarry(carry);
+    setTourSeatOpen(true);
+    void emitEvent(
+      'seat-door',
+      'seat_door_opened',
+      {
+        tour: 'freeform',
+        place_key: carry.placeKey,
+        place_name: carry.placeName,
+        told_tales: carry.toldTales.length,
+      },
+      { lat: position?.lat ?? null, lng: position?.lng ?? null, movementMode: rideMode },
+    );
+  };
+
+  /** The seat door, route side (Dec 3, 2026): the same hold,
+   * judged on the runner's own pause state — a listener pause
+   * or a guard pause is the tour's own and is never stacked
+   * over; the door pauses only a sounding, unpaused tour. */
+  const openSeatFromRoute = () => {
+    if (!seatDoorAvailable) return;
+    const runner = routeRunnerRef.current;
+    if (!runner) return;
+    const carry = runner.seatCarry();
+    const rv = routeView;
+    const pausedByUs =
+      rv?.phase === 'playing' && !rv.userPaused && !rv.guardPaused;
+    if (pausedByUs) runner.pauseByUser();
+    doorHoldRef.current = { kind: 'route', pausedByUs };
+    setSeatCarry(carry);
+    setTourSeatOpen(true);
+    void emitEvent(
+      'seat-door',
+      'seat_door_opened',
+      {
+        tour: 'route',
+        place_key: carry.placeKey,
+        place_name: carry.placeName,
+        told_tales: carry.toldTales.length,
+      },
+      { lat: position?.lat ?? null, lng: position?.lng ?? null, movementMode: rideMode },
+    );
+  };
+
+  /**
+   * The return (Dec 3, 2026): the seat's "Back to tour" door.
+   * The seat closes and the held tour resumes IN PLACE. A
+   * tour the door itself paused is resumed by the door; a
+   * tour the listener had paused stays paused (their pause is
+   * never overridden). The freeform side then runs the
+   * standing return reconciliation — the pause fix's
+   * semantics: if the platform discarded the audio element
+   * while the seat covered the tour, the current item is
+   * re-driven in place; a deliberate listener pause is never
+   * touched by it. The route side's resumeByUser is its own
+   * return discipline (re-prime + resume), so nothing further
+   * runs there. A tour that ended behind the seat is not
+   * resumed at all — the close simply lands wherever the app
+   * now stands.
+   */
+  const returnFromSeatToTour = () => {
+    const hold = doorHoldRef.current;
+    doorHoldRef.current = null;
+    setSeatCarry(null);
+    setTourSeatOpen(false);
+    if (!hold) return;
+    if (hold.kind === 'freeform') {
+      if (engine.view().phase === 'active') {
+        if (hold.pausedByUs) engine.resumeByUser();
+        void engine.reconcileOnReturn();
+      }
+    } else if (routeActive) {
+      if (hold.pausedByUs) routeRunnerRef.current?.resumeByUser();
+    }
+    void emitEvent(
+      'seat-door',
+      'seat_door_returned',
+      { tour: hold.kind, resumed: hold.pausedByUs },
+      { lat: position?.lat ?? null, lng: position?.lng ?? null, movementMode: rideMode },
+    );
   };
 
   /** The freeform End Tour tap: end the engine and give the session up. */
@@ -1430,6 +1566,10 @@ function MilesApp() {
         { lat: pos?.lat ?? null, lng: pos?.lng ?? null, movementMode: tourMode },
       );
     };
+    // The Q&A wiring (phase 2): while the QA park stands
+    // (Dec 3, 2026) qaGateOpen is closed, so no route runner
+    // is ever built with an answer generator — the runner's
+    // dep-absence refusal is the parked state's second door.
     const qaAtBuild = qaGateOpen(ROUTE_MODE_ENABLED, tourMode);
     // The narration seam (addendum 5): ONE deps object for
     // every piece of route-mode live narration in this build —
@@ -3148,7 +3288,10 @@ function MilesApp() {
     // Driving (or no mode was declared), this handler refuses to
     // reach the engine's question pipeline even if a question
     // surface were somehow mounted — the Nov 2 suspension's
-    // discipline, scoped by the mode ruling.
+    // discipline, scoped by the mode ruling. Since Dec 3, 2026
+    // the gate also carries the QA park: while inTourQaPark
+    // stands, qaOpen is false in EVERY mode and this refuses
+    // always — the seat door is the only question path.
     if (!qaOpen) return;
     if (engine.submitQuestion(question)) {
       setQuestion('');
@@ -3263,7 +3406,9 @@ function MilesApp() {
   // byte-for-byte the v15 landing.
   // The lookup seat (Dec 2, 2026): a full landing-shaped
   // surface of its own while open — no tour running by
-  // construction (its only door is the mode step below), no
+  // construction (this branch is the LANDING's door, the mode
+  // step below; the seat's second door, from inside a tour,
+  // renders in the branch after this one), no
   // mode declared, nothing owed when it closes.
   if (ROUTE_MODE_ENABLED && lookupOpen && view.phase !== 'active' && !routeActive) {
     return (
@@ -3275,6 +3420,32 @@ function MilesApp() {
             accuracyM={accuracyM}
             onClose={() => setLookupOpen(false)}
             onStartTour={startTourFromLookup}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  // The lookup seat from inside a tour (Dec 3, 2026): the
+  // same seat, entered through the seat door — a tour is
+  // paused behind it, the session is seeded with the tour's
+  // carry, and the seat's back door is the return
+  // (returnFromSeatToTour). Rendered ahead of both tour
+  // screens: while it stands, the held tour's screen is
+  // covered whole, exactly as the landing's seat covers the
+  // landing.
+  if (ROUTE_MODE_ENABLED && tourSeatOpen) {
+    return (
+      <div className="miles-app-bg relative h-dvh overflow-hidden bg-cream text-ink">
+        <PosterBackdrop />
+        <main className="safe-top safe-bottom relative mx-auto flex h-full w-full max-w-xl flex-col px-6 py-4">
+          <LookupSeat
+            position={position}
+            accuracyM={accuracyM}
+            onClose={returnFromSeatToTour}
+            onStartTour={startTourFromLookup}
+            seedCarry={seatCarry}
+            fromTour
           />
         </main>
       </div>
@@ -3876,6 +4047,13 @@ function MilesApp() {
                   />
                 )}
                 {qaOpen && (
+                  // The in-tour question form (phase 2): RETIRED
+                  // behind the QA park (Dec 3, 2026) — qaGateOpen
+                  // is closed while inTourQaPark stands, so this
+                  // never mounts in the shipped app; the seat
+                  // door (the "Ask Miles" pill) is the question
+                  // surface now. Kept mounted behind the gate so
+                  // un-parking is the one flag flip, nothing more.
                   <QuestionForm
                     question={question}
                     qaLocked={
@@ -3928,7 +4106,7 @@ function MilesApp() {
                   </button>
                 ),
               )}
-              {qaOpen && (
+              {(qaOpen || suggestionsOpen) && (
                 <button
                   type="button"
                   onClick={() => setAskOpen(v => !v)}
@@ -3938,6 +4116,21 @@ function MilesApp() {
                 >
                   <MessageCircle className="h-5 w-5" />
                   Ask
+                </button>
+              )}
+              {seatDoorAvailable && (
+                // The seat door (Dec 3, 2026): the tour pauses
+                // and the Ask Miles seat opens over it. This
+                // pill — not the retired in-tour form — is how
+                // a Passenger/Walking ride asks questions now.
+                <button
+                  type="button"
+                  onClick={openSeatFromRoute}
+                  aria-label="Ask Miles — open the Ask Miles seat"
+                  className="flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-sage/25 px-4 py-3.5 text-base font-bold text-ink transition hover:bg-sage/40 active:scale-[0.99]"
+                >
+                  <MessageCircle className="h-5 w-5" />
+                  Ask Miles
                 </button>
               )}
               <button
@@ -4025,6 +4218,9 @@ function MilesApp() {
                 />
               )}
               {qaOpen && (
+                // The in-tour question form: RETIRED behind the
+                // QA park (Dec 3, 2026) — see the route sheet's
+                // note; the seat door is the question surface.
                 <QuestionForm
                   question={question}
                   qaLocked={view.qaLocked}
@@ -4050,7 +4246,7 @@ function MilesApp() {
               {transportNeedsResume ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
               {transportNeedsResume ? 'Resume' : 'Pause'}
             </button>
-            {qaOpen && (
+            {(qaOpen || suggestionsOpen) && (
               <button
                 type="button"
                 onClick={() => setAskOpen(v => !v)}
@@ -4060,6 +4256,21 @@ function MilesApp() {
               >
                 <MessageCircle className="h-5 w-5" />
                 Ask
+              </button>
+            )}
+            {seatDoorAvailable && (
+              // The seat door (Dec 3, 2026): the tour pauses
+              // and the Ask Miles seat opens over it. This
+              // pill — not the retired in-tour form — is how
+              // a Passenger/Walking ride asks questions now.
+              <button
+                type="button"
+                onClick={openSeatFromFreeform}
+                aria-label="Ask Miles — open the Ask Miles seat"
+                className="flex items-center justify-center gap-2 whitespace-nowrap rounded-full bg-sage/25 px-4 py-3.5 text-base font-bold text-ink transition hover:bg-sage/40 active:scale-[0.99]"
+              >
+                <MessageCircle className="h-5 w-5" />
+                Ask Miles
               </button>
             )}
             <button

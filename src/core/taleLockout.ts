@@ -48,6 +48,44 @@ export function taleLabel(taleId: string): string | null {
   return TALE_LABELS[taleId] ?? null;
 }
 
+/**
+ * One told tale as it rides the seat door's context carry
+ * (Dec 3, 2026): the registry identity, the label the tour's
+ * own live briefing uses (TALE_LABELS embeds the tale's top
+ * signature terms in parentheses — the label IS the
+ * label-plus-terms form), and the signature terms themselves,
+ * most distinctive first, for any consumer that wants them
+ * separately.
+ */
+export interface ToldTaleCarry {
+  taleId: string;
+  label: string;
+  signatureTerms: string[];
+}
+
+/** A tale's signature terms, most distinctive (lowest document frequency) first. */
+export function taleSignatureTerms(taleId: string, max = 6): string[] {
+  const sig = TALE_SIGNATURES[taleId];
+  if (!sig) return [];
+  return [...sig]
+    .sort((a, b) => a[1] - b[1])
+    .slice(0, max)
+    .map(([term]) => term);
+}
+
+/** Build the carry list for a set of told tale ids (a tour's lockout state, at door time). */
+export function toldTaleCarryFor(taleIds: Iterable<string>): ToldTaleCarry[] {
+  const out: ToldTaleCarry[] = [];
+  for (const taleId of taleIds) {
+    out.push({
+      taleId,
+      label: taleLabel(taleId) ?? taleId,
+      signatureTerms: taleSignatureTerms(taleId),
+    });
+  }
+  return out;
+}
+
 // Tokenizer — MUST match scripts/route-mode/build-story-tales.mjs
 // (the registry's signatures were derived under these rules).
 const STOPWORDS = new Set(

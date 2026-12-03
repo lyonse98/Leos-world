@@ -133,6 +133,7 @@ import {
   owedLine,
   progressAlongPath,
   SHORT_CUT_SUFFIX,
+  inTourQaParked,
   suggestionsParked,
   type BridgeContext,
   type BridgeEpisodeState,
@@ -141,7 +142,9 @@ import {
   type MapsFailure,
   type PlanItem,
   type RoutePlan,
+  type SeatContextCarry,
 } from './routeMode';
+import { taleIdForRow, taleLabel, toldTaleCarryFor } from './taleLockout';
 import { observeStoryOutcome, ROUTE_OUTCOME_PROVENANCE, type ProfileStore } from './profile';
 import { tagsFor } from '../data/routeTags';
 import {
@@ -912,6 +915,10 @@ export class RoutePlanRunner {
   private lateAdoptedIds = new Set<string>();
   /** The most recent story item that SOUNDED (settled sounded) — a re-bridge's prev when nothing is sounding now. */
   private lastSoundedStoryId: string | null = null;
+  /** The most recent sounded story's unit — the seat door's anchor source (Dec 3, 2026). */
+  private lastSoundedUnit: LibraryUnit | null = null;
+  /** Tales sounded this route tour, taleId → label — the seat door's told-tale carry (Dec 3, 2026). */
+  private toldTales = new Map<string, string>();
   /** Render queue: entries started strictly in plan order, at most RENDER_CONCURRENCY in flight. */
   private renderNextIndex = 0;
   private renderInFlight = 0;
@@ -3747,6 +3754,18 @@ export class RoutePlanRunner {
       storyOutcome = { completed: rec.completed, soundedMs: rec.soundedMs };
     }
     if (storyOutcome && it.kind === 'story' && it.unit) {
+      // The seat door's carry state (Dec 3, 2026): the last
+      // sounded story's unit is the door's anchor, and its
+      // registry tale joins the told-tale list the seat is
+      // briefed with — the salvage from the retired in-tour
+      // Q&A engine. Tracked here, the once-per-story seat:
+      // duo parts join above, and their shared outcome lands
+      // in this block exactly once.
+      this.lastSoundedUnit = it.unit;
+      const soundedTale = taleIdForRow(it.unit.placeKey, it.unit.angle);
+      if (soundedTale) {
+        this.toldTales.set(soundedTale, taleLabel(soundedTale) ?? it.unit.placeName);
+      }
       this.deps.onStoryHeard?.(it.unit);
       // Profile inference (v16.2 Slice 7, Nov 16, 2026): a
       // sounded library story's outcome is the same taste
@@ -3935,6 +3954,43 @@ export class RoutePlanRunner {
     this.guardPausedFlag = false;
     this.player.resumeByUser();
     this.notify();
+  }
+
+  /**
+   * The seat door's context carry (Dec 3, 2026): what this
+   * route tour hands the Ask Miles seat when its door is
+   * tapped. The anchor place, in order: (1) the last SOUNDED
+   * story's unit; (2) the story unit sounding right now (fed
+   * but not yet settled); (3) the next unplayed story unit in
+   * plan order — the place the episode is about to reach.
+   * Route mode holds no area resolution of its own (the plan
+   * IS its geography), so past (3) there is no place: the
+   * carry is told-tales only. Read-only.
+   */
+  seatCarry(): SeatContextCarry {
+    const toldTales = toldTaleCarryFor(this.toldTales.keys());
+    let unit: LibraryUnit | null = this.lastSoundedUnit;
+    if (!unit && this.player.current) {
+      const currentId = this.player.current.id;
+      const entry = this.entries.find(e => e.audible !== null && e.audible.id === currentId);
+      if (entry && entry.planItem.kind === 'story' && entry.planItem.unit) {
+        unit = entry.planItem.unit;
+      }
+    }
+    if (!unit && this.plan) {
+      const next = this.plan.items.find(
+        it => it.kind === 'story' && it.unit && !this.playedStoryIds.has(it.unit.id),
+      );
+      if (next?.unit) unit = next.unit;
+    }
+    if (!unit) return { placeKey: null, placeName: null, lat: null, lng: null, toldTales };
+    return {
+      placeKey: unit.placeKey,
+      placeName: unit.placeName,
+      lat: unit.lat,
+      lng: unit.lng,
+      toldTales,
+    };
   }
 
   skip(): void {
@@ -4185,6 +4241,13 @@ export class RoutePlanRunner {
    * item. Nothing re-plans.
    */
   submitQuestion(raw: string): boolean {
+    // THE QA PARK (Dec 3, 2026): in-tour Q&A is retired behind
+    // the Ask Miles seat — while the park stands, the runner
+    // refuses outright, even if a generator dep were wired.
+    // (The App's parked wiring never wires one — qaGateOpen
+    // is closed — so the dep-absence refusal below is the
+    // second of two closed doors.)
+    if (inTourQaParked()) return false;
     const question = raw.trim();
     if (!question || !this.plan || this.closed || this.endedKind !== null || this.heldStart) return false;
     if (!this.deps.generateAnswer || this.qaPhase !== 'idle') return false;

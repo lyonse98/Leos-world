@@ -45,13 +45,14 @@ import {
 } from './placeMemory';
 import { normalizePlaceName, type RouteDriveRecord } from './routeHistory';
 import { localSpendLedgerStore, spendCapReached } from './liveSpend';
-import { suggestionsParked, type TourMode } from './routeMode';
+import { suggestionsParked, type SeatContextCarry, type TourMode } from './routeMode';
 import { tagsFor } from '../data/routeTags';
 import {
   identifyTaleInText,
   pickFloorForm,
   taleIdForRow,
   taleLabel,
+  toldTaleCarryFor,
   TALE_REJECT_BAR,
   TALE_STAMP_BAR,
 } from './taleLockout';
@@ -7920,6 +7921,44 @@ export class Tour {
     this.player.noteGesture(this.heldGreeting());
     this.player.resumeByUser();
     this.notify();
+  }
+
+  /**
+   * The seat door's context carry (Dec 3, 2026): what this
+   * tour hands the Ask Miles seat when its door is tapped.
+   * The anchor place, in order: (1) the last SOUNDED story's
+   * place — a shelf story's subject is its bare place_key and
+   * its label the place's name; a live telling's subject is
+   * the place's name, which the seat resolves to the shelf
+   * itself. Subjects wearing a lane prefix (welcome:, area:,
+   * corridor:) are not places and never anchor. (2) Else the
+   * tour's current area resolution — the neighborhood the
+   * resolver last named — by name only. (3) Else no place.
+   * The told-tale list rides in every case: the salvage from
+   * the retired in-tour Q&A engine, whose one unique asset
+   * was answering briefed with what the tour had already
+   * told. Read-only: taking the carry changes nothing here.
+   */
+  seatCarry(): SeatContextCarry {
+    const toldTales = toldTaleCarryFor(this.toldTales.keys());
+    const item = this.lastStoryItem;
+    const subject = item?.subject ?? '';
+    if (item && subject && !subject.includes(':')) {
+      return {
+        placeKey: item.storySource === 'library' ? subject : null,
+        placeName: item.label,
+        lat: item.anchor?.lat ?? null,
+        lng: item.anchor?.lng ?? null,
+        toldTales,
+      };
+    }
+    return {
+      placeKey: null,
+      placeName: this.area.neighborhood ?? null,
+      lat: null,
+      lng: null,
+      toldTales,
+    };
   }
 
   skip(): void {

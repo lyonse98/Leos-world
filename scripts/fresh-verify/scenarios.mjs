@@ -8543,7 +8543,7 @@ export async function runScenarios(Tour, extras) {
   // Q&A, a different channel, is NOT parked: the same tour
   // still takes a question. The route invocation path is
   // pinned in the route harness (scripts/route-mode/run.mjs).
-  suite('PK-1 the park: shipped on, the App gate closed for every mode, and a Passenger freeform tour produces no suggestion — while Q&A still answers');
+  suite('PK-1 the park: shipped on, the App gate closed for every mode, and a Passenger freeform tour produces no suggestion — while the Q&A machinery stands intact behind its own gate');
   {
     check('the park ships ON (the shipped default is the parked state)',
       routeMode.suggestionPark.parked === true && routeMode.suggestionsParked() === true);
@@ -8585,7 +8585,7 @@ export async function runScenarios(Tour, extras) {
       JSON.stringify(world.eventsOf('proposal_offered').map(e => e.payload)));
     check('and nothing reached the tray store',
       proposals.loadProposalRecords(proposals.localProposalStore).length === 0);
-    check('Q&A is not parked: the same tour still takes a question',
+    check('the Q&A machinery stands intact behind the App gate: the engine still takes a question (the QA park lives at qaGateOpen — LK-22 pins the shipped refusal)',
       tour.submitQuestion('What is this place?') === true);
     tour.endTour();
   }
@@ -11885,6 +11885,223 @@ export async function runScenarios(Tour, extras) {
     });
     check('Q2: pointing anew answers from the shelf', q2.path === 'shelf-condensed', q2.path);
     check('Q2: the fresh pointing wins over the carried subject', q2.placeName === 'Mission Basilica', q2.placeName ?? 'none');
+  }
+
+  // ---------------------------------------------------------- LK-22..LK-27 — the seat door (Dec 3, 2026)
+  // Erik's ruling: tour modes carry a door INTO the seat; the
+  // in-tour Q&A is retired behind it (the QA park, mirroring
+  // the suggestion park); the seat session opened from a tour
+  // is seeded with the tour's place and — the SALVAGE from the
+  // retired engine — the tales the tour already told. The
+  // App-level wiring (the pill, the pause, the return) is
+  // pinned here at the layers the sims can reach: the gates
+  // (LK-22), the seeded session (LK-23), the salvage's two
+  // behaviors (LK-24/LK-25), the live briefing + the non-door
+  // byte-identity (LK-26), and the freeform engine's own
+  // pause/carry/resume state (LK-27). The route side is
+  // pinned in the route harness's pk block.
+
+  suite('LK-22 the QA park and the seat door gate (unit)');
+  {
+    check('the QA park ships ON', routeMode.inTourQaPark.parked === true && routeMode.inTourQaParked() === true);
+    check('the App Q&A gate is closed for every mode while parked',
+      routeMode.qaGateOpen(true, 'passenger') === false &&
+      routeMode.qaGateOpen(true, 'driving') === false &&
+      routeMode.qaGateOpen(false, 'passenger') === false);
+    check('the seat door gate stands where Q&A stood: Passenger/Walking',
+      routeMode.seatDoorGateOpen(true, 'passenger') === true);
+    check('the seat door gate: Driving gets no door', routeMode.seatDoorGateOpen(true, 'driving') === false);
+    check('the seat door gate: flag off gets no door', routeMode.seatDoorGateOpen(false, 'passenger') === false);
+    check('the suggestion park is untouched by the QA park',
+      routeMode.suggestionsParked() === true && routeMode.suggestionGateOpen(true, 'passenger') === false);
+    routeMode.inTourQaPark.parked = false;
+    check('one flip restores the Q&A gate (the restore path)',
+      routeMode.qaGateOpen(true, 'passenger') === true && routeMode.qaGateOpen(true, 'driving') === false);
+    routeMode.inTourQaPark.parked = true;
+  }
+
+  suite('LK-23 door-entered session: the anchor is the starting hypothesis');
+  {
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkTempleRows),
+      rows: lkTempleRows,
+      nearby: [
+        { name: 'Tacos El Gordo', types: ['restaurant'], rating: 4.6, address: '689 H Street', distanceM: 320 },
+        { name: 'City Tacos', types: ['restaurant'], rating: 4.5, address: null, distanceM: 540 },
+      ],
+      generate: prompt => (prompt.includes('NEARBY PLACES') ? 'NEARBY ANSWER' : 'CONDENSED ANSWER'),
+    });
+    const seeded = await w.session.seedFromTour({
+      placeKey: 'wat thai buddhist temple',
+      placeName: 'Wat Thai Buddhist Temple',
+      lat: LK_TEMPLE.lat,
+      lng: LK_TEMPLE.lng,
+      toldTales: [],
+    });
+    check('the seed resolves the anchor place', seeded === 'Wat Thai Buddhist Temple', seeded ?? 'none');
+    check('the seed files lookup_seeded_from_tour',
+      w.events.some(e => e.type === 'lookup_seeded_from_tour' && e.payload.told_tales === 0));
+    const q1 = await w.session.ask({
+      kind: 'text', text: 'How old is it?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('an anaphoric first ask inherits the anchor', q1.path === 'shelf-condensed', q1.path);
+    check('the inherited answer is about the temple', q1.placeName === 'Wat Thai Buddhist Temple', q1.placeName ?? 'none');
+    const q2 = await w.session.ask({
+      kind: 'text', text: 'Are there taco places open right now around here?', position: lkAt(LK_TEMPLE), area: lkSdArea,
+    });
+    check('an independent ask breaks away from the anchor', q2.placeName !== 'Wat Thai Buddhist Temple', q2.placeName ?? 'none');
+    const q2prompt = w.calls.generate[w.calls.generate.length - 1] ?? '';
+    check('the breakaway composition is not told the question is about the temple',
+      !q2prompt.includes('The question is about:'), q2prompt.slice(0, 120));
+  }
+
+  suite('LK-24 the salvage: a told tale is dodged for an untold telling of the place');
+  {
+    const lkTaleARows = [
+      lkRow('Balboa Park', 'landmark_building', 'The building tale of Balboa Park, its arches and organs. '.repeat(30), LK_BALBOA.lat, LK_BALBOA.lng),
+      lkRow('Balboa Park', 'landmark_cultural', 'The cultural tale of Balboa Park, its gardens and theaters. '.repeat(30), LK_BALBOA.lat, LK_BALBOA.lng),
+    ];
+    check('fixture: the primary row carries a registry tale',
+      taleLockout.taleIdForRow('balboa park', 'landmark_building') === 'tale:balboa-park-landmark-building');
+    check('fixture: the alternate row carries a DIFFERENT tale',
+      taleLockout.taleIdForRow('balboa park', 'landmark_cultural') === 'tale:balboa-park-landmark-cultural');
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkTaleARows),
+      rows: lkTaleARows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    await w.session.seedFromTour({
+      placeKey: 'balboa park',
+      placeName: 'Balboa Park',
+      lat: LK_BALBOA.lat,
+      lng: LK_BALBOA.lng,
+      toldTales: taleLockout.toldTaleCarryFor(['tale:balboa-park-landmark-building']),
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'When was Balboa Park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the answer still comes from the shelf', answer.path === 'shelf-condensed', answer.path);
+    const prompt = w.calls.generate[0] ?? '';
+    check('the composition drew on the UNTOLD telling', prompt.includes('cultural tale of Balboa Park'), prompt.slice(0, 120));
+    check('the composition did NOT draw on the told telling', !prompt.includes('building tale of Balboa Park'));
+    check('the dodge files lookup_told_tale_avoided',
+      w.events.some(e => e.type === 'lookup_told_tale_avoided' && e.payload.used_angle === 'landmark_cultural'));
+  }
+
+  suite('LK-25 the salvage: no untold telling → acknowledgment, never a replay');
+  {
+    check('fixture: the casa rows carry one registry tale between them',
+      taleLockout.taleIdForRow('casa de bandini', 'landmark_origin') === 'tale:casa-de-bandini-landmark-origin' &&
+      taleLockout.taleIdForRow('casa de bandini', 'landmark_origin (short cut)') === 'tale:casa-de-bandini-landmark-origin');
+    const w = makeLookupWorld({
+      index: lkIndexOf(lkCasaRows),
+      rows: lkCasaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    await w.session.seedFromTour({
+      placeKey: 'casa de bandini',
+      placeName: 'Casa de Bandini',
+      lat: LK_CASA.lat,
+      lng: LK_CASA.lng,
+      toldTales: taleLockout.toldTaleCarryFor(['tale:casa-de-bandini-landmark-origin']),
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_CASA), area: { neighborhood: 'Old Town', city: 'San Diego' },
+    });
+    check('the open tell does NOT replay the told telling’s audio', answer.path !== 'shelf-audio', answer.path);
+    check('the answer is the condensed path', answer.path === 'shelf-condensed', answer.path);
+    const prompt = w.calls.generate[0] ?? '';
+    check('the composition is briefed to acknowledge, not retell',
+      prompt.includes('THE TOUR ALREADY TOLD THIS STORY'), prompt.slice(0, 120));
+    check('no shelf audio plan rides the answer', answer.audio?.kind !== 'shelf', JSON.stringify(answer.audio));
+  }
+
+  suite('LK-26 the salvage: live answers are briefed; a non-door session is byte-identical');
+  {
+    const casaLabel = taleLockout.taleLabel('tale:casa-de-bandini-landmark-origin');
+    check('fixture: the told tale has a label', typeof casaLabel === 'string' && casaLabel.length > 0);
+    const seededWorld = makeLookupWorld({
+      index: lkIndexOf(lkCasaRows),
+      rows: lkCasaRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    await seededWorld.session.seedFromTour({
+      placeKey: 'casa de bandini',
+      placeName: 'Casa de Bandini',
+      lat: LK_CASA.lat,
+      lng: LK_CASA.lng,
+      toldTales: taleLockout.toldTaleCarryFor(['tale:casa-de-bandini-landmark-origin']),
+    });
+    await seededWorld.session.ask({
+      kind: 'text', text: 'Tell me about the Griffith Observatory', position: lkAt(LK_CASA), area: lkSdArea,
+    });
+    const seededPrompt = seededWorld.calls.generate[0] ?? '';
+    check('the live prompt carries the told-tale briefing', seededPrompt.includes('Tales already told this tour'), seededPrompt.slice(0, 160));
+    check('the briefing names the told tale by its label', seededPrompt.includes(casaLabel ?? '—'), seededPrompt.slice(0, 160));
+    const mkPlain = () => makeLookupWorld({
+      index: lkIndexOf(lkCasaRows),
+      rows: lkCasaRows,
+      generate: () => 'LIVE ANSWER',
+    });
+    const plainA = mkPlain();
+    const plainB = mkPlain();
+    await plainA.session.ask({
+      kind: 'text', text: 'Tell me about the Griffith Observatory', position: lkAt(LK_CASA), area: lkSdArea,
+    });
+    await plainB.session.ask({
+      kind: 'text', text: 'Tell me about the Griffith Observatory', position: lkAt(LK_CASA), area: lkSdArea,
+    });
+    const promptA = plainA.calls.generate[0] ?? '';
+    const promptB = plainB.calls.generate[0] ?? '';
+    check('a non-door session’s live prompt has no told-tale line', !promptA.includes('Tales already told this tour'));
+    check('a non-door session’s live prompt is byte-identical to the standing prompt', promptA === promptB && promptA.length > 0);
+    const plainC = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows),
+      rows: lkBalboaRows,
+      generate: () => 'CONDENSED ANSWER',
+    });
+    await plainC.session.ask({
+      kind: 'text', text: 'When was Balboa Park built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a non-door condensed prompt carries no salvage note',
+      !(plainC.calls.generate[0] ?? '').includes('THE TOUR ALREADY TOLD THIS STORY'));
+  }
+
+  suite('LK-27 the door at the engine (freeform): pause, carry, resume in place');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [makeCandidate('Balboa Park'), makeCandidate('North Park'), makeCandidate('Hillcrest')],
+      library: ['Balboa Park', 'North Park', 'Hillcrest'],
+      declaredMode: 'passenger',
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 15_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    const carryAgrees = t => {
+      const carry = t.seatCarry();
+      const ls = t.view().lastStory;
+      if (ls && !ls.subject.includes(':')) return carry.placeName === ls.label;
+      return carry.placeName === t.view().diagnostics.neighborhood;
+    };
+    check('the carry agrees with the tour’s own last-story state at the opening', carryAgrees(tour));
+    tour.onPosition({ lat: UTC.lat + 0.003, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+    for (let i = 0; i < 40; i++) {
+      await world.clock.advance(5_000);
+    }
+    check('the carry still agrees after stories have sounded', carryAgrees(tour));
+    const before = tour.view().lastStory;
+    tour.pauseByUser();
+    check('the door’s pause holds the tour', tour.view().userPaused === true);
+    check('the carry is unchanged by the pause', carryAgrees(tour));
+    tour.resumeByUser();
+    check('resume returns the tour in place: unpaused, active, same last story',
+      tour.view().userPaused === false && tour.view().phase === 'active' &&
+      tour.view().lastStory?.subject === before?.subject && tour.view().lastStory?.label === before?.label);
+    const carry = tour.seatCarry();
+    check('the told-tale carry is a list of registry-shaped entries',
+      Array.isArray(carry.toldTales) &&
+      carry.toldTales.every(t => typeof t.taleId === 'string' && typeof t.label === 'string' && Array.isArray(t.signatureTerms)));
+    tour.endTour();
   }
 
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)
