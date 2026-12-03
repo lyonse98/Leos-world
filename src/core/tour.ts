@@ -47,6 +47,14 @@ import { normalizePlaceName, type RouteDriveRecord } from './routeHistory';
 import { localSpendLedgerStore, spendCapReached } from './liveSpend';
 import type { TourMode } from './routeMode';
 import { tagsFor } from '../data/routeTags';
+import {
+  identifyTaleInText,
+  pickFloorForm,
+  taleIdForRow,
+  taleLabel,
+  TALE_REJECT_BAR,
+  TALE_STAMP_BAR,
+} from './taleLockout';
 import { memorialFor } from '../data/routeMemorial';
 import { partnerApprovedAngleFor } from '../data/partners';
 import * as gemini from './gemini';
@@ -862,6 +870,23 @@ export class Tour {
    */
   private judgeDropSpots = new Map<string, { lat: number; lng: number }>();
   private toldCount = new Map<string, number>();
+  /**
+   * Tale lockout (Dec 2, 2026): tale id -> label for every tale
+   * TOLD (sounded) this tour, from the registry
+   * (src/data/storyTales.ts via ./taleLockout). Once a tale has
+   * sounded, no lane may serve another row carrying it in this
+   * same tour — the lanes used to keep separate books, which is
+   * how the corridor lane's Chicano Park telling and the live
+   * Barrio Logan welcome retold it back to back on Erik's Dec 2
+   * drive home. Per-tour only: cross-day heard logic is untouched.
+   */
+  private toldTales = new Map<string, string>();
+  /**
+   * Corridor segments whose whole family carries told tales —
+   * stood down for the rest of the tour (checked in the winner
+   * loop beside corridorConsumed, filed once per segment).
+   */
+  private corridorTaleLockedOut = new Set<string>();
   private dealtAngles = new Map<string, Set<string>>();
   private retellUsed = new Set<string>();
   private corridorConsumed = new Set<string>();
@@ -2295,6 +2320,7 @@ export class Tour {
           form: floor.form,
           heard_crossday: heardIntro,
           freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+          tale_lockout_overridden: floor.taleOverridden,
         });
         this.welcomeState = 'ready';
         this.pendingWelcome = floor.item;
@@ -2424,11 +2450,30 @@ export class Tour {
         `FACT PACK:\n${facts.factPackText(pack)}`,
         ...(salvageLine ? [salvageLine] : []),
         this.exclusionsLine(),
+        ...(this.toldTales.size > 0 ? [this.toldTalesLine()] : []),
       ].join('\n\n');
       const fetchStart = this.clock.now();
       const text = await this.seams.generateStory(prompt);
       const fetchMs = this.clock.now() - fetchStart;
       this.sampleLatency(this.fetchSamples, fetchMs);
+      // Tale lockout (Dec 2, 2026): the briefing above asks the
+      // generator not to retell a told tale; this is the check
+      // when it does anyway (the Dec 2 field case: the live
+      // Barrio Logan welcome retold the corridor lane's Chicano
+      // Park tale). A locked text is refused — null, the
+      // caller's ordinary failure path (the opening falls to
+      // the shelf/floor; an owed welcome re-arms or discharges;
+      // a pass-by re-roll reads it as converted-failed). The
+      // salvage is NOT spent: the telling never carried it.
+      const lockedTale = this.liveTextLockedTale(text);
+      if (lockedTale) {
+        this.emit('welcome_tale_rejected', {
+          subject: `welcome:${name.toLowerCase()}`,
+          tale_id: lockedTale,
+          framing,
+        });
+        return null;
+      }
       // The salvage is spent by the telling that carried it
       // (cleared only on a successful generation — a failed
       // one told nothing). A salvage naming THIS area is moot
@@ -2459,6 +2504,10 @@ export class Tour {
           ...(framing === 'passby' ? { framing } : {}),
         },
       });
+      // A live telling that identifies as a registry tale is
+      // stamped, so its settle locks the tale for the shelf
+      // lanes (tale lockout, Dec 2, 2026).
+      this.stampLiveTale(item);
       return { item, pack };
     } catch {
       return null;
@@ -2662,7 +2711,27 @@ export class Tour {
             : null
           : (rows.greet ?? rows.plain);
     if (!chosen || !chosen.audio_path) return null;
-    let row = chosen;
+    // Tale lockout (Dec 2, 2026): when the doctrine's chosen
+    // variant carries a tale already told this tour, the other
+    // base variants are tried (entry, greet, plain order) before
+    // the lane gives up — a different telling of the area beats
+    // a retold tale. The deliberate null above is NOT lockout
+    // and is not resurrected by this alternation: a heard intro
+    // with no greeting variant stays null (that silence is the
+    // anti-repeat doctrine; the opening's floor is its answer).
+    // When every variant carries the told tale, null — the
+    // caller's next rung is the fall-through (live generation,
+    // briefed with the told tales; the floor at the opening).
+    let chosenRow = chosen;
+    if (this.rowTaleLocked(chosenRow)) {
+      const alternates = [rows.entry, rows.greet, rows.plain].filter(
+        (r): r is backend.LibraryRow => !!r && r !== chosenRow && !!r.audio_path,
+      );
+      const unlocked = alternates.find(r => !this.rowTaleLocked(r));
+      if (!unlocked) return null;
+      chosenRow = unlocked;
+    }
+    let row = chosenRow;
     // Version assignment (Nov 15, 2026): the welcome lane
     // shares the serve cycle's density rule via versionedEntry
     // — where the shelf holds a short cut of the chosen intro
@@ -2673,7 +2742,7 @@ export class Tour {
     // Where no twin exists — 174 of 188 welcome places today —
     // the chosen row serves exactly as before.
     const baseEntry = this.libraryIndex.find(
-      e => e.place_key === chosen.place_key && e.angle === chosen.angle,
+      e => e.place_key === chosenRow.place_key && e.angle === chosenRow.angle,
     );
     if (baseEntry) {
       let serveEntry = this.versionedEntry(baseEntry);
@@ -2692,7 +2761,7 @@ export class Tour {
         );
         if (twin) serveEntry = twin;
       }
-      if (serveEntry.angle !== chosen.angle) {
+      if (serveEntry.angle !== chosenRow.angle) {
         const twinRow = await this.seams.fetchLibraryRow(serveEntry.place_key, serveEntry.angle);
         if (twinRow && twinRow.audio_path) row = twinRow;
       }
@@ -2731,6 +2800,7 @@ export class Tour {
         ...(entryPos ? { entryAnchor: { lat: entryPos.lat, lng: entryPos.lng } } : {}),
         generatedAt: this.clock.now(),
         text: row.story_text,
+        taleId: taleIdForRow(row.place_key, row.angle),
         reserved: true,
         deferrable,
       },
@@ -2772,12 +2842,21 @@ export class Tour {
    * the owed machinery keeps the start — live was that
    * city's only honest voice. Null likewise when the shelf
    * holds no intro material for the area at all.
+   *
+   * Tale lockout (Dec 2, 2026): the cascade runs as a
+   * two-pass pick — the first form whose tale has not sounded
+   * this tour, else the cascade's first form with the
+   * override filed on welcome_floor_served. The floor fires
+   * during the opening, before any telling can have sounded,
+   * so on a real drive the told set is empty here; the pass
+   * structure is the guarantee that a future caller reaching
+   * the floor mid-tour still cannot be silenced by lockout.
    */
   private async shelfFloorIntroItem(
     name: string,
     entryPos?: { lat: number; lng: number } | null,
     heardIntro = false,
-  ): Promise<{ item: AudibleItem; form: string } | null> {
+  ): Promise<{ item: AudibleItem; form: string; taleOverridden: boolean } | null> {
     if (this.geoFenced()) return null;
     const rows = await this.seams.fetchIntroRows(name);
     const bases: { row: backend.LibraryRow; variant: 'entry' | 'greet' | 'plain' }[] = [];
@@ -2801,7 +2880,7 @@ export class Tour {
     const pick = (
       row: backend.LibraryRow,
       form: string,
-    ): { item: AudibleItem; form: string } | null => {
+    ): { item: AudibleItem; form: string; taleOverridden: boolean } | null => {
       const item = this.makeItem({
         kind: 'story',
         label: `Welcome to ${name}`,
@@ -2823,28 +2902,69 @@ export class Tour {
           ...(entryPos ? { entryAnchor: { lat: entryPos.lat, lng: entryPos.lng } } : {}),
           generatedAt: this.clock.now(),
           text: row.story_text,
+          taleId: taleIdForRow(row.place_key, row.angle),
           reserved: true,
           deferrable: false,
         },
       });
-      return { item, form };
+      return { item, form, taleOverridden: false };
     };
+    // The cascade as an ordered form list (the order above is
+    // unchanged), then the tale-lockout pick over it (Dec 2,
+    // 2026): pass 1 takes the first form whose tale has not
+    // sounded this tour; if EVERY form carries a told tale,
+    // pass 2 serves the cascade's first form anyway and flags
+    // the override — the floor's invariant is never-nothing,
+    // so lockout may change WHICH form serves, never WHETHER.
+    // (On a fresh tour the told set is empty at the opening, so
+    // pass 1 is the cascade exactly as built; the two-pass
+    // shape is the structural guarantee, exercised by fixture.)
+    const ordered: { row: backend.LibraryRow; form: string; taleId: string | null }[] = [];
     const entryCut = cuts.find(c => c.variant === 'entry');
-    if (entryCut) return pick(entryCut.row, 'entry_cut');
+    if (entryCut) {
+      ordered.push({
+        row: entryCut.row,
+        form: 'entry_cut',
+        taleId: taleIdForRow(entryCut.row.place_key, entryCut.row.angle),
+      });
+    }
     const variantOrder: ('entry' | 'greet' | 'plain')[] = heardIntro
       ? ['plain', 'greet', 'entry']
       : ['greet', 'plain', 'entry'];
     for (const variant of variantOrder) {
       const cut = cuts.find(c => c.variant === variant);
-      if (cut) return pick(cut.row, 'cut');
+      if (cut) {
+        ordered.push({
+          row: cut.row,
+          form: 'cut',
+          taleId: taleIdForRow(cut.row.place_key, cut.row.angle),
+        });
+        break;
+      }
     }
     const entryBase = bases.find(b => b.variant === 'entry');
-    if (entryBase) return pick(entryBase.row, 'entry');
+    if (entryBase) {
+      ordered.push({
+        row: entryBase.row,
+        form: 'entry',
+        taleId: taleIdForRow(entryBase.row.place_key, entryBase.row.angle),
+      });
+    }
     const briefest = bases
       .filter(b => b.variant !== 'entry')
       .sort((a, b) => durationOf(a.row) - durationOf(b.row))[0];
-    if (briefest) return pick(briefest.row, 'briefest');
-    return null;
+    if (briefest) {
+      ordered.push({
+        row: briefest.row,
+        form: 'briefest',
+        taleId: taleIdForRow(briefest.row.place_key, briefest.row.angle),
+      });
+    }
+    const chosen = pickFloorForm(ordered, new Set(this.toldTales.keys()));
+    if (!chosen) return null;
+    const result = pick(chosen.pick.row, chosen.pick.form);
+    if (result) result.taleOverridden = chosen.overridden;
+    return result;
   }
 
   /**
@@ -3705,6 +3825,7 @@ export class Tour {
     for (const candidate of candidates) {
       const segment = candidate.segment;
       if (this.corridorConsumed.has(segment.id)) continue;
+      if (this.corridorTaleLockedOut.has(segment.id)) continue;
       const covering = this.corridorCoveredBy(segment);
       if (covering) {
         this.standDownCorridor(segment, covering);
@@ -3802,18 +3923,45 @@ export class Tour {
       }
       return;
     }
+    // Tale lockout (Dec 2, 2026): a telling whose tale already
+    // sounded this tour is not a candidate — heard-ness picks
+    // WHICH telling of a tale serves; the lockout removes the
+    // tale itself. When every telling this segment holds carries
+    // a told tale, the segment stands down for the rest of the
+    // tour (corridor_tale_locked, filed once) rather than
+    // re-telling: the fall-through is the tour's other content,
+    // exactly as a consumed segment falls through.
+    const unlockedFamily = family.filter(e => !this.entryTaleLocked(e));
+    if (family.length > 0 && unlockedFamily.length === 0) {
+      this.inflight.delete(subject);
+      if (!this.corridorTaleLockedOut.has(segment.id)) {
+        this.corridorTaleLockedOut.add(segment.id);
+        this.emit('corridor_tale_locked', {
+          segment_id: segment.id,
+          tale_id: this.entryTaleId(family[0]),
+        });
+      }
+      return;
+    }
     let row: backend.LibraryRow | null = null;
+    let rowEntry: backend.LibraryIndexEntry | null = null;
     let firstFetched: backend.LibraryRow | null = null;
-    for (const entry of family) {
+    let firstEntry: backend.LibraryIndexEntry | null = null;
+    for (const entry of unlockedFamily) {
       const fetched = await this.seams.fetchLibraryRow(entry.place_key, entry.angle);
       if (!fetched) continue;
-      if (!firstFetched) firstFetched = fetched;
+      if (!firstFetched) {
+        firstFetched = fetched;
+        firstEntry = entry;
+      }
       if (!this.heardStoryTexts.has(fetched.story_text)) {
         row = fetched;
+        rowEntry = entry;
         break;
       }
     }
     row = row ?? firstFetched;
+    rowEntry = rowEntry ?? firstEntry;
     if (!row || this.phase !== 'active') {
       this.inflight.delete(subject);
       return;
@@ -3845,6 +3993,7 @@ export class Tour {
         segmentExit: { lat: exit.lat, lng: exit.lng },
         generatedAt: this.clock.now(),
         text: row.story_text,
+        taleId: rowEntry ? this.entryTaleId(rowEntry) : null,
       },
     });
     this.inflight.add(subject);
@@ -3993,6 +4142,13 @@ export class Tour {
     // same test the per-fix judgment reads, survival grace
     // included (Dec 2, 2026).
     if (this.corridorPendingSegmentExit()) return 'segment-exit';
+    // Tale lockout (Dec 2, 2026): the retained item's tale
+    // sounded from another lane while it waited — the claim is
+    // spent the same way covered ground spends it. The item was
+    // never committed, so dropping it here touches no committed
+    // corridor protection; it settles silently like every
+    // pending drop.
+    if (pending.item.taleId && this.toldTales.has(pending.item.taleId)) return 'tale-locked';
     // Covered ground (offset seating rule, Nov 25, 2026): a
     // sibling's telling sounded over this segment's span while
     // the item waited — the retained claim is spent, and the
@@ -4353,6 +4509,12 @@ export class Tour {
     // cycle, the portal discharge), so a fenced entry builds
     // nothing even if a selection path upstream missed the gate.
     if (this.entryGeoFenced(entry)) return null;
+    // Tale-lockout backstop (Dec 2, 2026), the geo-fence's twin:
+    // an entry whose tale already sounded this tour builds
+    // nothing, whichever selection path led here. (The version
+    // twin below carries the same tale by registry construction,
+    // so the entry's tale is the serve's tale.)
+    if (this.entryTaleLocked(entry)) return null;
     const serveEntry = this.versionedEntry(entry);
     const row = await this.seams.fetchLibraryRow(serveEntry.place_key, serveEntry.angle);
     if (!row) return null;
@@ -4370,6 +4532,7 @@ export class Tour {
         anchor: { lat: row.lat, lng: row.lng },
         generatedAt: this.clock.now(),
         text: row.story_text,
+        taleId: this.entryTaleId(serveEntry),
         tier1,
       },
     });
@@ -4432,6 +4595,7 @@ export class Tour {
         continue;
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
       if (this.entryGeoFenced(e)) continue; // geo-fence (Dec 2, 2026): no home rows abroad
+      if (this.entryTaleLocked(e)) continue; // tale lockout (Dec 2, 2026): a told tale is no payload
       if (this.heardTopics.has(e.place_key)) continue;
       if ((this.toldCount.get(e.place_key) ?? 0) > 0) continue;
       if (this.dealtAngles.get(e.place_key)?.has(e.angle)) continue;
@@ -4471,11 +4635,17 @@ export class Tour {
     const entry = this.libraryIndex.find(
       e => e.place_key === ob.targetKey && e.angle === ob.targetAngle,
     );
-    if (!entry || this.entryGeoFenced(entry) || this.subjectBlocked(ob.targetKey, null)) {
+    if (
+      !entry ||
+      this.entryGeoFenced(entry) ||
+      this.entryTaleLocked(entry) ||
+      this.subjectBlocked(ob.targetKey, null)
+    ) {
       // The payload became unservable after the house
-      // committed (dealt elsewhere, dropped, row gone). The
-      // gate did its work at commit time; release the slot
-      // rather than stall the tour behind a dead debt.
+      // committed (dealt elsewhere, dropped, row gone, or its
+      // tale told by another lane). The gate did its work at
+      // commit time; release the slot rather than stall the
+      // tour behind a dead debt.
       this.diag('portal', 'payload-unavailable', `${ob.houseSubject} -> ${ob.targetKey}`);
       this.portalObligation = null;
       return false;
@@ -4519,7 +4689,14 @@ export class Tour {
       // the find, the rotation would deal full and short
       // as two different stories (Nov 12, 2026).
       !isShortCutAngle(e.angle) &&
-      !dealt.has(e.angle);
+      !dealt.has(e.angle) &&
+      // Tale lockout (Dec 2, 2026): an entry whose tale already
+      // sounded this tour is not eligible — the find falls to
+      // the place's next angle, and when every angle carries
+      // the told tale, to the cache/buffer/live rungs below
+      // (whose live text is briefed with the told tales and
+      // checked against them), never to a same-tale re-serve.
+      !this.entryTaleLocked(e);
     // Partner class (v16.2 Slice 1): when an ACTIVE partner
     // owns this place, its frozen set's approved telling is
     // the row this place serves — the exact telling the
@@ -4549,7 +4726,11 @@ export class Tour {
     if (
       cached &&
       !this.subjectBlocked(backend.placeKeyOf(cached.topic), candidate) &&
-      !isHousePlaceName(cached.topic)
+      !isHousePlaceName(cached.topic) &&
+      // Tale lockout (Dec 2, 2026): a cached telling of a tale
+      // told this tour does not re-serve — the lane falls
+      // through to the buffer/live rungs.
+      !this.liveTextLockedTale(cached.story_text)
     ) {
       const cachedAt = cached.created_at ? Date.parse(cached.created_at) : NaN;
       const item = this.makeItem({
@@ -4569,19 +4750,26 @@ export class Tour {
           tier1: candidate.tier1,
         },
       });
+      this.stampLiveTale(item);
       return item;
     }
     // Buffered prefetch text (S10: an option, re-entering through every gate).
     const buffered = this.buffer.get(key);
     if (buffered) {
       this.buffer.delete(key);
-      return this.liveStoryItem(
-        candidate,
-        buffered.text,
-        buffered.generatedAt,
-        buffered.fetchMs ?? null,
-        buffered.signatureFact ?? null,
-      );
+      // Tale lockout (Dec 2, 2026): a buffered telling of a tale
+      // told since it was banked does not serve; the entry is
+      // spent either way (a locked text must not re-offer on a
+      // later cycle), and the lane falls through to live.
+      if (!this.liveTextLockedTale(buffered.text)) {
+        return this.liveStoryItem(
+          candidate,
+          buffered.text,
+          buffered.generatedAt,
+          buffered.fetchMs ?? null,
+          buffered.signatureFact ?? null,
+        );
+      }
     }
     // Houses are shelf-only (Nov 16, 2026 — Day-12 field fix):
     // the live lane never commissions a house telling. A house
@@ -4618,6 +4806,15 @@ export class Tour {
       const text = await this.seams.generateStory(prompt);
       const fetchMs = this.clock.now() - fetchStart;
       this.sampleLatency(this.fetchSamples, fetchMs);
+      // Tale lockout (Dec 2, 2026): a live telling that retells
+      // a tale told this tour is refused BEFORE it can enter
+      // the shared cache — the cache must never become the
+      // lockout's back door on a later cycle or drive.
+      const lockedTale = this.liveTextLockedTale(text);
+      if (lockedTale) {
+        this.emit('story_tale_rejected', { subject: key, tale_id: lockedTale });
+        return null;
+      }
       void this.seams.putCachedStory(
         this.sessionId,
         candidate.name,
@@ -4667,6 +4864,9 @@ export class Tour {
         signatureFact,
       },
     });
+    // Stamp the telling's tale (identified at the STAMP bar) so
+    // its settle locks the tale for the shelf lanes (Dec 2, 2026).
+    this.stampLiveTale(item);
     return item;
   }
 
@@ -4741,30 +4941,36 @@ export class Tour {
       const banked = this.buffer.get(subject);
       if (banked) {
         this.buffer.delete(subject);
-        const item = this.makeItem({
-          kind: 'story',
-          label: `The story of ${name}`,
-          source: { kind: 'synth', text: banked.text },
-          durationSec: estimateSpeechDurationS(banked.text),
-          onSettle: rec => this.onStorySettle(item, rec),
-          story: {
-            subject,
-            storySource: 'buffered',
-            anchor: null,
-            regionAnchored: true,
-            generatedAt: banked.generatedAt,
-            text: banked.text,
-            fetchMs: banked.fetchMs ?? null,
-          },
-        });
-        this.inflight.add(subject);
-        const landed = this.player.offerStory(item, false);
-        if (landed === 'buffer') {
-          this.inflight.delete(subject);
-          item.silent = true;
-          this.player.abandon(item);
+        // Tale lockout (Dec 2, 2026): banked text telling a tale
+        // told since it was banked does not serve — the lane
+        // falls through to a fresh, briefed generation.
+        if (!this.liveTextLockedTale(banked.text)) {
+          const item = this.makeItem({
+            kind: 'story',
+            label: `The story of ${name}`,
+            source: { kind: 'synth', text: banked.text },
+            durationSec: estimateSpeechDurationS(banked.text),
+            onSettle: rec => this.onStorySettle(item, rec),
+            story: {
+              subject,
+              storySource: 'buffered',
+              anchor: null,
+              regionAnchored: true,
+              generatedAt: banked.generatedAt,
+              text: banked.text,
+              fetchMs: banked.fetchMs ?? null,
+            },
+          });
+          this.stampLiveTale(item);
+          this.inflight.add(subject);
+          const landed = this.player.offerStory(item, false);
+          if (landed === 'buffer') {
+            this.inflight.delete(subject);
+            item.silent = true;
+            this.player.abandon(item);
+          }
+          return;
         }
-        return;
       }
     }
     try {
@@ -4794,9 +5000,19 @@ export class Tour {
         `FACT PACK:\n${facts.factPackText(pack)}`,
         ...(threadBlock ? [threadBlock] : []),
         this.exclusionsLine(),
+        ...(this.toldTales.size > 0 ? [this.toldTalesLine()] : []),
       ].join('\n\n');
       const fetchStart = this.clock.now();
       const text = await this.seams.generateStory(prompt);
+      // Tale lockout (Dec 2, 2026): a generated area story that
+      // retells a told tale is refused — this lane's failure
+      // mode is designed silence, and the filler lane owns the
+      // gap exactly as it does for a generation failure.
+      const lockedTale = this.liveTextLockedTale(text);
+      if (lockedTale) {
+        this.emit('story_tale_rejected', { subject, tale_id: lockedTale });
+        return;
+      }
       const item = this.makeItem({
         kind: 'story',
         label: name ? `The story of ${name}` : 'The road from here',
@@ -4813,6 +5029,7 @@ export class Tour {
           fetchMs: this.clock.now() - fetchStart,
         },
       });
+      this.stampLiveTale(item);
       this.inflight.add(subject);
       const landed = this.player.offerStory(item, false);
       if (landed === 'buffer') {
@@ -4881,6 +5098,10 @@ export class Tour {
       );
     }
     parts.push(this.exclusionsLine(isRetell ? candidate.name : null));
+    // Tale lockout (Dec 2, 2026): live story generation is
+    // briefed with the tour's told tales, not just told places —
+    // a tale can live under another place's name.
+    if (this.toldTales.size > 0) parts.push(this.toldTalesLine());
     return parts.join('\n\n');
   }
 
@@ -4890,6 +5111,57 @@ export class Tour {
       .slice(0, 12);
     if (told.length === 0) return '';
     return `Already told this tour (do not retell or re-center these): ${told.join('; ')}.`;
+  }
+
+  // ------------------------------------------------------------ tale lockout (Dec 2, 2026)
+
+  /** The registry tale a shelf row carries (null for singleton
+   * tales, which the subject machinery already governs). */
+  private entryTaleId(entry: { place_key: string; angle: string }): string | null {
+    return taleIdForRow(entry.place_key, entry.angle);
+  }
+
+  private entryTaleLocked(entry: { place_key: string; angle: string }): boolean {
+    const tale = this.entryTaleId(entry);
+    return tale !== null && this.toldTales.has(tale);
+  }
+
+  private rowTaleLocked(row: { place_key: string; angle: string }): boolean {
+    const tale = taleIdForRow(row.place_key, row.angle);
+    return tale !== null && this.toldTales.has(tale);
+  }
+
+  /** The prompt briefing for live generation: the tales told this
+   * tour, by subject and signature terms — not just place names.
+   * The Dec 2 field failure was a live welcome briefed by place
+   * that retold the corridor lane's tale; place-name exclusions
+   * (exclusionsLine) cannot catch that, because the tale's subject
+   * is not the welcome's place. */
+  private toldTalesLine(): string {
+    if (this.toldTales.size === 0) return '';
+    const list = [...this.toldTales.values()].slice(0, 12).join('; ');
+    return `Tales already told this tour — do not retell any of these, under any place's name or framing: ${list}. If the place you are telling is known for one of these tales, tell a DIFFERENT story about the place instead.`;
+  }
+
+  /** Does this live-generated text retell a tale told this tour?
+   * (Signature-term identification at the REJECT bar, consulted
+   * only against the told tales.) Returns the locked tale id. */
+  private liveTextLockedTale(text: string): string | null {
+    if (this.toldTales.size === 0 || !text) return null;
+    const id = identifyTaleInText(text, TALE_REJECT_BAR, new Set(this.toldTales.keys()));
+    return id ? id.taleId : null;
+  }
+
+  /** Stamp a live telling with the registry tale it tells, when
+   * the text identifies one at the stricter STAMP bar — so its
+   * settle locks that tale for the shelf lanes too. Returns the
+   * stamped tale id (or the one already carried). */
+  private stampLiveTale(item: AudibleItem): string | null {
+    if (item.taleId) return item.taleId;
+    if (!item.text) return null;
+    const id = identifyTaleInText(item.text, TALE_STAMP_BAR);
+    if (id) item.taleId = id.taleId;
+    return item.taleId ?? null;
   }
 
   // ------------------------------------------------------------ telling ledger (§3)
@@ -4988,6 +5260,7 @@ export class Tour {
       topic: item.label,
       source: item.storySource ?? 'live',
       angle: item.angleOf ?? null,
+      tale_id: item.taleId ?? null,
       framing: item.framing ?? null,
       subject_lat: item.anchor?.lat ?? null,
       subject_lng: item.anchor?.lng ?? null,
@@ -5400,6 +5673,7 @@ export class Tour {
       topic: item.label,
       source: item.storySource ?? 'live',
       angle: item.angleOf ?? null,
+      tale_id: item.taleId ?? null,
       framing: item.framing ?? null,
       subject_lat: item.anchor?.lat ?? null,
       subject_lng: item.anchor?.lng ?? null,
@@ -5502,6 +5776,12 @@ export class Tour {
       // rotation (and any text-keyed judge) sees this tour's own
       // deliveries exactly as tomorrow's hydration will.
       if (item.text) this.heardStoryTexts.add(item.text);
+      // Tale lockout (Dec 2, 2026): a sounded telling locks its
+      // tale for the rest of the tour, in every lane. The label is
+      // kept for the live-generation briefing (toldTalesLine).
+      if (item.taleId) {
+        this.toldTales.set(item.taleId, taleLabel(item.taleId) ?? item.label);
+      }
       if ((item.tier1 ?? false) && told >= 2) this.retellUsed.add(subject);
       if (item.storySource === 'library' && item.angleOf) {
         const set = this.dealtAngles.get(subject) ?? new Set<string>();

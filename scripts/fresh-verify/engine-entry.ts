@@ -42,6 +42,7 @@ export { routeInterItemGapMs } from '../../src/core/routePlayback';
 export { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor } from '../../src/data/corridors';
 export { resolveFillerRegion } from '../../src/data/fillerRegions';
 export { geoFenceVerdict, rowFencedByGeoFence, SAN_DIEGO_CITIES } from '../../src/core/geoFence';
+export * as taleLockout from '../../src/core/taleLockout';
 export * as lookup from '../../src/core/lookup';
 export { regionForStory, STORY_REGIONS, HOME_REGION } from '../../src/data/storyRegions';
 export { COMMENTARY_CLIPS, isSdFlavoredClip } from '../../src/content/commentary';

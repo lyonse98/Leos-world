@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, taleLockout } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -11491,6 +11491,261 @@ export async function runScenarios(Tour, extras) {
     check('the floor never fired', world.eventsOf('welcome_floor_served').length === 0);
     check('the shelf was never consulted at all', world.introFetches.length === 0,
       world.introFetches.join(','));
+    tour.endTour();
+  }
+
+  // ---------------------------------------------------------- TL tale lockout (Dec 2, 2026)
+  // Erik's Dec 2 drive home: the I-5 North corridor telling and
+  // the LIVE Barrio Logan welcome told the SAME tale (the
+  // Chicano Park takeover) back to back, because the corridor
+  // and welcome lanes kept separate books and live generation
+  // was briefed by place, never by the tour's told-tales. The
+  // lockout: every shelf row carries a tale identity (the
+  // registry in src/data/storyTales.ts); once a tale has
+  // SOUNDED in a tour, no lane may serve another row carrying
+  // it in the same tour — and live generation is briefed with
+  // the told-tale list and checked against it on landing.
+  // TL-0 pins the registry and the pure helpers; TL-1 replays
+  // the field case (shelf welcome locked → live serves a
+  // different tale); TL-2 the live retell refused, then the
+  // retry serving clean; TL-3 corridor fall-through to the
+  // next telling; TL-4 the whole-family stand-down. The floor
+  // under lockout is pinned at the unit level (TL-0): the
+  // floor only ever fires during an opening, before any tale
+  // can have sounded, so its two-pass pick is a structural
+  // guarantee exercised through pickFloorForm directly.
+  const CHICANO_TALE = taleLockout.taleIdForRow('barrio logan', 'neighborhood_intro');
+  const TL_RETELL_TEXT =
+    'Welcome to Barrio Logan, the neighborhood beneath the freeway pylons, where in the spring of 1970 Mario Solis and the residents of Logan Heights seized the land under the Coronado Bridge and held it for twelve days until the city relented, and Chicano Park was born, its pylons rising into the largest collection of outdoor murals in the country, and the murals still climb those concrete pillars today, telling everyone who passes exactly whose ground this is.';
+  const TL_CLEAN_TEXT =
+    'Welcome to Barrio Logan, a neighborhood of lowrider Sundays and pan dulce at dawn, where the bread ovens fire before the sun and the whole street smells of cinnamon and warm sugar by seven. The morning buses hum along the avenue and the whole neighborhood takes its time waking up, and the taquerias roll their shutters up one by one as the light comes over the bay.';
+
+  suite('TL-0 the tale registry and the pure helpers (unit)');
+  {
+    const { taleIdForRow, taleLabel, identifyTaleInText, pickFloorForm, TALE_REJECT_BAR } = taleLockout;
+    check('the Chicano tale exists in the registry', typeof CHICANO_TALE === 'string' && CHICANO_TALE.length > 0);
+    check('Pair A: the I-5 North corridor base and the Barrio Logan intro share one tale',
+      taleIdForRow('i-5 north: national city to barrio logan', 'corridor') === CHICANO_TALE);
+    check('Pair A: the downtown-approach telling carries the same tale',
+      taleIdForRow('i-5 south: downtown to barrio logan', 'corridor') === CHICANO_TALE);
+    check('Pair B: the I-5 South base and the I-5 North corridor-2 share the Navy tale',
+      taleIdForRow('i-5 south: barrio logan to national city', 'corridor') ===
+        taleIdForRow('i-5 north: national city to barrio logan', 'corridor-2'));
+    check('the two directions’ base tellings are different tales',
+      taleIdForRow('i-5 south: barrio logan to national city', 'corridor') !== CHICANO_TALE);
+    check('a version angle resolves to its base angle’s tale (woven fallback)',
+      taleIdForRow('barrio logan', 'neighborhood_intro-woven-v1') === CHICANO_TALE);
+    check('a singleton row carries no registry tale (the subject machinery governs it)',
+      taleIdForRow('i-5 south: barrio logan to national city', 'corridor-2') === null);
+    check('Golden Hill’s intro is not the Chicano tale',
+      taleIdForRow('golden hill', 'neighborhood_intro') !== CHICANO_TALE);
+    check('the tale label names the place and its signature terms',
+      (taleLabel(CHICANO_TALE) ?? '').startsWith('Barrio Logan (solis'), taleLabel(CHICANO_TALE) ?? 'null');
+    const identified = identifyTaleInText(TL_RETELL_TEXT, TALE_REJECT_BAR, new Set([CHICANO_TALE]));
+    check('a live retelling identifies as the locked tale at the REJECT bar',
+      identified?.taleId === CHICANO_TALE, JSON.stringify(identified));
+    check('the same text identifies as nothing when only another tale is consulted',
+      identifyTaleInText(TL_RETELL_TEXT, TALE_REJECT_BAR, new Set(['tale:some-other-tale'])) === null);
+    check('a different-facet text identifies as no tale',
+      identifyTaleInText(TL_CLEAN_TEXT, TALE_REJECT_BAR, new Set([CHICANO_TALE])) === null);
+    const forms = [
+      { form: 'entry_cut', taleId: CHICANO_TALE },
+      { form: 'cut', taleId: 'tale:another' },
+      { form: 'briefest', taleId: CHICANO_TALE },
+    ];
+    const firstPick = pickFloorForm(forms, new Set([CHICANO_TALE]));
+    check('floor pick: the first UNLOCKED form serves under lockout',
+      firstPick?.pick.form === 'cut' && firstPick?.overridden === false, JSON.stringify(firstPick));
+    const allLocked = pickFloorForm(forms, new Set([CHICANO_TALE, 'tale:another']));
+    check('floor pick: every form locked → the cascade’s first form serves, override flagged',
+      allLocked?.pick.form === 'entry_cut' && allLocked?.overridden === true, JSON.stringify(allLocked));
+    check('floor pick: no forms → null', pickFloorForm([], new Set([CHICANO_TALE])) === null);
+  }
+
+  suite('TL-1 field case: corridor tells Chicano Park → the Barrio Logan welcome cannot retell it (shelf locked, live serves another tale)');
+  {
+    resetLocalStorage();
+    const seg = CORRIDOR_SEGMENTS.find(s => s.id === 'i-5-nb-national-city-barrio-logan');
+    const segEnd = seg.polyline[seg.polyline.length - 1];
+    const world = makeWorld(Tour, {
+      candidates: [],
+      area: { neighborhood: 'National City', city: 'San Diego' },
+      library: [{ name: seg.displayName, angles: ['corridor', 'corridor-2', 'corridor-3'], lat: seg.polyline[0].lat, lng: seg.polyline[0].lng }],
+      intros: [{ name: 'Barrio Logan', lat: segEnd.lat, lng: segEnd.lng }],
+      genStoryBehavior: prompt => {
+        if (prompt.includes('NEIGHBORHOOD WELCOME') && prompt.includes('Barrio Logan')) return TL_CLEAN_TEXT;
+        if (prompt.includes('NEIGHBORHOOD WELCOME')) return 'Welcome to National City, the mile of cars and the old parade route, a working town under the palms. '.repeat(3);
+        return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 15_000, synth: 20_000 }));
+    const start = fpAlong(seg, 0.02);
+    const tour = await startAt(world, audio, start, 27, start.heading);
+    await world.clock.advance(40_000); // greeting + opener + the live National City welcome
+    // Drive the segment: the corridor base telling sounds.
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const p = fpAlong(seg, frac);
+      tour.onPosition({ lat: p.lat, lng: p.lng, speedMps: 27, headingDeg: p.heading });
+      await world.clock.advance(20_000);
+    }
+    const corridorPlayback = world.eventsOf('story_playback').find(
+      e => e.payload.subject === `corridor:${seg.id}` && e.payload.sounded === true);
+    check('the corridor base telling sounded, stamped with the Chicano tale',
+      corridorPlayback?.payload.tale_id === CHICANO_TALE,
+      JSON.stringify(world.eventsOf('story_playback').map(e => e.payload)));
+    // Cross into Barrio Logan: the owed welcome's shelf row
+    // carries the told tale, so the shelf stands down and the
+    // briefed live generation serves a different tale instead.
+    world.area = { neighborhood: 'Barrio Logan', city: 'San Diego' };
+    tour.onPosition({ lat: segEnd.lat, lng: segEnd.lng, speedMps: 8, headingDeg: 180 });
+    await world.clock.advance(120_000);
+    check('the banked Barrio Logan intro never sounded (its tale was told)',
+      !audio.log.some(e => typeof e.src === 'string' && e.src.includes('barrio-logan/neighborhood_intro.wav')),
+      JSON.stringify(audio.log.map(e => e.src)));
+    const welcomeLive = world.eventsOf('story_played').filter(
+      e => e.payload.subject === 'welcome:barrio logan' && e.payload.source === 'live');
+    check('the Barrio Logan welcome still served — live, a different tale (fall-through, not silence)',
+      welcomeLive.length === 1, JSON.stringify(world.eventsOf('story_played').map(e => e.payload)));
+    const blPrompt = world.genStoryPrompts.find(p => p.includes('NEIGHBORHOOD WELCOME') && p.includes('Barrio Logan'));
+    check('the live welcome was briefed with the told-tale list (tale subjects, not just places)',
+      !!blPrompt && blPrompt.includes('Tales already told this tour') && blPrompt.includes('Barrio Logan (solis'),
+      blPrompt ? blPrompt.slice(0, 400) : 'no prompt');
+    check('no tale rejection was needed (the briefing did its work)',
+      world.eventsOf('welcome_tale_rejected').length === 0,
+      JSON.stringify(world.eventsOf('welcome_tale_rejected').map(e => e.payload)));
+    tour.endTour();
+  }
+
+  suite('TL-2 live retell refused: the generated welcome lands on the locked tale → rejected, the owed retry serves clean');
+  {
+    resetLocalStorage();
+    const seg = CORRIDOR_SEGMENTS.find(s => s.id === 'i-5-nb-national-city-barrio-logan');
+    const segEnd = seg.polyline[seg.polyline.length - 1];
+    let blWelcomeCalls = 0;
+    const world = makeWorld(Tour, {
+      candidates: [],
+      area: { neighborhood: 'National City', city: 'San Diego' },
+      library: [{ name: seg.displayName, angles: ['corridor', 'corridor-2', 'corridor-3'], lat: seg.polyline[0].lat, lng: seg.polyline[0].lng }],
+      intros: [{ name: 'Barrio Logan', lat: segEnd.lat, lng: segEnd.lng }],
+      genStoryBehavior: prompt => {
+        if (prompt.includes('NEIGHBORHOOD WELCOME') && prompt.includes('Barrio Logan')) {
+          blWelcomeCalls += 1;
+          return blWelcomeCalls === 1 ? TL_RETELL_TEXT : TL_CLEAN_TEXT;
+        }
+        if (prompt.includes('NEIGHBORHOOD WELCOME')) return 'Welcome to National City, the mile of cars and the old parade route, a working town under the palms. '.repeat(3);
+        return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 15_000, synth: 20_000 }));
+    const start = fpAlong(seg, 0.02);
+    const tour = await startAt(world, audio, start, 27, start.heading);
+    await world.clock.advance(40_000);
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const p = fpAlong(seg, frac);
+      tour.onPosition({ lat: p.lat, lng: p.lng, speedMps: 27, headingDeg: p.heading });
+      await world.clock.advance(20_000);
+    }
+    world.area = { neighborhood: 'Barrio Logan', city: 'San Diego' };
+    tour.onPosition({ lat: segEnd.lat, lng: segEnd.lng, speedMps: 8, headingDeg: 180 });
+    await world.clock.advance(60_000);
+    const rejected = world.eventsOf('welcome_tale_rejected').filter(e => e.payload.subject === 'welcome:barrio logan');
+    check('the retelling welcome was rejected on its tale, filed once',
+      rejected.length === 1 && rejected[0].payload.tale_id === CHICANO_TALE,
+      JSON.stringify(world.eventsOf('welcome_tale_rejected').map(e => e.payload)));
+    check('no Barrio Logan welcome has sounded yet (the retell never reached the listener)',
+      !world.eventsOf('story_playback').some(e => e.payload.subject === 'welcome:barrio logan' && e.payload.sounded === true),
+      JSON.stringify(world.eventsOf('story_playback').map(e => e.payload)));
+    // The owed machinery re-arms (O15 cooldown): the retry
+    // generates clean and the welcome lands.
+    await world.clock.advance(240_000);
+    const welcomeLive = world.eventsOf('story_played').filter(
+      e => e.payload.subject === 'welcome:barrio logan' && e.payload.source === 'live');
+    check('the owed retry served the welcome live (the lockout fell through, never silenced)',
+      welcomeLive.length === 1 && blWelcomeCalls === 2,
+      `calls=${blWelcomeCalls} played=${JSON.stringify(welcomeLive.map(e => e.payload))}`);
+    check('the tour is unharmed', tour.view().phase === 'active', tour.view().phase);
+    tour.endTour();
+  }
+
+  suite('TL-3 corridor fall-through: the segment’s base tale told by the welcome → corridor-2 serves, not silence');
+  {
+    resetLocalStorage();
+    const seg = CORRIDOR_SEGMENTS.find(s => s.id === 'i-5-sb-downtown-barrio-logan');
+    const segEnd = seg.polyline[seg.polyline.length - 1];
+    const world = makeWorld(Tour, {
+      candidates: [],
+      area: { neighborhood: 'Barrio Logan', city: 'San Diego' },
+      library: [{ name: seg.displayName, angles: ['corridor', 'corridor-2', 'corridor-3'], lat: seg.polyline[0].lat, lng: seg.polyline[0].lng }],
+      intros: [{ name: 'Barrio Logan', lat: segEnd.lat, lng: segEnd.lng }],
+      genStoryBehavior: () => {
+        throw new Error('live down: the shelf must carry this drive');
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 15_000, synth: 20_000 }));
+    const { tour } = await healthyOpening(world, audio, { lat: segEnd.lat, lng: segEnd.lng }, 8);
+    const introPlayback = world.eventsOf('story_playback').find(
+      e => e.payload.subject === 'welcome:barrio logan' && e.payload.sounded === true);
+    check('the Barrio Logan shelf intro sounded at the opening (the tale is told)',
+      introPlayback?.payload.tale_id === CHICANO_TALE && introPlayback?.payload.source === 'library',
+      JSON.stringify(world.eventsOf('story_playback').map(e => e.payload)));
+    // Drive the downtown-approach segment: its base telling
+    // carries the told tale; corridor-2 must serve instead.
+    for (const frac of [0.05, 0.3, 0.55, 0.8]) {
+      const p = fpAlong(seg, frac);
+      tour.onPosition({ lat: p.lat, lng: p.lng, speedMps: 27, headingDeg: p.heading });
+      await world.clock.advance(20_000);
+    }
+    const corridorPlayed = world.eventsOf('story_played').filter(
+      e => typeof e.payload.subject === 'string' && e.payload.subject.startsWith('corridor:i-5-sb-downtown-barrio-logan'));
+    // Corridor items carry no angleOf; the tale stamp is the
+    // serve's identity — corridor-2's tale, not the base's.
+    const corridor2Tale = taleLockout.taleIdForRow('i-5 south: downtown to barrio logan', 'corridor-2');
+    check('the corridor lane served the next telling (corridor-2’s tale)',
+      corridorPlayed.some(e => e.payload.tale_id === corridor2Tale),
+      JSON.stringify(corridorPlayed.map(e => e.payload)));
+    check('the locked base telling never served',
+      !corridorPlayed.some(e => e.payload.tale_id === CHICANO_TALE),
+      JSON.stringify(corridorPlayed.map(e => e.payload)));
+    check('no stand-down filed (the family was not exhausted)',
+      world.eventsOf('corridor_tale_locked').length === 0,
+      JSON.stringify(world.eventsOf('corridor_tale_locked').map(e => e.payload)));
+    tour.endTour();
+  }
+
+  suite('TL-4 corridor stand-down: the segment’s only telling carries the told tale → the segment stands down for the tour');
+  {
+    resetLocalStorage();
+    const seg = CORRIDOR_SEGMENTS.find(s => s.id === 'i-8-wb-boulevard-mccain-valley');
+    const segStart = seg.polyline[0];
+    const boulevardTale = taleLockout.taleIdForRow('boulevard', 'neighborhood_intro');
+    const world = makeWorld(Tour, {
+      candidates: [],
+      area: { neighborhood: 'Boulevard', city: 'San Diego' },
+      library: [{ name: seg.displayName, angles: ['corridor'], lat: segStart.lat, lng: segStart.lng }],
+      intros: [{ name: 'Boulevard', lat: segStart.lat, lng: segStart.lng }],
+      genStoryBehavior: () => {
+        throw new Error('live down: the shelf must carry this drive');
+      },
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 15_000, synth: 20_000 }));
+    const { tour } = await healthyOpening(world, audio, { lat: segStart.lat, lng: segStart.lng }, 8);
+    check('the Boulevard shelf intro sounded at the opening (the tale is told)',
+      world.eventsOf('story_playback').some(
+        e => e.payload.subject === 'welcome:boulevard' && e.payload.sounded === true && e.payload.tale_id === boulevardTale),
+      JSON.stringify(world.eventsOf('story_playback').map(e => e.payload)));
+    for (const frac of [0.1, 0.35, 0.6, 0.85]) {
+      const p = fpAlong(seg, frac);
+      tour.onPosition({ lat: p.lat, lng: p.lng, speedMps: 27, headingDeg: p.heading });
+      await world.clock.advance(20_000);
+    }
+    const locked = world.eventsOf('corridor_tale_locked').filter(e => e.payload.segment_id === seg.id);
+    check('the segment stood down on its tale, filed once',
+      locked.length === 1 && locked[0].payload.tale_id === boulevardTale,
+      JSON.stringify(world.eventsOf('corridor_tale_locked').map(e => e.payload)));
+    check('the corridor telling never sounded',
+      !world.eventsOf('story_played').some(e => e.payload.subject === `corridor:${seg.id}`),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload)));
+    check('the tour is unharmed', tour.view().phase === 'active', tour.view().phase);
     tour.endTour();
   }
 }

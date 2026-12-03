@@ -93,6 +93,7 @@ const extras = {
     LIBRARY_INDEX_PAGE_SIZE: engine.LIBRARY_INDEX_PAGE_SIZE,
   },
   lookup: engine.lookup,
+  taleLockout: engine.taleLockout,
   duo: engine.duo,
   duoPersona: engine.duoPersona,
   audioFinish: engine.audioFinish,

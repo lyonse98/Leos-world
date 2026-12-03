@@ -133,6 +133,15 @@ export interface AudibleItem {
   segmentExit?: { lat: number; lng: number } | null;
   generatedAt?: number;
   text?: string | null;
+  /**
+   * Tale identity (Dec 2, 2026, tale lockout): the registry tale
+   * this telling carries, when it carries one — stamped from the
+   * registry for shelf rows, or identified from the text for live
+   * tellings. At settle (sounded) the Tour locks the tale for the
+   * rest of the tour in every lane. Absent/null for singleton
+   * tales and non-story items.
+   */
+  taleId?: string | null;
   // Engine-filled telemetry stamps (P1 salvage); the Player ignores them.
   /** Lead fact captured at live generation (P3: the thread feed). */
   signatureFact?: string | null;
