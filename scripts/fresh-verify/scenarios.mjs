@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, taleLockout, placesHours, lookupHistory, shareCard } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -13009,6 +13009,365 @@ export async function runScenarios(Tour, extras) {
     check('the time label reads place-local', placesHours.timeLabel(Date.UTC(2026, 11, 2, 7, 30), OFFSET) === '11:30 PM');
   }
 
+
+  // ---------------------------------------------------------- LK-36 — heading-aware pointing (Dec 3, 2026)
+  // Erik's ruling: "heading now but keep stteet view in back
+  // pocket if it becomes useful possibly" — with his trust
+  // note: "if you are driving the gps coordinates and heading
+  // might nkt be as helpfuk so follow up questions may ve
+  // needed". The compass sample arrives on the ask input as
+  // headingDeg, exactly as the capture layer (core/
+  // deviceHeading.ts) hands it over, and works as a SOFT
+  // ranking signal over shelf candidates only: it orders the
+  // chip offer and breaks the confident band's tie toward the
+  // faced place. It never hides or strikes a candidate,
+  // never promotes a confirm-band place into a silent pick,
+  // never touches Places' order, a name, or a photo. At
+  // vehicular speed the sample is discarded and the silent
+  // pick stands down — the bounded interview carries the
+  // disambiguation. No heading at trusted speed is the
+  // pre-heading seat, byte for byte.
+
+  const lkConeRows = [
+    lkRow('North Tower', 'story', LK_LONG, LK_BALBOA.lat + 0.0027, LK_BALBOA.lng), // ≈300 m, bearing 0°
+    lkRow('East Museum', 'story', LK_LONG, LK_BALBOA.lat, LK_BALBOA.lng + 0.0038), // ≈356 m, bearing ≈90°
+    lkRow('South Hall', 'story', LK_LONG, LK_BALBOA.lat - 0.0040, LK_BALBOA.lng), // ≈444 m, bearing 180°
+    lkRow('Far East Arch', 'story', LK_LONG, LK_BALBOA.lat, LK_BALBOA.lng + 0.0051), // ≈477 m, bearing ≈90°
+  ];
+  const lkFaceRows = [
+    lkRow('Behind Tower', 'story', LK_LONG, LK_BALBOA.lat - 0.0005, LK_BALBOA.lng), // ≈55 m, bearing 180°
+    lkRow('Front Museum', 'story', LK_LONG, LK_BALBOA.lat + 0.0011, LK_BALBOA.lng), // ≈122 m, bearing 0°
+  ];
+  const lkProject = a => JSON.stringify({
+    path: a.path, text: a.text, placeName: a.placeName, sourceLabel: a.sourceLabel,
+    confirmPlaceName: a.confirmPlaceName, chipCandidates: a.chipCandidates, shelfHit: a.shelfHit,
+  });
+  const lkEventTypes = w => JSON.stringify(w.events.map(e => e.type));
+  const lkHeadingEvents = w => w.events.filter(e => e.type === 'lookup_heading');
+
+  suite('LK-36 heading: the pure helpers (unit)');
+  {
+    check('cone half-angle is 45°', lookup.LOOKUP_HEADING_CONE_HALF_DEG === 45);
+    check('vehicular threshold is the driving boundary, 6.0 m/s', lookup.LOOKUP_VEHICULAR_SPEED_MPS === 6);
+    check('heading normalize: 360 wraps to 0', lookup.normalizeHeadingDeg(360) === 0);
+    check('heading normalize: -90 is 270', lookup.normalizeHeadingDeg(-90) === 270);
+    check('heading normalize: NaN is no heading', lookup.normalizeHeadingDeg(NaN) === null);
+    check('heading normalize: absent is no heading',
+      lookup.normalizeHeadingDeg(null) === null && lookup.normalizeHeadingDeg(undefined) === null);
+    check('vehicular: 6.0 m/s is vehicular (the boundary stands down)', lookup.isVehicularSpeed(6) === true);
+    check('vehicular: 5.9 m/s is trusted', lookup.isVehicularSpeed(5.9) === false);
+    check('vehicular: a walking pace is trusted', lookup.isVehicularSpeed(1.4) === false);
+    check('vehicular: unknown speed is trusted (no evidence of motion)',
+      lookup.isVehicularSpeed(null) === false && lookup.isVehicularSpeed(undefined) === false);
+    check('vehicular: an invalid negative speed is trusted', lookup.isVehicularSpeed(-1) === false);
+    check('cone: dead ahead is in', lookup.candidateInCone(90, 90) === true);
+    check('cone: the 45° edge is in', lookup.candidateInCone(90, 135) === true);
+    check('cone: past the edge is out', lookup.candidateInCone(90, 136) === false);
+    check('cone: across north wraps (350° vs 10°)', lookup.candidateInCone(350, 10) === true);
+    check('cone: behind is out', lookup.candidateInCone(0, 180) === false);
+  }
+
+  suite('LK-36 heading: the capture layer (unit)');
+  {
+    const dh = deviceHeading;
+    check('capture: webkitCompassHeading reads as-is',
+      dh.headingFromOrientationEvent({ alpha: null, webkitCompassHeading: 90 }) === 90);
+    check('capture: webkitCompassHeading normalizes',
+      dh.headingFromOrientationEvent({ alpha: null, webkitCompassHeading: -10 }) === 350);
+    check('capture: an absolute alpha complements (counterclockwise → compass)',
+      dh.headingFromOrientationEvent({ alpha: 90, absolute: true }) === 270);
+    check('capture: absolute alpha 0 is north', dh.headingFromOrientationEvent({ alpha: 0, absolute: true }) === 0);
+    check('capture: a relative-only event is refused', dh.headingFromOrientationEvent({ alpha: 90, absolute: false }) === null);
+    check('capture: an alpha with no absoluteness claim is refused', dh.headingFromOrientationEvent({ alpha: 90 }) === null);
+    check('capture: an empty event is refused', dh.headingFromOrientationEvent({ alpha: null, absolute: true }) === null);
+    const listeners = new Map();
+    const fakeTarget = {
+      addEventListener: (t, fn) => listeners.set(t, fn),
+      removeEventListener: (t, fn) => { if (listeners.get(t) === fn) listeners.delete(t); },
+    };
+    let nowMs = 1_000_000;
+    const sampler = new dh.DeviceHeadingSampler({ target: fakeTarget, now: () => nowMs });
+    check('capture: no sample before any event', sampler.freshHeadingDeg() === null);
+    sampler.start();
+    check('capture: the sampler listens on both event names',
+      listeners.has('deviceorientationabsolute') && listeners.has('deviceorientation'));
+    listeners.get('deviceorientation')({ alpha: 90, absolute: false });
+    check('capture: a relative event never becomes a sample', sampler.freshHeadingDeg() === null);
+    listeners.get('deviceorientationabsolute')({ alpha: 270, absolute: true });
+    check('capture: an absolute event becomes the sample (alpha 270 → heading 90)', sampler.freshHeadingDeg() === 90);
+    nowMs += dh.HEADING_FRESH_MS;
+    check('capture: a sample at the freshness bound still reads', sampler.freshHeadingDeg() === 90);
+    nowMs += 1;
+    check('capture: a sample past the bound is stale — no heading', sampler.freshHeadingDeg() === null);
+    listeners.get('deviceorientation')({ alpha: 0, absolute: true, webkitCompassHeading: 180 });
+    check('capture: a fresh event replaces the stale sample', sampler.freshHeadingDeg() === 180);
+    sampler.stop();
+    check('capture: stop removes the listeners',
+      !listeners.has('deviceorientation') && !listeners.has('deviceorientationabsolute'));
+    check('capture: with no permission gate on the platform, the request resolves granted',
+      (await dh.requestDeviceHeadingPermission()) === true);
+    const hadDoe = 'DeviceOrientationEvent' in globalThis;
+    const prevDoe = globalThis.DeviceOrientationEvent;
+    globalThis.DeviceOrientationEvent = { requestPermission: async () => 'granted' };
+    check('capture: an iOS-style grant resolves granted', (await dh.requestDeviceHeadingPermission()) === true);
+    globalThis.DeviceOrientationEvent = { requestPermission: async () => 'denied' };
+    check('capture: an iOS-style denial resolves refused, never throws',
+      (await dh.requestDeviceHeadingPermission()) === false);
+    globalThis.DeviceOrientationEvent = {
+      requestPermission: async () => { throw new Error('gate error'); },
+    };
+    check('capture: a throwing gate resolves refused', (await dh.requestDeviceHeadingPermission()) === false);
+    if (hadDoe) globalThis.DeviceOrientationEvent = prevDoe;
+    else delete globalThis.DeviceOrientationEvent;
+  }
+
+  suite('LK-36 heading: the cone orders the chip offer — the set never changes');
+  {
+    const mk = () => makeLookupWorld({
+      index: lkIndexOf(lkConeRows), rows: lkConeRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const w = mk();
+    const ask = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 90,
+    });
+    check('four plausible places still return the chip question', ask.path === 'chips', ask.path);
+    check('the offered set is the nearest three — the in-cone fourth displaces nobody',
+      JSON.stringify(ask.chipCandidates?.map(c => c.placeName).sort()) ===
+        JSON.stringify(['East Museum', 'North Tower', 'South Hall']),
+      JSON.stringify(ask.chipCandidates));
+    check('the in-cone candidate stands first', ask.chipCandidates?.[0]?.placeName === 'East Museum',
+      JSON.stringify(ask.chipCandidates));
+    check('distance order holds on the cone’s far side',
+      ask.chipCandidates?.[1]?.placeName === 'North Tower' && ask.chipCandidates?.[2]?.placeName === 'South Hall');
+    check('the question text names the faced place first',
+      ask.text.indexOf('East Museum') >= 0 && ask.text.indexOf('East Museum') < ask.text.indexOf('North Tower'),
+      ask.text);
+    check('the truncated fourth is not named', !ask.text.includes('Far East Arch'), ask.text);
+    check('the heading telemetry filed, scalar only',
+      lkHeadingEvents(w).length === 1 && lkHeadingEvents(w)[0].payload.heading_used === true &&
+        lkHeadingEvents(w)[0].payload.vehicular === false && lkHeadingEvents(w)[0].payload.outcome === 'chips' &&
+        lkHeadingEvents(w)[0].payload.pick_in_cone === true,
+      JSON.stringify(lkHeadingEvents(w)));
+    const picked = await w.session.resolveChip('east museum');
+    check('a chip pick answers the faced place from the shelf',
+      picked?.path === 'shelf-condensed' && picked?.placeName === 'East Museum', picked?.path ?? 'none');
+    const wc = mk();
+    const askC = await wc.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('control, no heading: the offer stands in distance order',
+      JSON.stringify(askC.chipCandidates?.map(c => c.placeName)) ===
+        JSON.stringify(['North Tower', 'East Museum', 'South Hall']),
+      JSON.stringify(askC.chipCandidates));
+    check('control, no heading: no heading telemetry files', lkHeadingEvents(wc).length === 0);
+  }
+
+  suite('LK-36 heading: the cone breaks the confident band’s tie toward the faced place');
+  {
+    const mk = () => makeLookupWorld({
+      index: lkIndexOf(lkFaceRows), rows: lkFaceRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const w = mk();
+    const ask = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 0,
+    });
+    check('facing the farther in-band place answers it silently',
+      ask.path === 'shelf-condensed' && ask.placeName === 'Front Museum', `${ask.path} ${ask.placeName ?? ''}`);
+    check('the heading telemetry files the cone pick',
+      lkHeadingEvents(w).length === 1 && lkHeadingEvents(w)[0].payload.outcome === 'confident' &&
+        lkHeadingEvents(w)[0].payload.pick_in_cone === true,
+      JSON.stringify(lkHeadingEvents(w)));
+    const wc = mk();
+    const askC = await wc.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('control, no heading: the nearest answers, as before',
+      askC.path === 'shelf-condensed' && askC.placeName === 'Behind Tower', `${askC.path} ${askC.placeName ?? ''}`);
+    check('control, no heading: no heading telemetry files', lkHeadingEvents(wc).length === 0);
+    const wFace = mk();
+    const askF = await wFace.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 180,
+    });
+    check('facing the nearest changes nothing: it answers, filed in-cone',
+      askF.placeName === 'Behind Tower' && lkHeadingEvents(wFace)[0]?.payload.pick_in_cone === true,
+      `${askF.placeName ?? ''} ${JSON.stringify(lkHeadingEvents(wFace))}`);
+    const wSide = mk();
+    const askS = await wSide.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 90,
+    });
+    check('facing neither (both out of cone): the nearest still answers',
+      askS.placeName === 'Behind Tower', askS.placeName ?? '');
+    check('the out-of-cone pick files as such', lkHeadingEvents(wSide)[0]?.payload.pick_in_cone === false);
+  }
+
+  suite('LK-36 heading: the confirm flow is unchanged — the cone never promotes a confirm-band place');
+  {
+    const soloRows = [lkRow('Solo Tower', 'story', LK_LONG, LK_BALBOA.lat + 0.0027, LK_BALBOA.lng)]; // ≈300 m north
+    const mk = () => makeLookupWorld({
+      index: lkIndexOf(soloRows), rows: soloRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const wIn = mk();
+    const askIn = await wIn.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 0,
+    });
+    check('facing a lone confirm-band place still confirms first',
+      askIn.path === 'confirm' && askIn.confirmPlaceName === 'Solo Tower', askIn.path);
+    check('the confirm files its in-cone pick',
+      lkHeadingEvents(wIn)[0]?.payload.outcome === 'confirm' && lkHeadingEvents(wIn)[0]?.payload.pick_in_cone === true);
+    const wOut = mk();
+    const askOut = await wOut.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 180,
+    });
+    check('facing away from it confirms just the same',
+      askOut.path === 'confirm' && askOut.confirmPlaceName === 'Solo Tower', askOut.path);
+    check('the away-facing confirm files out-of-cone', lkHeadingEvents(wOut)[0]?.payload.pick_in_cone === false);
+    const accepted = await wIn.session.resolveConfirmation(true);
+    check('the confirmed answer stands behind the place',
+      accepted?.path === 'shelf-condensed' && accepted?.placeName === 'Solo Tower', accepted?.path ?? 'none');
+  }
+
+  suite('LK-36 heading: vehicular speed stands the cone down (Erik’s trust note)');
+  {
+    const mk = () => makeLookupWorld({
+      index: lkIndexOf(lkFaceRows), rows: lkFaceRows, generate: () => 'CONDENSED ANSWER',
+    });
+    // The promotion geometry of the suite above, at drive speed.
+    const w = mk();
+    const ask = await w.session.ask({
+      kind: 'text', text: "What's this?",
+      position: { ...lkAt(LK_BALBOA), speedMps: 15 }, area: lkSdArea, headingDeg: 0,
+    });
+    check('at vehicular speed the silent pick stands down: the interview asks', ask.path === 'chips', ask.path);
+    check('the cone ordering is suppressed: distance order stands',
+      JSON.stringify(ask.chipCandidates?.map(c => c.placeName)) === JSON.stringify(['Behind Tower', 'Front Museum']),
+      JSON.stringify(ask.chipCandidates));
+    check('the telemetry files the stand-down',
+      lkHeadingEvents(w).length === 1 && lkHeadingEvents(w)[0].payload.vehicular === true &&
+        lkHeadingEvents(w)[0].payload.heading_used === false && lkHeadingEvents(w)[0].payload.pick_in_cone === null,
+      JSON.stringify(lkHeadingEvents(w)));
+    const soloRows = [lkRow('Front Museum', 'story', LK_LONG, LK_BALBOA.lat + 0.0011, LK_BALBOA.lng)];
+    const mkSolo = () => makeLookupWorld({
+      index: lkIndexOf(soloRows), rows: soloRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const wDrive = mkSolo();
+    const askDrive = await wDrive.session.ask({
+      kind: 'text', text: "What's this?",
+      position: { ...lkAt(LK_BALBOA), speedMps: 15 }, area: lkSdArea, headingDeg: 0,
+    });
+    check('a lone in-band place at vehicular speed confirms instead of asserting',
+      askDrive.path === 'confirm' && askDrive.confirmPlaceName === 'Front Museum', askDrive.path);
+    const wWalk = mkSolo();
+    const askWalk = await wWalk.session.ask({
+      kind: 'text', text: "What's this?",
+      position: { ...lkAt(LK_BALBOA), speedMps: 1.2 }, area: lkSdArea, headingDeg: 0,
+    });
+    check('the same geometry at walking pace asserts silently, as specced',
+      askWalk.path === 'shelf-condensed' && askWalk.placeName === 'Front Museum',
+      `${askWalk.path} ${askWalk.placeName ?? ''}`);
+    const wStill = mkSolo();
+    const askStill = await wStill.session.ask({
+      kind: 'text', text: "What's this?",
+      position: { ...lkAt(LK_BALBOA), speedMps: 0 }, area: lkSdArea, headingDeg: 0,
+    });
+    check('a stationary fix asserts silently', askStill.path === 'shelf-condensed', askStill.path);
+    const wEdge = mkSolo();
+    const askEdge = await wEdge.session.ask({
+      kind: 'text', text: "What's this?",
+      position: { ...lkAt(LK_BALBOA), speedMps: 6 }, area: lkSdArea, headingDeg: 0,
+    });
+    check('at the 6.0 m/s boundary the stand-down already applies', askEdge.path === 'confirm', askEdge.path);
+    const wPromo = mk();
+    const askPromo = await wPromo.session.ask({
+      kind: 'text', text: "What's this?",
+      position: { ...lkAt(LK_BALBOA), speedMps: 1.2 }, area: lkSdArea, headingDeg: 0,
+    });
+    check('walking pace keeps the cone promotion of the base spec',
+      askPromo.path === 'shelf-condensed' && askPromo.placeName === 'Front Museum',
+      `${askPromo.path} ${askPromo.placeName ?? ''}`);
+  }
+
+  suite('LK-36 heading: absent heading is the pre-heading seat, byte for byte; Places, names, photos never see it');
+  {
+    const mkFace = () => makeLookupWorld({
+      index: lkIndexOf(lkFaceRows), rows: lkFaceRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const wNull = mkFace();
+    const aNull = await wNull.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: null,
+    });
+    const wAbsent = mkFace();
+    const aAbsent = await wAbsent.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('headingDeg: null answers identically to no field at all', lkProject(aNull) === lkProject(aAbsent));
+    check('the event streams are identical too', lkEventTypes(wNull) === lkEventTypes(wAbsent));
+    check('no heading telemetry files in either',
+      lkHeadingEvents(wNull).length === 0 && lkHeadingEvents(wAbsent).length === 0);
+    const wBad = mkFace();
+    const aBad = await wBad.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: NaN,
+    });
+    check('a NaN heading is no heading', lkProject(aBad) === lkProject(aAbsent) && lkHeadingEvents(wBad).length === 0);
+    const wNoFix = mkFace();
+    const aNoFix = await wNoFix.session.ask({
+      kind: 'text', text: "What's this?", position: null, area: lkSdArea, headingDeg: 0,
+    });
+    check('a heading with no fix resolves nothing and files nothing',
+      aNoFix.path === 'live' && lkHeadingEvents(wNoFix).length === 0, aNoFix.path);
+
+    // Places' order: the near path never consults the cone.
+    const nearbyFixture = [
+      { name: 'Zebra Tacos', types: ['restaurant'], rating: 4.1, address: null, distanceM: 300 },
+      { name: 'Alpha Cafe', types: ['cafe'], rating: 4.9, address: null, distanceM: 120 },
+      { name: 'Middle Deli', types: ['restaurant'], rating: 4.5, address: null, distanceM: 200 },
+    ];
+    const mkNear = () => makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows, nearby: nearbyFixture, generate: () => 'LIVE ANSWER',
+    });
+    const wNearH = mkNear();
+    const aNearH = await wNearH.session.ask({
+      kind: 'text', text: "What's worth seeing near here?", position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 0,
+    });
+    const wNear = mkNear();
+    const aNear = await wNear.session.ask({
+      kind: 'text', text: "What's worth seeing near here?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    const promptH = wNearH.calls.generate[0] ?? '';
+    const promptN = wNear.calls.generate[0] ?? '';
+    check('the near answer is identical with a heading present', lkProject(aNearH) === lkProject(aNear));
+    check('the grounding prompt is byte-identical — Places order untouched',
+      promptH === promptN && promptH.length > 0);
+    check('the prompt carries Places’ own order (Zebra, Alpha, Middle — not distance, not cone)',
+      promptH.indexOf('Zebra Tacos') >= 0 && promptH.indexOf('Zebra Tacos') < promptH.indexOf('Alpha Cafe') &&
+        promptH.indexOf('Alpha Cafe') < promptH.indexOf('Middle Deli'),
+      promptH.slice(0, 300));
+    check('no heading telemetry files on the near path', lkHeadingEvents(wNearH).length === 0);
+
+    // A name and a photo resolve above proximity; the cone is never reached.
+    const wNamed = makeLookupWorld({
+      index: lkIndexOf(lkConeRows), rows: lkConeRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const aNamed = await wNamed.session.ask({
+      kind: 'text', text: 'Tell me about East Museum', position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 270,
+    });
+    check('a named question answers its place with a heading present',
+      aNamed.path === 'shelf-condensed' && aNamed.placeName === 'East Museum',
+      `${aNamed.path} ${aNamed.placeName ?? ''}`);
+    check('no heading telemetry files under a name', lkHeadingEvents(wNamed).length === 0);
+    const wPhoto = makeLookupWorld({
+      index: lkIndexOf(lkBalboaRows), rows: lkBalboaRows,
+      vision: () => '{"name":"Balboa Park","what":"a park","confidence":"high"}',
+      generate: () => 'CONDENSED ANSWER',
+    });
+    const aPhoto = await wPhoto.session.ask({
+      kind: 'photo', text: '', image: { data: 'x', mimeType: 'image/jpeg' },
+      position: lkAt(LK_BALBOA), area: lkSdArea, headingDeg: 270,
+    });
+    check('a photo identification answers its place with a heading present',
+      (aPhoto.path === 'shelf-condensed' || aPhoto.path === 'shelf-audio') && aPhoto.placeName === 'Balboa Park',
+      `${aPhoto.path} ${aPhoto.placeName ?? ''}`);
+    check('no heading telemetry files under a photo', lkHeadingEvents(wPhoto).length === 0);
+  }
 
   // ---------------------------------------------------------- FI: the forced first intro (Dec 2, 2026)
   // Erik's ruling: the first neighborhood welcome intro is

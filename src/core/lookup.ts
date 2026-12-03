@@ -148,7 +148,12 @@
 // ANSWERING ORDER (spec §3, strict): the shelf first (identity
 // match by name, then proximity — ≤150 m confident, 150–500 m
 // confirm-first), then Places grounding, then the existing QA
-// lane live in persona. The geo-fence (§6) is inherited
+// lane live in persona. Proximity alone reads the compass
+// (Dec 3, 2026): a fresh heading sample orders the shelf
+// candidates by the cone the walker faces — and, under Erik's
+// trust note, a vehicular-speed fix discards the sample and
+// stands the silent pick down, leaving the disambiguation to
+// the interview. Places' own order is never heading-touched. The geo-fence (§6) is inherited
 // wholesale from geoFence.ts: abroad, the shelf is closed to
 // deictic/proximity questions, while a question that NAMES a
 // San Diego place still answers from the shelf (the naming
@@ -198,7 +203,13 @@ import {
 import { shortCutTwinIdFor } from '../data/shortCuts';
 import type { SeatContextCarry, TourMode } from './routeMode';
 import { taleIdForRow, type ToldTaleCarry } from './taleLockout';
-import { calculateDistance, estimateSpeechDurationS } from '../utils/geo';
+import {
+  bearingDegrees,
+  calculateDistance,
+  DRIVING_ENTER_MPS,
+  estimateSpeechDurationS,
+  headingDelta,
+} from '../utils/geo';
 import {
   hoursEvidenceFromWire,
   UNKNOWN_HOURS_EVIDENCE,
@@ -234,6 +245,32 @@ export const LOOKUP_REANCHOR_M = 500;
 export const LOOKUP_NEAR_RADIUS_M = 1200;
 /** How many shelf-only places (no Places row) may join the near pool — the library's own ground, nearest first. */
 export const LOOKUP_NEAR_SHELF_MAX = 4;
+
+/**
+ * Heading cone half-angle (Dec 3, 2026 — Erik: "heading
+ * now"): a shelf candidate whose bearing from the walker
+ * falls within this many degrees of the compass heading is
+ * IN the cone — the walker is, give or take a glance, facing
+ * it. The cone orders; it never selects on its own (see the
+ * proximity block in resolveSubject).
+ */
+export const LOOKUP_HEADING_CONE_HALF_DEG = 45;
+
+/**
+ * Vehicular speed (Dec 3, 2026 — Erik's trust note: "if you
+ * are driving the gps coordinates and heading might nkt be
+ * as helpfuk so follow up questions may ve needed"). At or
+ * above this fix speed the seat is being carried by a
+ * vehicle: the compass sample is discarded (the car's
+ * heading is not the passenger's gaze) and the confident
+ * band's silent pick stands down, so the bounded interview
+ * — confirm, chips — does the disambiguating instead. The
+ * threshold is the app's own driving boundary
+ * (DRIVING_ENTER_MPS, 6.0 m/s ≈ 13 mph), the same line the
+ * movement classification already draws. Unknown or invalid
+ * speed is no evidence of motion and changes nothing.
+ */
+export const LOOKUP_VEHICULAR_SPEED_MPS = DRIVING_ENTER_MPS;
 
 /** The scope fence's deflection (spec §4, adopted as drafted). */
 export const LOOKUP_DEFLECTION =
@@ -447,7 +484,28 @@ export interface LookupAskInput {
   /** The question text; '' for a photo-only ask ("what is this?"). */
   text: string;
   image?: LookupImage | null;
-  position: { lat: number; lng: number; accuracyM: number | null } | null;
+  position: {
+    lat: number;
+    lng: number;
+    accuracyM: number | null;
+    /**
+     * The fix's speed (m/s), when the platform reports one:
+     * the trust modulation's input (LOOKUP_VEHICULAR_SPEED_MPS).
+     * Absent/null/negative = unknown, which changes nothing.
+     */
+    speedMps?: number | null;
+  } | null;
+  /**
+   * The compass heading (degrees, 0 = north) sampled at ask
+   * time by the capture layer (core/deviceHeading.ts), fresh
+   * per its bound — the direction the walker is FACING. Null
+   * or absent when no fresh absolute sample stands (denied,
+   * unavailable, relative-only, stale): the resolution then
+   * runs exactly as it did before heading existed. This is
+   * never the GPS course — a direction of travel is not a
+   * gaze, least of all from inside a car.
+   */
+  headingDeg?: number | null;
   area: { neighborhood: string | null; city: string | null } | null;
 }
 
@@ -505,6 +563,32 @@ export function gpsQualityOf(
   if (!position) return 'absent';
   if (typeof position.accuracyM === 'number' && position.accuracyM <= 50) return 'strong';
   return 'weak';
+}
+
+/** A heading the engine may use: a finite number, normalized into [0, 360). Anything else is no heading. */
+export function normalizeHeadingDeg(heading: number | null | undefined): number | null {
+  if (typeof heading !== 'number' || !Number.isFinite(heading)) return null;
+  return ((heading % 360) + 360) % 360;
+}
+
+/**
+ * Vehicular speed (Erik's trust note, Dec 3, 2026): the fix
+ * reports the walker being carried at or above the app's
+ * driving boundary. Only positive evidence degrades trust —
+ * an unknown, absent, or invalid (negative) speed is the
+ * platform saying nothing, and the seat reads nothing into it.
+ */
+export function isVehicularSpeed(speedMps: number | null | undefined): boolean {
+  return (
+    typeof speedMps === 'number' &&
+    Number.isFinite(speedMps) &&
+    speedMps >= LOOKUP_VEHICULAR_SPEED_MPS
+  );
+}
+
+/** In the cone: the candidate's bearing falls within the cone half-angle of the heading. */
+export function candidateInCone(headingDeg: number, bearingDeg: number): boolean {
+  return headingDelta(headingDeg, bearingDeg) <= LOOKUP_HEADING_CONE_HALF_DEG;
 }
 
 const FACTS_SHAPED_RE =
@@ -2215,33 +2299,102 @@ export class LookupSession {
     // safety net, not sticky inheritance.
     if (input.position && isContextualQuestion(input.text)) {
       const gps = gpsQualityOf(input.position);
-      const plausible: { place: ShelfPlace; distanceM: number }[] = [];
+      // Heading + trust (Dec 3, 2026). Erik's ruling brought
+      // the compass in ("heading now"); his trust note bounds
+      // it: "if you are driving the gps coordinates and
+      // heading might nkt be as helpfuk so follow up questions
+      // may ve needed." So: at vehicular speed the sample is
+      // discarded whole — the car's heading is not the
+      // passenger's gaze, and at speed the fix describes
+      // where the walker WAS — and the confident band's
+      // silent pick stands down with it, leaving the ring's
+      // candidates to the bounded interview (confirm, chips)
+      // that was built to disambiguate exactly this. Below
+      // vehicular speed the cone works as ruled: a SOFT
+      // ranking signal over the shelf candidates only. It
+      // orders the chip offer and breaks the confident band's
+      // tie toward the place the walker faces; it never hides
+      // or strikes a candidate, never overrides a name or a
+      // photo (both resolved above, before this block), and
+      // never promotes a confirm-band candidate into a silent
+      // pick. With no usable heading and no vehicular speed,
+      // every line below reduces to the pre-heading behavior.
+      const vehicular = isVehicularSpeed(input.position.speedMps);
+      const headingDeg = vehicular ? null : normalizeHeadingDeg(input.headingDeg);
+      const plausible: { place: ShelfPlace; distanceM: number; inCone: boolean }[] = [];
       for (const place of places.values()) {
         if (this.rejectedProximityKeys.has(place.placeKey)) continue;
         const primary = primaryShelfRow(place);
         if (!primary) continue;
         const d = calculateDistance(input.position.lat, input.position.lng, primary.lat, primary.lng);
-        if (d <= LOOKUP_CONFIRM_RADIUS_M) plausible.push({ place, distanceM: d });
+        if (d <= LOOKUP_CONFIRM_RADIUS_M) {
+          const bearing = bearingDegrees(input.position, { lat: primary.lat, lng: primary.lng });
+          plausible.push({
+            place,
+            distanceM: d,
+            inCone: headingDeg !== null && candidateInCone(headingDeg, bearing),
+          });
+        }
       }
       plausible.sort((a, b) => a.distanceM - b.distanceM);
       // Abroad, proximity never touches the shelf (spec §6):
       // a deictic question there goes to the live path.
       if (plausible.length > 0 && verdict !== 'outside') {
+        // Scalar telemetry only (the seat's posture): that a
+        // heading was in play, that speed stood the machinery
+        // down, and whether the candidate the seat stands on
+        // was in the cone. No degrees, no bearings, no
+        // coordinates ride this event. Filed only when one of
+        // the two signals was present at all.
+        const fileHeading = (outcome: 'confident' | 'chips' | 'confirm', pickInCone: boolean | null) => {
+          if (headingDeg === null && !vehicular) return;
+          this.deps.emit('lookup_heading', {
+            heading_used: headingDeg !== null,
+            vehicular,
+            outcome,
+            pick_in_cone: pickInCone,
+          });
+        };
         const nearest = plausible[0];
-        const confident = gps === 'strong' && nearest.distanceM <= LOOKUP_CONFIDENT_RADIUS_M;
-        if (confident) return { place: nearest.place, identity: false, visionFailed: false };
+        // The confident band: a strong fix with a candidate
+        // in band answers silently — but only at trusted
+        // speed (the trust note). With a heading, the band's
+        // pick is its nearest IN-CONE candidate: the place
+        // the walker faces beats a nearer one behind them,
+        // within the band that was always silent-pick
+        // territory. No in-cone candidate in band, no heading:
+        // the nearest, exactly as before.
+        const band = plausible.filter(c => c.distanceM <= LOOKUP_CONFIDENT_RADIUS_M);
+        const confident = !vehicular && gps === 'strong' && band.length > 0;
+        if (confident) {
+          const pick = headingDeg !== null ? (band.find(c => c.inCone) ?? band[0]) : band[0];
+          fileHeading('confident', headingDeg !== null ? pick.inCone : null);
+          return { place: pick.place, identity: false, visionFailed: false };
+        }
         // The bounded interview: two or more plausible places
         // are a chip question, not a guess between them; one
         // keeps the single confirmation it has always had.
         if (plausible.length >= 2) {
+          // The offered SET is the day's nearest three — the
+          // cone never adds a name and never strikes one.
+          // With a heading, the offered three stand in-cone
+          // first, distance order kept on each side of the
+          // cone line.
+          const offered = plausible.slice(0, LOOKUP_CHIP_MAX);
+          const ordered =
+            headingDeg !== null
+              ? [...offered.filter(c => c.inCone), ...offered.filter(c => !c.inCone)]
+              : offered;
+          fileHeading('chips', headingDeg !== null ? ordered[0].inCone : null);
           return {
             place: null,
             identity: false,
             visionFailed: false,
-            chipPlaces: plausible.slice(0, LOOKUP_CHIP_MAX).map(c => c.place),
+            chipPlaces: ordered.map(c => c.place),
             chipPlausible: plausible.length,
           };
         }
+        fileHeading('confirm', headingDeg !== null ? nearest.inCone : null);
         return { place: null, identity: false, visionFailed: false, confirmPlace: nearest.place };
       }
     }

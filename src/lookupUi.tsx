@@ -25,6 +25,12 @@
 // the image to a canvas re-encode (which strips EXIF as a side
 // effect) and then to the session in memory; nothing here
 // writes an image anywhere, and closing the seat drops it.
+//
+// Pointing asks also carry the walker's facing (Dec 3, 2026):
+// a compass sample from core/deviceHeading.ts, taken at the
+// moment of the ask, plus the fix's speed — the engine's
+// trust modulation decides what either may assert, and a
+// missing sample is the seat exactly as it was before.
 
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -58,6 +64,7 @@ import {
   type LookupPhotoCategory,
 } from './core/lookup';
 import { emitEvent } from './core/backend';
+import { DeviceHeadingSampler, requestDeviceHeadingPermission } from './core/deviceHeading';
 import type { SeatContextCarry, TourMode } from './core/routeMode';
 import { reverseArea } from './core/facts';
 import { findNamedArea } from './services/namedAreas';
@@ -79,7 +86,14 @@ const STARTER_CHIPS = [
 const PHOTO_NOTE_KEY = 'leo_lookup_photo_note_seen';
 
 export function LookupSeat(props: {
-  position: { lat: number; lng: number } | null;
+  /**
+   * The live fix. speedMps rides along for the seat's trust
+   * modulation (Dec 3, 2026); the fix's own headingDeg is
+   * deliberately NOT read here — a GPS course is a direction
+   * of travel, not a gaze, and the cone's heading comes from
+   * the compass sampler below or not at all.
+   */
+  position: { lat: number; lng: number; speedMps?: number | null } | null;
   accuracyM: number | null;
   onClose: () => void;
   onStartTour: (mode: TourMode) => void;
@@ -125,6 +139,24 @@ export function LookupSeat(props: {
     seededRef.current = true;
     if (props.seedCarry) void session.seedFromTour(props.seedCarry);
   }, [session, props.seedCarry]);
+
+  // The compass sampler (Dec 3, 2026): listens while the seat
+  // is open so a fresh sample stands at ask time. Listening
+  // costs nothing before iOS grants permission (no events
+  // fire); the permission itself is requested lazily inside
+  // the ask submission — a user gesture — and never blocks
+  // the ask (see submitAsk). The sampler is the cone's only
+  // heading source; it keeps one sample, in memory, and the
+  // seat reads it only through freshHeadingDeg().
+  const headingSamplerRef = useRef<DeviceHeadingSampler | null>(null);
+  if (headingSamplerRef.current === null) {
+    headingSamplerRef.current = new DeviceHeadingSampler();
+  }
+  useEffect(() => {
+    const sampler = headingSamplerRef.current;
+    sampler?.start();
+    return () => sampler?.stop();
+  }, []);
 
   const [area, setArea] = useState<{ neighborhood: string | null; city: string | null } | null>(null);
   const [placeLine, setPlaceLine] = useState<string>('Finding where you are…');
@@ -303,7 +335,13 @@ export function LookupSeat(props: {
     kind: attached ? 'photo' : kind,
     text,
     image: attached ? { data: attached.data, mimeType: attached.mimeType } : null,
-    position: position ? { lat: position.lat, lng: position.lng, accuracyM } : null,
+    position: position
+      ? { lat: position.lat, lng: position.lng, accuracyM, speedMps: position.speedMps ?? null }
+      : null,
+    // The compass sample at this moment, or null — stale,
+    // denied, and sensor-less all read as null, and null is
+    // the pre-heading behavior exactly (core/lookup.ts).
+    headingDeg: headingSamplerRef.current?.freshHeadingDeg() ?? null,
     area,
   });
 
@@ -311,6 +349,12 @@ export function LookupSeat(props: {
     const text = (textOverride ?? draft).trim();
     if (pending) return;
     if (!text && !attached) return;
+    // The iOS orientation-permission request, fired inside
+    // the submission gesture and never awaited: this ask
+    // proceeds with whatever sample already stands (often
+    // none, on the first ask), and a grant simply means later
+    // asks carry a heading. Denial changes nothing.
+    void requestDeviceHeadingPermission().then(() => headingSamplerRef.current?.start());
     primeAudio();
     setPending(true);
     const questionLabel = text || 'Photo — what is this?';

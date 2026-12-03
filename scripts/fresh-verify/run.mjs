@@ -100,6 +100,7 @@ const extras = {
   placesHours: engine.placesHours,
   lookupHistory: engine.lookupHistory,
   shareCard: engine.shareCard,
+  deviceHeading: engine.deviceHeading,
   taleLockout: engine.taleLockout,
   duo: engine.duo,
   duoPersona: engine.duoPersona,
