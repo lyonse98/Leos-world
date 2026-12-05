@@ -163,8 +163,9 @@
 // ---------------------------------------------------------------------------
 
 import {
-  fetchLibraryIndex,
+  fetchSeatLibraryIndex,
   fetchLibraryRow,
+  isAudioStateRow,
   placeKeyOf,
   normalizePlaceKey,
   bucketUrl,
@@ -2669,7 +2670,12 @@ export class LookupSession {
       placeName: place.placeName,
       placeLink: mapsLinkFor(place.placeName, facts?.mapsUrl ?? null),
       shelfHit: true,
-      audio: { kind: 'synth', text },
+      // STATE FENCE (§13): the synth plan renders the composed
+      // answer on demand — offered only when the row it was
+      // composed from is audio-state. A text-state row's answer
+      // carries no plan: the seat read it as text, and text is
+      // all it serves.
+      audio: isAudioStateRow(row) ? { kind: 'synth', text } : null,
       usedAngle: row.angle,
       place,
       historyPoint: { name: place.placeName, placeKey: place.placeKey, lat: row.lat, lng: row.lng },
@@ -2707,6 +2713,14 @@ export class LookupSession {
     input: LookupAskInput,
     followupIndex: number,
   ): LookupAnswerDraft {
+    // STATE FENCE (§13 Step Zero, Dec 5, 2026): every serve that
+    // would sound a shelf row flows through this one method, so
+    // the fence stands here — a text-state row NEVER yields an
+    // audio plan, whatever branch routed to it (the open tell,
+    // its short-cut twin, the spend-cap degrade, the generation
+    // degrade). It serves as text instead: the seat reads
+    // text-state rows, it never renders them.
+    if (!isAudioStateRow(row)) return this.shelfTextAnswer(place, row, input, followupIndex);
     return this.makeAnswer(input, followupIndex, {
       text: row.story_text,
       path: 'shelf-audio',
@@ -2722,6 +2736,37 @@ export class LookupSession {
         lat: row.lat,
         lng: row.lng,
       },
+      usedAngle: row.angle,
+      place,
+      historyPoint: { name: place.placeName, placeKey: place.placeKey, lat: row.lat, lng: row.lng },
+    });
+  }
+
+  /**
+   * The text-state serve (§13 Step Zero, Dec 5, 2026): a
+   * text-only row's telling, served as text — the row's own
+   * words, the library's label, and NO audio plan of either
+   * kind (no shelf URL, and no synth plan either: a synth plan
+   * would render audio from a text row on demand, which is the
+   * live-render path the fence forbids). The answer files under
+   * the standing condensed path — the taxonomy stays closed;
+   * what distinguishes it is the absent plan, which is also
+   * what the UI keys its Listen affordance on.
+   */
+  private shelfTextAnswer(
+    place: ShelfPlace,
+    row: LibraryRow,
+    input: LookupAskInput,
+    followupIndex: number,
+  ): LookupAnswerDraft {
+    return this.makeAnswer(input, followupIndex, {
+      text: row.story_text,
+      path: 'shelf-condensed',
+      sourceLabel: 'From the library',
+      placeName: place.placeName,
+      placeLink: mapsLinkFor(place.placeName, null),
+      shelfHit: true,
+      audio: null,
       usedAngle: row.angle,
       place,
       historyPoint: { name: place.placeName, placeKey: place.placeKey, lat: row.lat, lng: row.lng },
@@ -3512,7 +3557,14 @@ export function productionLookupDeps(
 ): LookupDeps {
   const governor = createSpendGovernor({ onEvent: emit });
   return {
-    fetchLibraryIndex,
+    // The seat reads the ALL-STATES index (§13 Step Zero, Dec 5,
+    // 2026): it resolves subjects against the whole shelf and
+    // serves a text-state row as text only. The tour's
+    // audio-only index (backend.fetchLibraryIndex) is never the
+    // seat's — the two surfaces hold opposite state postures by
+    // design, and the seam keeps its standing name so the
+    // harness wiring is untouched.
+    fetchLibraryIndex: fetchSeatLibraryIndex,
     fetchLibraryRow,
     generateAnswer: (prompt: string) => generateAnswerText(prompt),
     generateVision: (prompt: string, image: LookupImage) =>

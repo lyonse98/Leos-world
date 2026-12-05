@@ -41,7 +41,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
 const csvPath = process.argv[2] ?? join(repoRoot, '..', 'story-tags.csv');
-const outPath = join(repoRoot, 'src', 'data', 'routeTags.ts');
+const outPath = process.argv[3] ?? join(repoRoot, 'src', 'data', 'routeTags.ts');
 
 function parseCsv(text) {
   // Proper CSV parse: quoted fields may contain commas (e.g.
@@ -141,8 +141,30 @@ const rows = parseCsv(readFileSync(csvPath, 'utf8'));
   }
 }
 
+// ── State gate (§13 Step Zero, Dec 5, 2026) ────────────────
+// This registry is a TOUR surface: it generates from the AUDIO
+// state only, fail-closed. The ledger contract: when
+// story-tags.csv carries an audio_path column, a row enters
+// the registry only on positive evidence — a non-empty
+// audio_path. A ledger with no audio_path column predates
+// text-state rows (every row on it is audio by fact — the
+// standing shelf), so it passes whole; the first ledger that
+// tags a text row must carry the column, and from then on
+// this gate binds. The text-identity gate above deliberately
+// runs over the WHOLE ledger first: a text row's hash
+// registration is consistent bookkeeping, not a tour surface.
+const audioRows = (() => {
+  if (rows.length === 0 || !('audio_path' in rows[0])) return rows;
+  const kept = rows.filter(r => (r.audio_path ?? '').trim().length > 0);
+  const dropped = rows.length - kept.length;
+  if (dropped > 0) {
+    console.log(`route-tags: state gate excluded ${dropped} text-state row(s) (no audio_path)`);
+  }
+  return kept;
+})();
+
 const entries = [];
-for (const r of rows) {
+for (const r of audioRows) {
   const topics = (r.topics ?? '')
     .split(';')
     .map(t => t.trim())

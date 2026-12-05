@@ -96,9 +96,9 @@ import { fileURLToPath } from 'node:url';
 
 const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const wsRoot = join(repoRoot, '..');
-const csvPath = join(wsRoot, 'story-tags.csv');
-const diagDir = join(wsRoot, 'duplicate-content-diagnosis-2026-12-02');
-const outPath = join(repoRoot, 'src', 'data', 'storyTales.ts');
+const csvPath = process.argv[2] ?? join(wsRoot, 'story-tags.csv');
+const diagDir = process.argv[3] ?? join(wsRoot, 'duplicate-content-diagnosis-2026-12-02');
+const outPath = process.argv[4] ?? join(repoRoot, 'src', 'data', 'storyTales.ts');
 
 function fail(message) {
   throw new Error(`build-story-tales: ${message}`);
@@ -159,6 +159,29 @@ for (const k of csvKeys) {
 }
 const retiredTexts = texts.filter((r) => !csvKeys.has(keyOf(r.place_key, r.angle)));
 texts = texts.filter((r) => csvKeys.has(keyOf(r.place_key, r.angle)));
+
+// ── State gate (§13 Step Zero, Dec 5, 2026) ────────────────
+// A tour surface: the registry generates from the AUDIO state
+// only, fail-closed. When story-tags.csv carries an audio_path
+// column, the universe narrows to the rows with positive
+// evidence (a non-empty audio_path) — a text-state row forms
+// no tale, joins no core, and stamps no signature. A ledger
+// with no such column predates text-state rows (every row on
+// it is audio by fact) and passes whole. The consistency
+// checks above deliberately run over the whole ledger first:
+// a text row's snapshot text is bookkeeping, not a surface.
+if (csvRows.length > 0 && 'audio_path' in csvRows[0]) {
+  const audioKeys = new Set(
+    csvRows
+      .filter((r) => (r.audio_path ?? '').trim().length > 0)
+      .map((r) => keyOf(r.place_key, r.angle)),
+  );
+  const before = texts.length;
+  texts = texts.filter((r) => audioKeys.has(keyOf(r.place_key, r.angle)));
+  if (texts.length < before) {
+    console.log(`build-story-tales: state gate excluded ${before - texts.length} text-state row(s) (no audio_path)`);
+  }
+}
 
 const topicsOf = new Map(csvRows.map((r) => [keyOf(r.place_key, r.angle), (r.topics ?? '').trim() ? [r.topics.trim()] : []]));
 const nameOf = new Map(texts.map((r) => [keyOf(r.place_key, r.angle), r.place_name]));

@@ -94,6 +94,8 @@ const extras = {
   backend: {
     collectLibraryIndexPages: engine.collectLibraryIndexPages,
     LIBRARY_INDEX_PAGE_SIZE: engine.LIBRARY_INDEX_PAGE_SIZE,
+    isAudioPath: engine.isAudioPath,
+    isAudioStateRow: engine.isAudioStateRow,
   },
   lookup: engine.lookup,
   lookupQaLog: engine.lookupQaLog,

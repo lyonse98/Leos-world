@@ -35,7 +35,7 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(here, '..', '..');
 const csvPath = process.argv[2] ?? join(repoRoot, '..', 'story-tags.csv');
-const outPath = join(repoRoot, 'src', 'data', 'storyRegions.ts');
+const outPath = process.argv[3] ?? join(repoRoot, 'src', 'data', 'storyRegions.ts');
 
 function parseCsv(text) {
   // Proper CSV parse: quoted fields may contain commas (e.g.
@@ -87,12 +87,29 @@ function parseCsv(text) {
   });
 }
 
-const rows = parseCsv(readFileSync(csvPath, 'utf8'));
-if (rows.length > 0 && !('region' in rows[0])) {
+const allRows = parseCsv(readFileSync(csvPath, 'utf8'));
+if (allRows.length > 0 && !('region' in allRows[0])) {
   throw new Error(
     `build-story-regions: ${csvPath} has no 'region' column — every registered row must carry its home region (Dec 2, 2026).`,
   );
 }
+// ── State gate (§13 Step Zero, Dec 5, 2026) ────────────────
+// A tour surface: the registry generates from the AUDIO state
+// only, fail-closed. When the ledger carries an audio_path
+// column, a row enters only on positive evidence (a non-empty
+// audio_path); a ledger with no such column predates
+// text-state rows — every row on it is audio by fact — and
+// passes whole. See build-route-tags.mjs for the contract.
+function audioStateRows(parsed) {
+  if (parsed.length === 0 || !('audio_path' in parsed[0])) return parsed;
+  const kept = parsed.filter(r => (r.audio_path ?? '').trim().length > 0);
+  const dropped = parsed.length - kept.length;
+  if (dropped > 0) {
+    console.log(`story-regions: state gate excluded ${dropped} text-state row(s) (no audio_path)`);
+  }
+  return kept;
+}
+const rows = audioStateRows(allRows);
 const entries = [];
 for (const r of rows) {
   const region = (r.region ?? '').trim();

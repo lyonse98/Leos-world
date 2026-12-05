@@ -13797,4 +13797,139 @@ export async function runScenarios(Tour, extras) {
     check('the tour is unharmed', tour.view().phase === 'active', tour.view().phase);
     tour.endTour();
   }
+
+  // ---------------------------------------------------------- LK-37 — the corpus state filter (§13 Step Zero, Dec 5, 2026)
+  // The library program's two states: a story_library row is
+  // TEXT+AUDIO only when its audio_path positively stands
+  // (backend.isAudioStateRow — fail-closed); anything else is
+  // TEXT-ONLY. Tours never see a text row (their index and the
+  // derived registries generate from the audio state only —
+  // the registry half is pinned in the route harness). The
+  // seat reads BOTH states through its all-states index and
+  // serves a text row as TEXT only: no shelf audio plan, no
+  // synth plan, nothing for renderAudio to render — the
+  // pre-render fence holds inside the seat too. These suites
+  // pin the seat half and the predicates; every row below is a
+  // fake over the standing seams, zero live calls.
+
+  const lk37TextRow = (name, angle, text, lat, lng) => ({ ...lkRow(name, angle, text, lat, lng), audio_path: null });
+  const lk37IndexOf = rows =>
+    lkIndexOf(rows).map((e, i) => ({
+      ...e,
+      has_audio: typeof rows[i].audio_path === 'string' && rows[i].audio_path.trim().length > 0,
+    }));
+  const lkTextTowerRows = [lk37TextRow('Text Tower', 'story', LK_SHORT, LK_BALBOA.lat, LK_BALBOA.lng)];
+  const lkAudioTowerRows = [lkRow('Audio Tower', 'story', LK_SHORT, LK_BALBOA.lat, LK_BALBOA.lng)];
+
+  suite('LK-37 state filter: the predicates are fail-closed (unit)');
+  {
+    check('audio path: null is not audio', backend.isAudioPath(null) === false);
+    check('audio path: undefined is not audio', backend.isAudioPath(undefined) === false);
+    check('audio path: empty is not audio', backend.isAudioPath('') === false);
+    check('audio path: whitespace is not audio', backend.isAudioPath('   ') === false);
+    check('audio path: a real path is audio', backend.isAudioPath('library/x/y.wav') === true);
+    check('row state: no row is not audio', backend.isAudioStateRow(null) === false && backend.isAudioStateRow(undefined) === false);
+    check('row state: a null path is text', backend.isAudioStateRow({ audio_path: null }) === false);
+    check('row state: a missing path is text', backend.isAudioStateRow({}) === false);
+    check('row state: a real path is audio', backend.isAudioStateRow({ audio_path: 'library/x.wav' }) === true);
+  }
+
+  suite('LK-37 state filter: the open tell serves a text row as text — no audio plan, nothing to render');
+  {
+    const w = makeLookupWorld({ index: lk37IndexOf(lkTextTowerRows), rows: lkTextTowerRows });
+    const answer = await w.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the text place answers from the shelf', answer.shelfHit === true && answer.placeName === 'Text Tower',
+      `${answer.path} ${answer.placeName ?? ''}`);
+    check('the serve files under the condensed path (the taxonomy stays closed)', answer.path === 'shelf-condensed', answer.path);
+    check('the text served is the row’s own telling', answer.text === LK_SHORT, answer.text.slice(0, 60));
+    check('the answer wears the library label', answer.sourceLabel === 'From the library');
+    check('no audio plan of either kind rides the answer', answer.audio == null, JSON.stringify(answer.audio));
+    check('no generation was spent', w.calls.generate.length === 0);
+    const rendered = await w.session.renderAudio(answer);
+    check('renderAudio has nothing to render', rendered === null && w.calls.synth.length === 0);
+
+    const wc = makeLookupWorld({ index: lk37IndexOf(lkAudioTowerRows), rows: lkAudioTowerRows });
+    const control = await wc.session.ask({
+      kind: 'text', text: "What's this?", position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('control: the audio twin still takes its existing audio',
+      control.path === 'shelf-audio' && control.audio?.kind === 'shelf', control.path);
+    const controlRendered = await wc.session.renderAudio(control);
+    check('control: the audio form is the rendered file itself',
+      controlRendered !== null && 'url' in controlRendered && wc.calls.synth.length === 0);
+  }
+
+  suite('LK-37 state filter: the degrades serve a text row as text, never as audio');
+  {
+    const wFail = makeLookupWorld({
+      index: lk37IndexOf(lkTextTowerRows), rows: lkTextTowerRows,
+      generate: () => { throw new Error('quota'); },
+    });
+    const failed = await wFail.session.ask({
+      kind: 'text', text: 'When was this tower built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a generation failure degrades to the telling as TEXT',
+      failed.path === 'shelf-condensed' && failed.text === LK_SHORT && failed.audio == null,
+      `${failed.path} ${JSON.stringify(failed.audio)}`);
+
+    const wCap = makeLookupWorld({
+      index: lk37IndexOf(lkTextTowerRows), rows: lkTextTowerRows,
+      spendDeny: ['lookup-answer'], generate: () => 'SHOULD NOT BE CALLED',
+    });
+    const capped = await wCap.session.ask({
+      kind: 'text', text: 'When was this tower built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('a standing cap degrades the same way — text, not silence, not audio',
+      capped.path === 'shelf-condensed' && capped.text === LK_SHORT && capped.audio == null,
+      `${capped.path} ${JSON.stringify(capped.audio)}`);
+    check('no generation was dispatched against the cap', wCap.calls.generate.length === 0);
+  }
+
+  suite('LK-37 state filter: a condensed answer composed from a text row carries no synth plan');
+  {
+    const textLongRows = [lk37TextRow('Text Tower', 'story', LK_LONG, LK_BALBOA.lat, LK_BALBOA.lng)];
+    const w = makeLookupWorld({
+      index: lk37IndexOf(textLongRows), rows: textLongRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'When was this tower built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('the seat still composes from the text row', answer.path === 'shelf-condensed' && answer.text === 'CONDENSED ANSWER',
+      `${answer.path} ${answer.text.slice(0, 40)}`);
+    check('but no synth plan rides it — a text row is never rendered on demand', answer.audio == null,
+      JSON.stringify(answer.audio));
+    const rendered = await w.session.renderAudio(answer);
+    check('renderAudio refuses it and nothing synthesizes', rendered === null && w.calls.synth.length === 0);
+
+    const audioLongRows = [lkRow('Audio Tower', 'story', LK_LONG, LK_BALBOA.lat, LK_BALBOA.lng)];
+    const wc = makeLookupWorld({
+      index: lk37IndexOf(audioLongRows), rows: audioLongRows, generate: () => 'CONDENSED ANSWER',
+      // The render rides the standing audio gate (Dec 2, 2026):
+      // the control device has the box checked, as LK-1's does.
+      prefStore: lkMemStore('audio'),
+    });
+    const control = await wc.session.ask({
+      kind: 'text', text: 'When was this tower built?', position: lkAt(LK_BALBOA), area: lkSdArea,
+    });
+    check('control: the audio twin’s condensed answer keeps its synth plan',
+      control.audio?.kind === 'synth', JSON.stringify(control.audio));
+    const controlRendered = await wc.session.renderAudio(control);
+    check('control: the synth plan still renders on demand',
+      controlRendered !== null && 'blob' in controlRendered && wc.calls.synth.length === 1);
+  }
+
+  suite('LK-37 state filter: the seat finds a text place by name in the all-states index');
+  {
+    const w = makeLookupWorld({
+      index: lk37IndexOf(lkTextTowerRows), rows: lkTextTowerRows, generate: () => 'CONDENSED ANSWER',
+    });
+    const answer = await w.session.ask({
+      kind: 'text', text: 'When was Text Tower built?', position: lkAt(LK_CASA), area: { neighborhood: 'Old Town', city: 'San Diego' },
+    });
+    check('a named text place answers from the shelf, from across the map',
+      answer.shelfHit === true && answer.placeName === 'Text Tower', `${answer.path} ${answer.placeName ?? ''}`);
+    check('and it answers as text only', answer.audio == null, JSON.stringify(answer.audio));
+  }
 }

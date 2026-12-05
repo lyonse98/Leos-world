@@ -1,7 +1,7 @@
 // Bundle entry for the fresh-shell verification harness.
 // Bundled with esbuild (platform=node) by run.mjs; never shipped.
 export { Tour } from '../../src/core/tour';
-export { collectLibraryIndexPages, LIBRARY_INDEX_PAGE_SIZE } from '../../src/core/backend';
+export { collectLibraryIndexPages, LIBRARY_INDEX_PAGE_SIZE, isAudioPath, isAudioStateRow } from '../../src/core/backend';
 export { WELCOME_REACH_CEILING_M } from '../../src/core/tour';
 export { Player, makePrimeUrl } from '../../src/core/player';
 export {

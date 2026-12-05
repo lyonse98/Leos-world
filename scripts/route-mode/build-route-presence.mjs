@@ -111,7 +111,24 @@ function parseCsv(text) {
   });
 }
 
-const rows = parseCsv(readFileSync(csvPath, 'utf8'));
+// ── State gate (§13 Step Zero, Dec 5, 2026) ────────────────
+// A tour surface: the registry generates from the AUDIO state
+// only, fail-closed. When a ledger carries an audio_path
+// column, a row enters only on positive evidence (a non-empty
+// audio_path); a ledger with no such column predates
+// text-state rows — every row on it is audio by fact — and
+// passes whole. See build-route-tags.mjs for the contract.
+function audioStateRows(parsed) {
+  if (parsed.length === 0 || !('audio_path' in parsed[0])) return parsed;
+  const kept = parsed.filter(r => (r.audio_path ?? '').trim().length > 0);
+  const dropped = parsed.length - kept.length;
+  if (dropped > 0) {
+    console.log(`route-presence: state gate excluded ${dropped} text-state row(s) (no audio_path)`);
+  }
+  return kept;
+}
+
+const rows = audioStateRows(parseCsv(readFileSync(csvPath, 'utf8')));
 const entries = [];
 for (const r of rows) {
   const cls = (r.presence_class ?? '').trim();
@@ -134,9 +151,19 @@ for (const r of rows) {
 let twinCount = 0;
 if (existsSync(tagsPath)) {
   const byKey = new Map(entries.map(e => [e.key, e]));
-  for (const r of parseCsv(readFileSync(tagsPath, 'utf8'))) {
+  const tagRows = parseCsv(readFileSync(tagsPath, 'utf8'));
+  // State gate (see above): a text-state twin never derives an
+  // entry, whatever its source's class — the twin is the row
+  // being registered, and it has no audio to weave.
+  const tagsCarryState = tagRows.length > 0 && 'audio_path' in tagRows[0];
+  let twinStateDrops = 0;
+  for (const r of tagRows) {
     const angle = r.angle ?? '';
     if (!angle.endsWith(WOVEN_TWIN_SUFFIX)) continue;
+    if (tagsCarryState && (r.audio_path ?? '').trim().length === 0) {
+      twinStateDrops += 1;
+      continue;
+    }
     const key = `${r.place_key}|${angle}`;
     if (byKey.has(key)) continue; // the audit speaks for this key itself
     const sourceKey = `${r.place_key}|${angle.slice(0, -WOVEN_TWIN_SUFFIX.length)}`;
@@ -155,6 +182,9 @@ if (existsSync(tagsPath)) {
     entries.push(entry);
     byKey.set(key, entry);
     twinCount += 1;
+  }
+  if (twinStateDrops > 0) {
+    console.log(`route-presence: state gate excluded ${twinStateDrops} text-state twin(s) (no audio_path)`);
   }
 }
 

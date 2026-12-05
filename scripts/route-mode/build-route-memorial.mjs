@@ -111,7 +111,26 @@ function parseCsv(text) {
   });
 }
 
-const rows = parseCsv(readFileSync(csvPath, 'utf8'));
+// ── State gate (§13 Step Zero, Dec 5, 2026) ────────────────
+// A tour surface: the registry generates from the AUDIO state
+// only, fail-closed. When the memorial ledger carries an
+// audio_path column, a row enters only on positive evidence
+// (a non-empty audio_path); a ledger with no such column
+// predates text-state rows — every row on it is audio by
+// fact — and passes whole. See build-route-tags.mjs for the
+// contract. (The known-key check below still reads the whole
+// tag/presence ledgers: it is a typo guard, not a surface.)
+function audioStateRows(parsed) {
+  if (parsed.length === 0 || !('audio_path' in parsed[0])) return parsed;
+  const kept = parsed.filter(r => (r.audio_path ?? '').trim().length > 0);
+  const dropped = parsed.length - kept.length;
+  if (dropped > 0) {
+    console.log(`route-memorial: state gate excluded ${dropped} text-state row(s) (no audio_path)`);
+  }
+  return kept;
+}
+
+const rows = audioStateRows(parseCsv(readFileSync(csvPath, 'utf8')));
 const seen = new Set();
 const memorialKeys = [];
 let audited = 0;

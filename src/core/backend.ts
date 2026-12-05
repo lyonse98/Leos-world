@@ -156,6 +156,41 @@ export interface LibraryIndexEntry {
   angle: string;
   lat: number;
   lng: number;
+  /**
+   * Corpus state (§13 Step Zero, Dec 5, 2026): true when the
+   * row positively carries playable audio. The tour index
+   * (fetchLibraryIndex) only ever returns audio-state rows, so
+   * its entries always carry true; the seat index
+   * (fetchSeatLibraryIndex) returns both states, stamped. A
+   * missing value is legacy shape (every row the app has ever
+   * shipped is audio by fact) — consumers that would PLAY a
+   * row never trust this field; they check the fetched row
+   * itself (isAudioStateRow).
+   */
+  has_audio?: boolean;
+}
+
+/**
+ * Corpus state (§13 Step Zero, Dec 5, 2026): every story_library
+ * row stands in one of two states — TEXT+AUDIO, where a playable
+ * audio_path stands behind the text, or TEXT-ONLY, where none
+ * does (the path is null, empty, or not a string at all). There
+ * is no state column and no migration: audio_path presence IS
+ * the state, because playability is the ground truth a separate
+ * marker could only drift away from (all 4,977 standing rows are
+ * audio by fact). The rule on every surface is fail-closed: a
+ * row counts as audio-state ONLY on positive evidence, and tour
+ * surfaces treat anything else as invisible.
+ */
+export function isAudioPath(audioPath: string | null | undefined): boolean {
+  return typeof audioPath === 'string' && audioPath.trim().length > 0;
+}
+
+/** True only when the row positively carries playable audio. */
+export function isAudioStateRow(
+  row: { audio_path?: string | null } | null | undefined,
+): boolean {
+  return row != null && isAudioPath(row.audio_path);
 }
 
 /** place_key normalization: lowercase, trimmed (§8A). */
@@ -225,6 +260,14 @@ export async function collectLibraryIndexPages(
  * lookup local for the whole tour — spec S4/S5 place-first serving
  * without a network round-trip per serve. Cached to
  * leo_library_place_keys so a warm start works before the fetch lands.
+ *
+ * STATE FILTER (§13 Step Zero, Dec 5, 2026): this is the TOUR's
+ * index, so it serves the AUDIO state only. The state filter is
+ * applied in the query itself — PostgREST filters before it
+ * ranges, so the pagination walk above pages over audio rows and
+ * its short-page stop rule keeps its meaning — and a text-only
+ * row is invisible here however it landed in the table. The seat
+ * reads the other index (fetchSeatLibraryIndex).
  */
 export async function fetchLibraryIndex(): Promise<LibraryIndexEntry[]> {
   if (!BACKEND_CONFIGURED) return [];
@@ -232,16 +275,60 @@ export async function fetchLibraryIndex(): Promise<LibraryIndexEntry[]> {
     const { data, error } = await db
       .from('story_library')
       .select('place_key, place_name, angle, lat, lng')
+      .not('audio_path', 'is', null)
+      .neq('audio_path', '')
       .range(from, to);
     if (error || !data) return null;
-    return data as LibraryIndexEntry[];
+    return (data as LibraryIndexEntry[]).map(r => ({ ...r, has_audio: true }));
   });
   if (rows.length === 0) return [];
   lsJsonSet('libraryPlaceKeys', rows.map(r => r.place_key));
   return rows;
 }
 
-/** One full library row (text + audio path) by primary key. */
+/**
+ * The SEAT's library index (§13 Step Zero, Dec 5, 2026): every
+ * row in both states, each entry stamped with its state
+ * (has_audio). The Ask Miles seat is text-first by its own
+ * doctrine — it resolves subjects against the whole shelf,
+ * text-state rows included, and serves such a row as TEXT only:
+ * the full-row fetch at answer time is the authority for what
+ * may sound, and a text-state row never yields an audio plan
+ * (see lookup.ts). Tour surfaces must never read this index —
+ * theirs is fetchLibraryIndex, audio state only.
+ */
+export async function fetchSeatLibraryIndex(): Promise<LibraryIndexEntry[]> {
+  if (!BACKEND_CONFIGURED) return [];
+  return collectLibraryIndexPages(async (from, to) => {
+    const { data, error } = await db
+      .from('story_library')
+      .select('place_key, place_name, angle, lat, lng, audio_path')
+      .range(from, to);
+    if (error || !data) return null;
+    return (data as (LibraryIndexEntry & { audio_path: string | null })[]).map(r => ({
+      place_key: r.place_key,
+      place_name: r.place_name,
+      angle: r.angle,
+      lat: r.lat,
+      lng: r.lng,
+      has_audio: isAudioPath(r.audio_path),
+    }));
+  });
+}
+
+/**
+ * One full library row (text + audio path) by primary key.
+ *
+ * STATE CONTRACT (§13 Step Zero, Dec 5, 2026): this fetch is
+ * deliberately state-agnostic — it returns the row in whichever
+ * state it stands, because the seat legitimately reads
+ * text-state rows through it. The state fence lives in the
+ * surfaces around it: tour callers only ever name identities
+ * that came from the audio-only index or the audio-only intro /
+ * filler fetches below, and any consumer that would PLAY a row
+ * checks isAudioStateRow on the row it fetched first. A caller
+ * with a new identity source must do the same.
+ */
 export async function fetchLibraryRow(placeKey: string, angle: string): Promise<LibraryRow | null> {
   if (!BACKEND_CONFIGURED) return null;
   const { data, error } = await db
@@ -262,7 +349,11 @@ export async function fetchLibraryRow(placeKey: string, angle: string): Promise<
  * the caller falls back to live generation.
  */
 export async function fetchIntroRow(areaName: string): Promise<LibraryRow | null> {
-  return fetchLibraryRow(normalizePlaceKey(areaName), 'neighborhood_intro');
+  const row = await fetchLibraryRow(normalizePlaceKey(areaName), 'neighborhood_intro');
+  // STATE FILTER (§13): a welcome is sounded, never read — a
+  // text-state intro row reads as NO intro, and the caller falls
+  // back exactly as it does for an unbanked area.
+  return isAudioStateRow(row) ? row : null;
 }
 
 /** The intro variants an area may hold on the shelf (Nov 1; the family grows Nov 28, 2026). */
@@ -298,10 +389,15 @@ export async function fetchIntroRows(areaName: string): Promise<IntroRows> {
     .in('angle', ['neighborhood_intro', 'neighborhood_intro_greet', 'neighborhood_intro_entry']);
   if (error || !data) return { plain: null, greet: null, entry: null };
   const rows = data as LibraryRow[];
+  // STATE FILTER (§13): every variant is a welcome that will be
+  // PLAYED — a text-state variant reads as absent, per variant,
+  // so an audio plain intro still serves beside a text-only
+  // greet (and vice versa).
+  const audioRows = rows.filter(isAudioStateRow);
   return {
-    plain: rows.find(r => r.angle === 'neighborhood_intro') ?? null,
-    greet: rows.find(r => r.angle === 'neighborhood_intro_greet') ?? null,
-    entry: rows.find(r => r.angle === 'neighborhood_intro_entry') ?? null,
+    plain: audioRows.find(r => r.angle === 'neighborhood_intro') ?? null,
+    greet: audioRows.find(r => r.angle === 'neighborhood_intro_greet') ?? null,
+    entry: audioRows.find(r => r.angle === 'neighborhood_intro_entry') ?? null,
   };
 }
 
@@ -320,9 +416,16 @@ export async function fetchHostedFillerRows(): Promise<
     .from('story_library')
     .select('place_key, place_name, audio_path, story_text')
     .eq('angle', 'filler_hosted')
+    .not('audio_path', 'is', null)
+    .neq('audio_path', '')
     .limit(500);
   if (error || !data) return [];
-  return data as { place_key: string; place_name: string; audio_path: string; story_text: string }[];
+  // STATE FILTER (§13): the lane plays what it fetches — the
+  // query filter above, and the predicate here, keep a
+  // text-state row out even if one ever wore a filler angle.
+  return (data as { place_key: string; place_name: string; audio_path: string; story_text: string }[]).filter(
+    r => isAudioPath(r.audio_path),
+  );
 }
 
 /** The filler pool: story_library rows with angle = 'filler' (§8A). */
@@ -334,9 +437,15 @@ export async function fetchFillerRows(): Promise<
     .from('story_library')
     .select('place_key, place_name, audio_path')
     .eq('angle', 'filler')
+    .not('audio_path', 'is', null)
+    .neq('audio_path', '')
     .limit(500);
   if (error || !data) return [];
-  return data as { place_key: string; place_name: string; audio_path: string }[];
+  // STATE FILTER (§13): as the hosted pool above — played
+  // lanes fetch audio-state rows only.
+  return (data as { place_key: string; place_name: string; audio_path: string }[]).filter(r =>
+    isAudioPath(r.audio_path),
+  );
 }
 
 // ------------------------------------------------------------ shared story cache (tour_stories)

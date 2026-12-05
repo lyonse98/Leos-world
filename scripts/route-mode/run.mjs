@@ -7,7 +7,8 @@
 // Exit 0 = all checks pass; anything else prints failures.
 
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -207,7 +208,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 467;
+const MIN_CHECKS = 470;
 
 let passed = 0;
 let failed = 0;
@@ -5286,6 +5287,112 @@ check('tag regen (E): the shared library ingest path carries the regen as its fi
   assert.ok(lib.includes('build-route-tags.mjs'), 'the helper runs the repo generator');
   assert.ok(ingest.includes('regenRouteTags()'), 'ingest.mjs calls it as its final step');
   assert.ok(ingest.includes('if (!dryRun) regenRouteTags();'), 'a dry run stays side-effect free');
+});
+
+// ── State gate (§13 Step Zero, Dec 5, 2026) ─────────────────
+// The derived registries are tour surfaces: they generate
+// from the AUDIO state only, fail-closed. The fixtures below
+// carry the ledger contract — an audio_path column on the
+// CSVs — and pin the acceptance shape from the bulk proposal
+// §2.1: a text-state row's presence changes NO registry
+// output, byte for byte; and blanking an audio row's path
+// removes exactly its entry (the gate binds on positive
+// evidence, not on the column merely existing).
+function stateGateFixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'state-gate-'));
+  const md5 = s => createHash('md5').update(s).digest('hex');
+  const header = 'place_key,angle,topics,tone,tone_secondary,tagged_from,region,audio_path';
+  const rowA = 'alpha place,landmark_origin,Coast,warm,,t,san-diego,library/alpha/landmark_origin.wav';
+  const rowB = 'beta place,landmark_history,History,cool,,t,san-diego,library/beta/landmark_history.wav';
+  const rowText = 'text place,landmark_origin,Coast,warm,,t,san-diego,';
+  const hashesBase = {
+    'alpha place|landmark_origin': md5('alpha text one'),
+    'beta place|landmark_history': md5('beta text two'),
+  };
+  const hashesMixed = { ...hashesBase, 'text place|landmark_origin': md5('alpha text one shared') };
+  const taleText = 'one shared telling, word for word, across two places in the fixture.';
+  const textsBase = [
+    { place_key: 'alpha place', angle: 'landmark_origin', place_name: 'Alpha Place', story_text: taleText },
+    { place_key: 'beta place', angle: 'landmark_history', place_name: 'Beta Place', story_text: taleText },
+  ];
+  const textsMixed = [
+    ...textsBase,
+    { place_key: 'text place', angle: 'landmark_origin', place_name: 'Text Place', story_text: taleText },
+  ];
+  const mk = (name, csv, hashes, texts) => {
+    const d = join(dir, name);
+    mkdirSync(join(d, 'diag'), { recursive: true });
+    writeFileSync(join(d, 'story-tags.csv'), csv);
+    writeFileSync(join(d, 'story-text-hashes.json'), JSON.stringify(hashes));
+    writeFileSync(join(d, 'diag', 'library-texts.json'), JSON.stringify(texts));
+    writeFileSync(join(d, 'diag', 'clusters.json'), JSON.stringify({ defect_pairs: [] }));
+    return d;
+  };
+  const base = mk('base', [header, rowA, rowB].join('\n') + '\n', hashesBase, textsBase);
+  const mixed = mk('mixed', [header, rowA, rowB, rowText].join('\n') + '\n', hashesMixed, textsMixed);
+  const presBase = join(dir, 'presence-base.csv');
+  const presMixed = join(dir, 'presence-mixed.csv');
+  writeFileSync(presBase, 'place_key,angle,presence_class,protected,audio_path\nalpha place,landmark_origin,safe,0,library/alpha/landmark_origin.wav\n');
+  writeFileSync(presMixed, 'place_key,angle,presence_class,protected,audio_path\nalpha place,landmark_origin,safe,0,library/alpha/landmark_origin.wav\ntext place,landmark_origin,safe,0,\n');
+  const memBase = join(dir, 'memorial-base.csv');
+  const memMixed = join(dir, 'memorial-mixed.csv');
+  writeFileSync(memBase, 'place_key,angle,memorial,audio_path\nalpha place,landmark_origin,1,library/alpha/landmark_origin.wav\n');
+  writeFileSync(memMixed, 'place_key,angle,memorial,audio_path\nalpha place,landmark_origin,1,library/alpha/landmark_origin.wav\ntext place,landmark_origin,1,\n');
+  const gen = g => join(repoRoot, 'scripts', 'route-mode', g);
+  const runGen = (g, args) => execFileSync(process.execPath, [gen(g), ...args], { stdio: 'pipe' });
+  return { dir, base, mixed, presBase, presMixed, memBase, memMixed, runGen };
+}
+check('state gate (§13): tags + regions — a text-state row changes nothing, byte for byte', () => {
+  const f = stateGateFixture();
+  for (const [gen, out] of [['build-route-tags.mjs', 'tags'], ['build-story-regions.mjs', 'regions']]) {
+    const outBase = join(f.dir, `${out}-base.ts`);
+    const outMixed = join(f.dir, `${out}-mixed.ts`);
+    f.runGen(gen, [join(f.base, 'story-tags.csv'), outBase]);
+    f.runGen(gen, [join(f.mixed, 'story-tags.csv'), outMixed]);
+    assert.equal(readFileSync(outMixed, 'utf8'), readFileSync(outBase, 'utf8'),
+      `${out}: the mixed ledger (one text row added) regenerates the identical registry`);
+    assert.ok(!readFileSync(outMixed, 'utf8').includes('text place'), `${out}: no text-place entry stands`);
+  }
+});
+check('state gate (§13): presence + memorial + tales — a text-state row changes nothing, byte for byte', () => {
+  const f = stateGateFixture();
+  const pBase = join(f.dir, 'presence-base.ts');
+  const pMixed = join(f.dir, 'presence-mixed.ts');
+  f.runGen('build-route-presence.mjs', [f.presBase, join(f.base, 'story-tags.csv'), pBase]);
+  f.runGen('build-route-presence.mjs', [f.presMixed, join(f.mixed, 'story-tags.csv'), pMixed]);
+  assert.equal(readFileSync(pMixed, 'utf8'), readFileSync(pBase, 'utf8'), 'presence: identical registry');
+  const mBase = join(f.dir, 'memorial-base.ts');
+  const mMixed = join(f.dir, 'memorial-mixed.ts');
+  f.runGen('build-route-memorial.mjs', [f.memBase, join(f.base, 'story-tags.csv'), mBase]);
+  f.runGen('build-route-memorial.mjs', [f.memMixed, join(f.mixed, 'story-tags.csv'), mMixed]);
+  assert.equal(readFileSync(mMixed, 'utf8'), readFileSync(mBase, 'utf8'), 'memorial: identical registry');
+  const tBase = join(f.dir, 'tales-base.ts');
+  const tMixed = join(f.dir, 'tales-mixed.ts');
+  f.runGen('build-story-tales.mjs', [join(f.base, 'story-tags.csv'), join(f.base, 'diag'), tBase]);
+  f.runGen('build-story-tales.mjs', [join(f.mixed, 'story-tags.csv'), join(f.mixed, 'diag'), tMixed]);
+  const talesOut = readFileSync(tMixed, 'utf8');
+  assert.equal(talesOut, readFileSync(tBase, 'utf8'), 'tales: identical registry');
+  assert.ok(talesOut.includes('alpha place'), 'tales: the two audio rows still form their tale (the gate is not vacuous)');
+  assert.ok(!talesOut.includes('text place'), 'tales: the text row joins no tale');
+});
+check('state gate (§13): blanking an audio row’s path removes exactly its entry (positive evidence)', () => {
+  const f = stateGateFixture();
+  const d = join(f.dir, 'blanked');
+  mkdirSync(d, { recursive: true });
+  const header = 'place_key,angle,topics,tone,tone_secondary,tagged_from,region,audio_path';
+  const blankedA = 'alpha place,landmark_origin,Coast,warm,,t,san-diego,';
+  const rowB = 'beta place,landmark_history,History,cool,,t,san-diego,library/beta/landmark_history.wav';
+  writeFileSync(join(d, 'story-tags.csv'), [header, blankedA, rowB].join('\n') + '\n');
+  const md5 = s => createHash('md5').update(s).digest('hex');
+  writeFileSync(join(d, 'story-text-hashes.json'), JSON.stringify({
+    'alpha place|landmark_origin': md5('alpha text one'),
+    'beta place|landmark_history': md5('beta text two'),
+  }));
+  const out = join(d, 'tags.ts');
+  f.runGen('build-route-tags.mjs', [join(d, 'story-tags.csv'), out]);
+  const text = readFileSync(out, 'utf8');
+  assert.ok(!text.includes('alpha place'), 'the blanked row’s entry is gone');
+  assert.ok(text.includes('beta place'), 'the surviving audio row’s entry stands');
 });
 
 // ── Woven-pool simulation helpers (v3.1, commit F) ──────────
