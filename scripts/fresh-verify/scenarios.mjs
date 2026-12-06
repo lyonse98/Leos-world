@@ -13948,10 +13948,10 @@ export async function runScenarios(Tour, extras) {
 
   suite('LK-38 on this day: the registry keys the exact dated telling, audio state only');
   {
-    check('the registry holds exactly 400 keyed tellings', Object.keys(STORY_DATES).length === 400,
+    check('the registry holds exactly 402 keyed tellings', Object.keys(STORY_DATES).length === 402,
       `count=${Object.keys(STORY_DATES).length}`);
-    check('the registry holds exactly 625 dated entries in all',
-      Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0) === 625,
+    check('the registry holds exactly 627 dated entries in all',
+      Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0) === 627,
       `count=${Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0)}`);
     const cabrillo = dateFor('cabrillo national monument', 'landmark_origin', 9, 28);
     check('Cabrillo: Sep 28, 1542, with the seed’s own label',
@@ -14085,8 +14085,8 @@ export async function runScenarios(Tour, extras) {
       days.length === 251, `days=${days.length}`);
     const two = days.filter(k => DAY_BANK[k].length === 2).length;
     const one = days.filter(k => DAY_BANK[k].length === 1).length;
-    check('146 days carry two bank tellings, 105 carry one, 115 carry none',
-      two === 146 && one === 105, `two=${two} one=${one}`);
+    check('147 days carry two bank tellings, 104 carry one, 115 carry none',
+      two === 147 && one === 104, `two=${two} one=${one}`);
     check('no day carries more than the bank’s two', days.every(k => DAY_BANK[k].length <= 2));
     check('every bank entry is a registry telling carrying that very date (the bank keys nothing new)',
       days.every(k => {
@@ -14135,5 +14135,24 @@ export async function runScenarios(Tour, extras) {
       first(5, 26)?.id === 'balboa park|landmark_origin' && first(5, 26)?.tier === 1 && first(5, 26)?.date.year === 1868);
     check('Dec 25 carries no bank — an honest empty day, nothing invented',
       dayBankOn(12, 25).length === 0);
+  }
+
+  suite('LK-39 day bank: the gap tranche (Dec 6, 2026) — two productions keyed, the permanent Dec 12 ruling');
+  {
+    const first = (m, d) => dayBankOn(m, d)[0];
+    check('Feb 19: the Hotel del Coronado founding telling keys from the seed — February 19, 1888, the Crown Room meal',
+      dateFor('hotel del coronado', 'landmark_founding', 2, 19)?.year === 1888,
+      JSON.stringify(datesFor('hotel del coronado', 'landmark_founding')));
+    check('Mar 27: the incorporation telling keys from the seed — March 27, 1850, the Act to Incorporate',
+      dateFor('old town san diego state historic park', 'landmark_founding', 3, 27)?.year === 1850,
+      JSON.stringify(datesFor('old town san diego state historic park', 'landmark_founding')));
+    check('Feb 19: the Del’s founding leads its day — the opening outranks the 1949 signing',
+      first(2, 19)?.id === 'hotel del coronado|landmark_founding' && first(2, 19)?.date.year === 1888,
+      JSON.stringify(dayBankOn(2, 19)));
+    check('Mar 27: the incorporation leads its day — 1850 ahead of the 1931 seawall',
+      first(3, 27)?.id === 'old town san diego state historic park|landmark_founding' && first(3, 27)?.date.year === 1850,
+      JSON.stringify(dayBankOn(3, 27)));
+    check('Dec 12 carries no bank — the day stays unkeyed permanently (Erik’s ruling, Dec 6, 2026)',
+      dayBankOn(12, 12).length === 0);
   }
 }

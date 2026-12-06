@@ -1,11 +1,11 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-story-dates.mjs from TWO gated
 // inputs resolved against the custody export of record
-// (shelf-export-2026-12-06-day-bank.json): the library's key-dates seed
-// (72 entries) and the library's gated
+// (shelf-export-2026-12-06-day-bank-gap-tranche.json): the library's key-dates seed
+// (75 entries) and the library's gated
 // date index (868 entries, date-index.json).
-// 625 dated entries keyed over 400 tellings and
-// 251 distinct dates. Excluded: 54 seed entries and
+// 627 dated entries keyed over 402 tellings and
+// 251 distinct dates. Excluded: 55 seed entries and
 // 222 index entries by the §13 state gate (their tellings
 // are text-state — the tours hold no telling to prefer, and
 // the pre-render fence forbids minting one); 23 index
@@ -16,8 +16,8 @@
 // stands. The App joins library rows to this map at
 // runtime — no DB change, no per-serve fetch: the date
 // rides the app bundle exactly like the memorial set and
-// the route tags. THE DAY BANK (pass 3, below): 146 days
-// carry two bank tellings, 105 carry one, 115 carry
+// the route tags. THE DAY BANK (pass 3, below): 147 days
+// carry two bank tellings, 104 carry one, 115 carry
 // none — a selection over this same registry under the
 // bigness rule stated in the generator, reproducible
 // from the same three inputs plus the memorial ledger.
@@ -403,6 +403,7 @@ export const STORY_DATES: Record<string, StoryDate[]> = {
     { month: 7, day: 5, year: 2012, label: "The family expanded carefully, and on its own terms — a second location downtown at 10th Avenue and Broadway in 2011, roughly twice the size of the original, and a stand inside Petco Park from 2012, a partnership Mike marked by throwing the first pitch at a Padres game on July 5, 2012." },
   ],
   "hodads|landmark_people": [{ month: 2, day: 5, year: 2015, label: "Mike Hardin died on February 5, 2015, of a heart attack." }],
+  "hotel del coronado|landmark_founding": [{ month: 2, day: 19, year: 1888, label: "The Hotel del Coronado opens — its first meal is served in the Crown Room" }],
   "hotel del coronado|landmark_legends": [
     { month: 11, day: 24, year: 1892, label: "She arrived on Thanksgiving Day, November 24, 1892, and signed the register as \"Mrs. Lottie A. Bernard, Detroit.\"" },
     { month: 11, day: 29, year: 1892, label: "Kate Morgan is found dead on the Del's beach steps" },
@@ -644,6 +645,7 @@ export const STORY_DATES: Record<string, StoryDate[]> = {
     { month: 3, day: 23, year: 1891, label: "The verdict came on a date the record keeps precisely: \"On March 23, 1891, after just thirty-six years of service, Point Loma's light was extinguished, and the light from the newly constructed metal tower at the foot of Point Loma was first exhibited.\"" },
     { month: 11, day: 15, year: 1855, label: "The station's own reference history records the debut: \"Finally, on November 15, 1855 the wicks of the lamp were lit, and the light from a third-order Fresnel lens shown out to sea for the first time.\"" },
   ],
+  "old town san diego state historic park|landmark_founding": [{ month: 3, day: 27, year: 1850, label: "San Diego incorporates — the legislature passes \"An Act to Incorporate the City of San Diego\"" }],
   "old town san diego state historic park|landmark_origin": [{ month: 5, day: 29, year: 1851, label: "The San Diego Herald — the town's first newspaper — prints its first issue on the plaza" }],
   "old trieste|landmark_origin": [
     { month: 5, day: 30, year: 2019, label: "May 30, 2019. The closure, when it came, was not a failure story." },
@@ -1061,7 +1063,7 @@ export const DAY_BANK: Record<string, DayBankEntry[]> = {
   "2-12": [{ id: "georgia street bridge|landmark_building", tier: 2, date: { month: 2, day: 12, year: 1999, label: "The rehabilitation that followed the bridge's designation — city Historic Site No. 325 in 1994, National Register listing on February 12, 1999 — was designed to be invisible." } }],
   "2-14": [{ id: "councilman fred heilbron house|landmark_people", tier: 2, date: { month: 2, day: 14, year: 1973, label: "\" He died at the Mission Hills house on February 14, 1973, aged ninety-five, having told a reporter gathering material for his obituary not to worry: he had already outlasted four reporters assigned the same job." } }],
   "2-16": [{ id: "san diego tuna fleet|landmark_role", tier: 2, date: { month: 2, day: 16, year: 1942, label: "On February 16, 1942, tuna fishermen attended a meeting conducted by Commander W. J. Morcott at the Naval Reserve Armory; 600 tuna fishermen signed up, skippers and engineers receiving warrant ratings, the rest petty officer ratings by age and experience." } }, { id: "whitehead-kunzel-bowers house|landmark_people", tier: 2, date: { month: 2, day: 16, year: 1959, label: "On February 16, 1959, President Dwight D. Eisenhower nominated Kunzel to the United States District Court for the Southern District of California, to a seat vacated by Judge Jacob Weinberger." } }],
-  "2-19": [{ id: "luke easter|landmark_legends", tier: 2, date: { month: 2, day: 19, year: 1949, label: "Cleveland owner Bill Veeck signed him on February 19, 1949, out of the Negro National League's Homestead Grays, and optioned him to San Diego for seasoning; Hank Greenberg had discovered him for Cleveland." } }],
+  "2-19": [{ id: "hotel del coronado|landmark_founding", tier: 2, date: { month: 2, day: 19, year: 1888, label: "The Hotel del Coronado opens — its first meal is served in the Crown Room" } }, { id: "luke easter|landmark_legends", tier: 2, date: { month: 2, day: 19, year: 1949, label: "Cleveland owner Bill Veeck signed him on February 19, 1949, out of the Negro National League's Homestead Grays, and optioned him to San Diego for seasoning; Hank Greenberg had discovered him for Cleveland." } }],
   "2-20": [{ id: "mission valley center|landmark_building", tier: 2, date: { month: 2, day: 20, year: 1961, label: "Construction followed in 1959, and on February 20, 1961, Mission Valley Center held its grand opening: two large anchor stores, Montgomery Ward and the May Company, seventy smaller shops, and a broad central courtyard, all of it standing in a floodplain that had grown alfalfa within living memory." } }],
   "2-22": [{ id: "howard and helen taylor house|landmark_origin", tier: 2, date: { month: 2, day: 22, year: 2018, label: "The Historical Resources Board designated it on February 22, 2018, as a good example of the Custom Ranch style, with a period of significance of 1956." } }],
   "2-24": [{ id: "pekin cafe chop suey|landmark_origin", tier: 2, date: { month: 2, day: 24, year: 1982, label: "A fire on October 21, 1981 extensively damaged the kitchen; the restaurant reopened on February 24, 1982, repaired and redecorated, the private booths eliminated." } }, { id: "alonzo and sophia finley house|landmark_origin", tier: 2, date: { month: 2, day: 24, year: 2011, label: "1911 period of significance, and on February 24, 2011 the board passed the Finley House on its consent agenda — no debate, no opposition, the paperwork of a house whose case was its carpentry." } }],
@@ -1086,7 +1088,7 @@ export const DAY_BANK: Record<string, DayBankEntry[]> = {
   "3-24": [{ id: "buddhist temple of san diego|landmark_origin", tier: 2, date: { month: 3, day: 24, year: 1942, label: "The temple grounds were leased out — first, on March 24, 1942, to the National Youth Administration, which built barracks on the parking lot as dormitories for defence workers — and members' belongings were stored in the building." } }, { id: "portola expedition|landmark_event", tier: 2, date: { month: 3, day: 24, year: 1769, label: "Captain Fernando Rivera's advance party left Velicatá on March 24, 1769 — twenty-five leather-jacket soldiers, muleteers, and some forty Indigenous labourers from the old missions, with Father Juan Crespí as diarist — and sighted the ships' masts on May 13, reaching San Diego the next day." } }],
   "3-25": [{ id: "balboa park|landmark_event", tier: 2, date: { month: 3, day: 25, year: 1941, label: "On March 25, 1941, that vote was held on a 200-foot-wide right-of-way through Cabrillo Canyon, the deep gorge that runs under the Cabrillo Bridge at the park's western edge." } }, { id: "quality building and securities company speculative house #1|landmark_origin", tier: 2, date: { month: 3, day: 25, year: 2010, label: "On March 25, 2010, the Historical Resources Board took up the house as Item 10 of its agenda, on a staff recommendation to designate it under HRB Criterion C — the architecture criterion — in Report No. HRB-10-015." } }],
   "3-26": [{ id: "laura a tyler house|landmark_origin", tier: 2, date: { month: 3, day: 26, year: 2009, label: "On March 26, 2009, the Historical Resources Board took up the Laura A. Tyler House and approved its designation on the consent agenda, acting on a nomination that had been prepared as early as 2004." } }],
-  "3-27": [{ id: "children's pool|landmark_building", tier: 2, date: { month: 3, day: 27, year: 1931, label: "On March 27, 1931, the crews closed the wall's four wooden grillages — the sluiceway structures that let water circulate while breaking its force." } }, { id: "alfred and julia southard house|landmark_origin", tier: 2, date: { month: 3, day: 27, year: 2008, label: "The Alfred and Julia Southard House came before the Historical Resources Board on March 27, 2008 (Report No. HRB-08-020)." } }],
+  "3-27": [{ id: "old town san diego state historic park|landmark_founding", tier: 2, date: { month: 3, day: 27, year: 1850, label: "San Diego incorporates — the legislature passes \"An Act to Incorporate the City of San Diego\"" } }, { id: "children's pool|landmark_building", tier: 2, date: { month: 3, day: 27, year: 1931, label: "On March 27, 1931, the crews closed the wall's four wooden grillages — the sluiceway structures that let water circulate while breaking its force." } }],
   "3-28": [{ id: "elmer and katherine muhl house|landmark_origin", tier: 2, date: { month: 3, day: 28, year: 2013, label: "When the property came before the Historical Resources Board on March 28, 2013, city staff recommended against designation, arguing that alterations — replacement windows among them — had cost the house its integrity." } }, { id: "ben and ruth rubin house|landmark_origin", tier: 2, date: { month: 3, day: 28, year: 2019, label: "The Historical Resources Board took up the house on March 28, 2019, and voted 8–1 to designate it, on staff's recommendation, with a period of significance of 1949–1951 under Criterion C — the criterion for a resource that embodies the distinctive characteristics of a style, type or period." } }],
   "3-30": [{ id: "the faulk-klauber house|landmark_people", tier: 2, date: { month: 3, day: 30, year: 1869, label: "On March 30, 1869, he bought two lots in Alonzo Horton's New Town — Lots K and L of Block 112 in Horton's Addition, at $250 each — and by the autumn of that year he and his partner Samuel Steiner had opened their general merchandise store there." } }],
   "3-31": [{ id: "lane field|landmark_origin", tier: 1, date: { month: 3, day: 31, year: 1936, label: "The renamed San Diego Padres opened it on March 31, 1936, beating the Seattle Indians 6–2 before 8,178 fans." } }],

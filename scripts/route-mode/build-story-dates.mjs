@@ -132,7 +132,7 @@ const repoRoot = join(here, '..', '..');
 // named productions (the 1769 mission founding telling
 // and the 1936 Padres founding telling, ingested as
 // audio rows the same day).
-const EXPORT_OF_RECORD = 'shelf-export-2026-12-06-day-bank.json';
+const EXPORT_OF_RECORD = 'shelf-export-2026-12-06-day-bank-gap-tranche.json';
 
 const keyDatesPath =
   process.argv[2] ?? join(repoRoot, '..', 'library-site', 'data', 'key-dates.json');
