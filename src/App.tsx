@@ -99,7 +99,7 @@ import { expandShortCutHeard, shortCutDurationSecFor, shortCutTwinIdFor } from '
 import { tagsFor } from './data/routeTags';
 import { presenceFor, wovenEligibleFor } from './data/routePresence';
 import { memorialFor } from './data/routeMemorial';
-import { dateFor } from './data/storyDates';
+import { datesFor } from './data/storyDates';
 import { monthDayOf } from './core/onThisDay';
 import { loadAmbientEnabled, saveAmbientEnabled } from './core/ambience';
 import {
@@ -2021,7 +2021,7 @@ function MilesApp() {
           // On This Day (Dec 5, 2026): the telling's keyed
           // date from the generated date index — the composer
           // reads it as a preference at equal fit.
-          anniversary: dateFor(row.place_key, row.angle),
+          anniversary: datesFor(row.place_key, row.angle),
           generatedRating: generatedRatingForAudioPath(row.audio_path),
         });
       }
@@ -2382,7 +2382,7 @@ function MilesApp() {
             // consults these fields on the unit directly.
             protectedRegister: presenceFor(row.place_key, row.angle)?.protected ?? false,
             memorial: memorialFor(row.place_key, row.angle),
-            anniversary: dateFor(row.place_key, row.angle),
+            anniversary: datesFor(row.place_key, row.angle),
             generatedRating: generatedRatingForAudioPath(row.audio_path),
           });
         }
@@ -2469,7 +2469,7 @@ function MilesApp() {
               // the rating stamp (wovenMemberCandidates).
               protectedRegister: presenceFor(row.place_key, row.angle)?.protected ?? false,
               memorial: memorialFor(row.place_key, row.angle),
-              anniversary: dateFor(row.place_key, row.angle),
+              anniversary: datesFor(row.place_key, row.angle),
               generatedRating: generatedRatingForAudioPath(row.audio_path),
             });
           }

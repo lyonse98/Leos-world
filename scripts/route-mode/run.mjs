@@ -208,7 +208,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 492;
+const MIN_CHECKS = 495;
 
 let passed = 0;
 let failed = 0;
@@ -5395,7 +5395,7 @@ check('state gate (§13): blanking an audio row’s path removes exactly its ent
   assert.ok(text.includes('beta place'), 'the surviving audio row’s entry stands');
 });
 
-// ── On This Day (Dec 5, 2026) ─────────────────────────────
+// ── On This Day (Dec 5, 2026; registry expanded Dec 6) ────
 // The date layer: a generated registry (audio state only,
 // §13) + a preference at equal fit in the composer. The
 // generator fixtures pin the registry's gates; the composer
@@ -5423,13 +5423,17 @@ function otdGenFixture() {
   const kd = join(dir, 'key-dates.json');
   const exp = join(dir, 'export.json');
   const out = join(dir, 'storyDates.ts');
+  const idx = join(dir, 'date-index.json');
+  // Fixtures isolate themselves from the real gated index:
+  // an empty days map unless a check writes its own.
+  writeFileSync(idx, JSON.stringify({ meta: {}, days: {} }));
   const gen = join(repoRoot, 'scripts', 'route-mode', 'build-story-dates.mjs');
-  const run = () => execFileSync(process.execPath, [gen, kd, exp, out], { stdio: 'pipe' });
+  const run = () => execFileSync(process.execPath, [gen, kd, exp, out, idx], { stdio: 'pipe' });
   const row = (place_key, angle, audio_path) => ({
     place_key, angle, audio_path, place_name: place_key, lat: 32.7, lng: -117.25,
     story_text: 'x', persona_version: 'leo-v14', model: 'm', voice: 'Puck', created_at: '2026-01-01',
   });
-  return { dir, kd, exp, out, run, row };
+  return { dir, kd, exp, out, idx, run, row };
 }
 check('on this day generator: an audio-state telling is keyed; a text-state telling is excluded (the §13 gate)', () => {
   const f = otdGenFixture();
@@ -5467,14 +5471,52 @@ check('on this day generator: an ambiguous slug aborts (two tellings, one slug)'
   writeFileSync(f.kd, JSON.stringify({ 'alpha-place--origin': { day: 5, month: 6, year: 1901, label: 'Alpha opens' } }));
   assert.throws(() => f.run(), 'a slug resolving to two distinct tellings is ambiguous → abort');
 });
+check('on this day generator: the gated index keys an audio telling; the label falls back to the entry’s own record', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('gamma place', 'landmark_origin', 'library/gamma.wav')]));
+  writeFileSync(f.kd, JSON.stringify({}));
+  writeFileSync(f.idx, JSON.stringify({ meta: {}, days: { '06-05': [
+    { key: 'gamma-place--origin', title: 'Gamma Place', month: 6, day: 5, year: 1903, label: null, record: 'Gamma opens its gates.', source: 'article', mentions: 1 },
+  ] } }));
+  f.run();
+  const text = readFileSync(f.out, 'utf8');
+  assert.ok(text.includes('"gamma place|landmark_origin"'), 'the index entry keys its telling');
+  assert.ok(text.includes('Gamma opens its gates.'), 'the gated entry’s record stands as the label');
+});
+check('on this day generator: a gate-held index entry does NOT key (its flag governs presentation; the app asserts flatly)', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('delta place', 'landmark_origin', 'library/delta.wav')]));
+  writeFileSync(f.kd, JSON.stringify({}));
+  writeFileSync(f.idx, JSON.stringify({ meta: {}, days: { '03-05': [
+    { key: 'delta-place--origin', title: 'Delta Place', month: 3, day: 5, year: 1987, label: null, record: 'A contested day.', source: 'article', mentions: 1, gate_note: 'Two sources differ on the day.', gate_class: 'contested date' },
+  ] } }));
+  f.run();
+  const text = readFileSync(f.out, 'utf8');
+  assert.ok(!text.includes('delta place'), 'the gate-held entry is nowhere in the registry');
+});
+check('on this day generator: one telling keys several dates (the expansion’s list shape)', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('gamma place', 'landmark_origin', 'library/gamma.wav')]));
+  writeFileSync(f.kd, JSON.stringify({}));
+  writeFileSync(f.idx, JSON.stringify({ meta: {}, days: {
+    '06-05': [{ key: 'gamma-place--origin', title: 'Gamma Place', month: 6, day: 5, year: 1903, label: 'Gamma opens', record: 'x', source: 'article', mentions: 1 }],
+    '09-18': [{ key: 'gamma-place--origin', title: 'Gamma Place', month: 9, day: 18, year: 1911, label: 'Gamma expands', record: 'y', source: 'article', mentions: 1 }],
+  } }));
+  f.run();
+  const text = readFileSync(f.out, 'utf8');
+  assert.ok(text.includes('"gamma place|landmark_origin"'), 'the telling is keyed');
+  assert.ok(text.includes('month: 6, day: 5, year: 1903') && text.includes('month: 9, day: 18, year: 1911'),
+    'both of its gated dates stand in its list');
+});
 check('on this day generator: the committed registry regenerates byte-identically from its named inputs', () => {
   const f = otdGenFixture();
   execFileSync(process.execPath, [join(repoRoot, 'scripts', 'route-mode', 'build-story-dates.mjs'),
     join(repoRoot, '..', 'library-site', 'data', 'key-dates.json'),
-    join(repoRoot, '..', 'library-site', 'data', 'exports', 'shelf-export-2026-12-05-wave-h5-close.json'),
-    f.out], { stdio: 'pipe' });
+    join(repoRoot, '..', 'library-site', 'data', 'exports', 'shelf-export-2026-12-06-wave-i5-close.json'),
+    f.out,
+    join(repoRoot, '..', 'library-site', 'data', 'date-index.json')], { stdio: 'pipe' });
   assert.equal(readFileSync(f.out, 'utf8'), readFileSync(join(repoRoot, 'src', 'data', 'storyDates.ts'), 'utf8'),
-    'src/data/storyDates.ts is the pure function of the seed + the export of record');
+    'src/data/storyDates.ts is the pure function of the seed + the gated index + the export of record');
 });
 
 check('on this day: degradation — an other-day stamp changes nothing; the record reads empty', () => {

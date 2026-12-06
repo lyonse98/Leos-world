@@ -58,7 +58,7 @@ import {
 } from './taleLockout';
 import { memorialFor } from '../data/routeMemorial';
 import { dateFor } from '../data/storyDates';
-import { isAnniversaryOn, monthDayOf } from './onThisDay';
+import { monthDayOf } from './onThisDay';
 import { partnerApprovedAngleFor } from '../data/partners';
 import * as gemini from './gemini';
 import * as facts from './facts';
@@ -4724,7 +4724,7 @@ export class Tour {
     const datedEntry = this.libraryIndex.find(
       e =>
         eligibleEntry(e) &&
-        isAnniversaryOn(dateFor(e.place_key, e.angle), todayMd.month, todayMd.day),
+        dateFor(e.place_key, e.angle, todayMd.month, todayMd.day) !== null,
     );
     const entry =
       (partnerAngle !== null

@@ -26,9 +26,9 @@ import { isPortalTarget } from './housePortal';
 import { activePartners, partnerForUnit, PARTNERS, type Partner } from '../data/partners';
 import { profileRankOf, profileWeightMap } from './profileRank';
 import {
+  anniversaryOn,
   DATE_FILLER_CAP,
   dateRankOf,
-  isAnniversaryOn,
   monthDayOf,
   namedForServe,
   type MonthDay,
@@ -757,9 +757,13 @@ export interface LibraryUnit {
    * by the caller. The composer reads it as a preference at
    * equal fit (onThisDay.ts owns the doctrine); a telling
    * with no keyed date carries null/absent and is invisible
-   * to the date layer — most of the shelf, most days.
+   * to the date layer. Since the registry's expansion
+   * (Dec 6, 2026) the stamp is the telling's LIST of keyed
+   * dates — a telling whose record holds several dated
+   * happenings carries several anniversaries; a single
+   * StoryDate stamp (the pre-expansion shape) still reads.
    */
-  anniversary?: StoryDate | null;
+  anniversary?: StoryDate | readonly StoryDate[] | null;
   /**
    * Generated-rating stamp (audience coloring, Nov 5, 2026):
    * for a story the Coverage Guarantee generated and promoted
@@ -2370,7 +2374,7 @@ export function detectRouteThread(
       // itself (score, THREAD_MIN_SCORE) is untouched.
       dated:
         today !== undefined &&
-        members.some(u => isAnniversaryOn(u.anniversary, today.month, today.day)),
+        members.some(u => anniversaryOn(u.anniversary, today.month, today.day) !== null),
     }))
     .filter(t => t.score >= THREAD_MIN_SCORE)
     // Topics were picked and none of them qualify → no forced theme.
@@ -2669,7 +2673,7 @@ export function resolveThreadCandidates(args: {
   const dateMemberIds = new Set<string>();
   if (args.today) {
     for (const u of [...geoPool, ...wovenSupport]) {
-      if (isAnniversaryOn(u.anniversary, args.today.month, args.today.day)) dateMemberIds.add(u.id);
+      if (anniversaryOn(u.anniversary, args.today.month, args.today.day) !== null) dateMemberIds.add(u.id);
     }
   }
   const extensionIds = (topic: string | null, base: Set<string>): string[] => {
@@ -4909,8 +4913,9 @@ export function composeRoutePlan(
   // serves from this map (base identities; see the stamp).
   const todaysAnniversaries = new Map<string, StoryDate>();
   for (const u of units) {
-    if (isAnniversaryOn(u.anniversary, today.month, today.day)) {
-      todaysAnniversaries.set(u.id, u.anniversary);
+    const matched = anniversaryOn(u.anniversary, today.month, today.day);
+    if (matched !== null) {
+      todaysAnniversaries.set(u.id, matched);
     }
   }
   let silencesSeated = 0;

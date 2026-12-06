@@ -70,6 +70,7 @@ const extras = {
   routeMode: engine.routeMode,
   onThisDay: engine.onThisDay,
   dateFor: engine.dateFor,
+  datesFor: engine.datesFor,
   STORY_DATES: engine.STORY_DATES,
   liveSpend: engine.liveSpend,
   composeRoutePlan: engine.composeRoutePlan,

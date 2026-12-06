@@ -38,11 +38,14 @@
  * exactly as undated — a memorial-class anniversary telling
  * is never seated as light filler seasoning.
  *
- * DEGRADATION: with ~70 seed entries most days key nothing
- * at all. When no unit in a pool carries today's date, every
- * term below reads its neutral value and the composition is
- * arithmetically the pre-feature composition — no "no
- * anniversary today" state, no announcement, nothing owed.
+ * DEGRADATION: the registry (expanded Dec 6, 2026 from the
+ * library's gated date index) keys some telling somewhere
+ * in the corpus on most days of the year — but the layer
+ * acts per pool, not per calendar. When no unit in a pool
+ * carries today's date, every term below reads its neutral
+ * value and the composition is arithmetically the
+ * pre-feature composition — no "no anniversary today"
+ * state, no announcement, nothing owed.
  *
  * PARITY: the signal is the unit's anniversary stamp, baked
  * in by the caller from the registry (the memorialFor
@@ -110,6 +113,28 @@ export function isAnniversaryOn(
 }
 
 /**
+ * The keyed date on a unit's stamp that falls on the given
+ * month/day, or null. A stamp may carry ONE keyed date or
+ * the telling's whole LIST of keyed dates (the registry's
+ * expansion, Dec 6, 2026: a telling whose record holds
+ * several dated happenings carries several dates, and each
+ * is its own anniversary). Both shapes read the same way:
+ * the date that matches today, else nothing.
+ */
+export function anniversaryOn(
+  stamp: StoryDate | readonly StoryDate[] | null | undefined,
+  month: number,
+  day: number,
+): StoryDate | null {
+  if (stamp == null) return null;
+  if (Array.isArray(stamp)) {
+    return stamp.find(d => d.month === month && d.day === day) ?? null;
+  }
+  const single = stamp as StoryDate;
+  return single.month === month && single.day === day ? single : null;
+}
+
+/**
  * The selection-chain term (shape (c)): 0 for a unit whose
  * anniversary is today, 1 for everything else — undated
  * units and dated units on any other day alike. When no
@@ -117,10 +142,10 @@ export function isAnniversaryOn(
  * the chain is arithmetically the pre-feature chain.
  */
 export function dateRankOf(
-  unit: { anniversary?: StoryDate | null },
+  unit: { anniversary?: StoryDate | readonly StoryDate[] | null },
   today: MonthDay,
 ): 0 | 1 {
-  return isAnniversaryOn(unit.anniversary, today.month, today.day) ? 0 : 1;
+  return anniversaryOn(unit.anniversary, today.month, today.day) !== null ? 0 : 1;
 }
 
 /**
@@ -139,8 +164,8 @@ export function namedForServe(role: 'story' | 'filler'): boolean {
 /** The registry ids (place_key|angle) keyed to a month/day. */
 export function storyDateIdsOn(month: number, day: number): string[] {
   const out: string[] = [];
-  for (const [id, d] of Object.entries(STORY_DATES)) {
-    if (d.month === month && d.day === day) out.push(id);
+  for (const [id, dates] of Object.entries(STORY_DATES)) {
+    if (dates.some(d => d.month === month && d.day === day)) out.push(id);
   }
   return out;
 }
