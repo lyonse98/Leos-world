@@ -13,6 +13,7 @@ import { activePartners, partnerForPlaceName, PARTNERS, type Partner } from '../
 import { ROUTE_TAGS } from '../data/routeTags';
 import { matchInputs } from './profile';
 import { profileScoreBoost, profileWeightMap, type ProfileTopicWeight } from './profileRank';
+import { DATE_FREEFORM_BOOST_MAX, monthDayOf, placeKeysWithDateOn } from './onThisDay';
 import { houseImportanceFor } from '../data/houseImportance';
 import { isHousePlaceName } from './houseClass';
 import { findNamedArea } from '../services/namedAreas';
@@ -458,6 +459,7 @@ export async function discoverCandidates(center: GeoPoint, radiusM: number): Pro
   applyHouseDemotion(out);
   applyPartnerBoost(out);
   applyProfileBoost(out);
+  applyDateBoost(out);
   out.sort((a, b) => b.score - a.score);
   return out;
 }
@@ -635,6 +637,39 @@ export function applyProfileBoost(
   for (const c of candidates) {
     const boost = profileScoreBoost(candidateTopics(c), weights);
     if (boost > 0) c.score += boost;
+  }
+}
+
+/**
+ * On This Day in freeform discovery (Dec 5, 2026): the
+ * pool-preference touch — a candidate whose place holds a
+ * telling keyed to TODAY's anniversary earns a small,
+ * capped score boost (DATE_FREEFORM_BOOST_MAX, sized under
+ * the profile boost's discipline: under half the smallest
+ * structural step, so it swaps near-ties within a class and
+ * never promotes across one). This is also the opening
+ * rotation's seasoning: discovery runs from the tour's
+ * first cycle, so a dated place near the car stands
+ * earlier in the first ranking the tour serves from —
+ * subordinate to the forced first intro, which it never
+ * touches. On a day with nothing keyed (most days) the
+ * dated set is empty, the function returns before touching
+ * a score, and discovery is arithmetically today's.
+ */
+export function applyDateBoost(
+  candidates: Candidate[],
+  today: { month: number; day: number } = monthDayOf(Date.now()),
+): void {
+  const dated = placeKeysWithDateOn(today.month, today.day);
+  if (dated.size === 0) return;
+  for (const c of candidates) {
+    for (const name of [c.name, c.registry?.name]) {
+      if (!name) continue;
+      if (dated.has(writerPlaceKey(name)) || dated.has(name.toLowerCase().trim())) {
+        c.score += DATE_FREEFORM_BOOST_MAX;
+        break;
+      }
+    }
   }
 }
 

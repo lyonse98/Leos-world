@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, STORY_DATES } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -13931,5 +13931,115 @@ export async function runScenarios(Tour, extras) {
     check('a named text place answers from the shelf, from across the map',
       answer.shelfHit === true && answer.placeName === 'Text Tower', `${answer.path} ${answer.placeName ?? ''}`);
     check('and it answers as text only', answer.audio == null, JSON.stringify(answer.audio));
+  }
+
+  // ---------------------------------------------------------- LK-38 — On This Day (Dec 5, 2026)
+  // The date layer: a generated registry (src/data/storyDates —
+  // the library's key-dates seed resolved against the custody
+  // export of record, AUDIO state only under the §13 gate) and
+  // the policy module that reads it (src/core/onThisDay). One
+  // HISTORICAL layer: the date selects among produced tellings,
+  // generates nothing, and degrades silently — most days key
+  // nothing. The composer shapes (GPS preference, thread
+  // occasion, the filler seat, the caps) are pinned in the
+  // route harness; these suites pin the registry itself, the
+  // policy, the freeform boost, and one contested seat.
+
+  suite('LK-38 on this day: the registry keys the exact dated telling, audio state only');
+  {
+    check('the registry holds exactly 16 keyed tellings', Object.keys(STORY_DATES).length === 16,
+      `count=${Object.keys(STORY_DATES).length}`);
+    const cabrillo = dateFor('cabrillo national monument', 'landmark_origin');
+    check('Cabrillo: Sep 28, 1542, with the seed’s own label',
+      cabrillo !== null && cabrillo.month === 9 && cabrillo.day === 28 && cabrillo.year === 1542 &&
+        cabrillo.label === 'Cabrillo sails into the bay he names San Miguel',
+      JSON.stringify(cabrillo));
+    const del = dateFor('hotel del coronado', 'landmark_legends');
+    check('the Del’s legends telling: Nov 29, 1892',
+      del !== null && del.month === 11 && del.day === 29 && del.year === 1892, JSON.stringify(del));
+    check('a text-state telling is NOT keyed (sr-163’s origin is dated in the seed, text in the corpus)',
+      dateFor('sr-163', 'landmark_origin') === null);
+    check('an undated angle of a dated place is not keyed — the index keys the exact telling only',
+      dateFor('balboa park', 'landmark_event') === null);
+    check('an unknown telling carries no date', dateFor('no such place', 'landmark_origin') === null);
+  }
+
+  suite('LK-38 on this day: the policy — loudness, ranks, and the day reads');
+  {
+    check('loudness stands at the note’s lean: ground-only', onThisDay.ON_THIS_DAY_LOUDNESS === 'ground-only');
+    check('the filler cap is one per drive', onThisDay.DATE_FILLER_CAP === 1);
+    const md = onThisDay.monthDayOf(Date.parse('2026-09-28T19:00:00Z'));
+    check('monthDayOf reads the local calendar (Sep 28)', md.month === 9 && md.day === 28, JSON.stringify(md));
+    const d = { month: 9, day: 28, year: 1542, label: 'x' };
+    check('isAnniversaryOn: the day itself', onThisDay.isAnniversaryOn(d, 9, 28) === true);
+    check('isAnniversaryOn: the day after is not the day', onThisDay.isAnniversaryOn(d, 9, 29) === false);
+    check('isAnniversaryOn: no stamp, no anniversary', onThisDay.isAnniversaryOn(null, 9, 28) === false);
+    check('dateRankOf: 0 on the day, 1 off it, 1 unstamped',
+      onThisDay.dateRankOf({ anniversary: d }, { month: 9, day: 28 }) === 0 &&
+        onThisDay.dateRankOf({ anniversary: d }, { month: 9, day: 29 }) === 1 &&
+        onThisDay.dateRankOf({}, { month: 9, day: 28 }) === 1);
+    check('namedForServe under ground-only: story seats named, the filler seat quiet',
+      onThisDay.namedForServe('story') === true && onThisDay.namedForServe('filler') === false);
+    const july4 = onThisDay.storyDateIdsOn(7, 4).sort();
+    check('July 4 keys exactly two tellings (Crystal Pier, Wonderland Park)',
+      july4.length === 2 && july4.includes('crystal pier|landmark_origin') && july4.includes('wonderland park|landmark_origin'),
+      july4.join(';'));
+    check('placeKeysWithDateOn: Balboa Park on May 26; nothing on Jan 15',
+      onThisDay.placeKeysWithDateOn(5, 26).has('balboa park') && onThisDay.placeKeysWithDateOn(1, 15).size === 0);
+  }
+
+  suite('LK-38 on this day: the freeform boost swaps near-ties and nothing more');
+  {
+    const cand = (name, score) => ({ name, registry: null, score });
+    const pair = [cand('Balboa Park', 100), cand('Nowhere Special', 100)];
+    facts.applyDateBoost(pair, { month: 5, day: 26 });
+    check('a place holding today’s anniversary earns the capped boost',
+      pair[0].score === 100 + onThisDay.DATE_FREEFORM_BOOST_MAX, `score=${pair[0].score}`);
+    check('an undated place is untouched', pair[1].score === 100);
+    check('the cap is 8 — under half the 20-point structural step, like the profile boost',
+      onThisDay.DATE_FREEFORM_BOOST_MAX === 8);
+    const quiet = [cand('Balboa Park', 100)];
+    facts.applyDateBoost(quiet, { month: 1, day: 15 });
+    check('a day with nothing keyed changes no score (silent degradation)', quiet[0].score === 100);
+  }
+
+  suite('LK-38 on this day: one contested seat — the date is the last word before position');
+  {
+    const SITE = { lat: 32.7106, lng: -117.160751 };
+    const otdUnit = (id, placeKey, placeName, anniversary) => ({
+      id, placeKey, placeName, angle: 'landmark_origin', lat: SITE.lat, lng: SITE.lng,
+      durationSec: 150, topics: [], tone: 'warm', toneSecondary: null,
+      audioPath: `library/${placeKey}/landmark_origin.wav`, storyText: 'x'.repeat(400),
+      ...(anniversary ? { anniversary } : {}),
+    });
+    const alpha = () => otdUnit('alpha museum|landmark_origin', 'alpha museum', 'Alpha Museum', null);
+    const mango = stamp => otdUnit('mango museum|landmark_origin', 'mango museum', 'Mango Museum', stamp);
+    const otdPath = [{ lat: 32.7050, lng: SITE.lng }, { lat: 32.7160, lng: SITE.lng }];
+    const otdDest = { lat: 32.7160, lng: SITE.lng };
+    const otdInput = { destinationText: 'North End', arrivalTimeMs: null, tone: null, topics: [], audience: 'standard' };
+    const STAMP = { month: 9, day: 28, year: 1542, label: 'Cabrillo sails into the bay he names San Miguel' };
+    const seat = nowMs =>
+      composeRoutePlan([alpha(), mango(STAMP)], otdPath, otdDest, 'North End', otdInput, {
+        nowMs, heardKeys: new Set(), budgetSecOverride: 170, driveSec: null,
+      });
+    const onDay = seat(Date.parse('2026-09-28T19:00:00Z'));
+    const stories = onDay.items.filter(i => i.kind === 'story');
+    check('on the day: the dated telling takes the seat the baseline held',
+      stories.length === 1 && stories[0].id === 'mango museum|landmark_origin',
+      JSON.stringify(stories.map(i => i.id)));
+    check('the serve is stamped: story role, named at the ground, the seed’s label',
+      stories[0].onThisDay?.role === 'story' && stories[0].onThisDay?.named === true &&
+        stories[0].onThisDay?.year === 1542,
+      JSON.stringify(stories[0].onThisDay));
+    check('the plan record carries the day: keyedToday 1, the named unit filed',
+      onDay.onThisDay.keyedToday === 1 &&
+        JSON.stringify(onDay.onThisDay.namedUnitIds) === JSON.stringify(['mango museum|landmark_origin']),
+      JSON.stringify(onDay.onThisDay));
+    const offDay = seat(Date.parse('2026-09-29T19:00:00Z'));
+    const offStories = offDay.items.filter(i => i.kind === 'story');
+    check('off the day: the baseline seat, no stamp, an empty record',
+      offStories.length === 1 && offStories[0].id === 'alpha museum|landmark_origin' &&
+        offStories[0].onThisDay === undefined && offDay.onThisDay.keyedToday === 0,
+      JSON.stringify(offStories.map(i => i.id)));
   }
 }

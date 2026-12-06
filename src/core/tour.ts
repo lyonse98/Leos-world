@@ -57,6 +57,8 @@ import {
   TALE_STAMP_BAR,
 } from './taleLockout';
 import { memorialFor } from '../data/routeMemorial';
+import { dateFor } from '../data/storyDates';
+import { isAnniversaryOn, monthDayOf } from './onThisDay';
 import { partnerApprovedAngleFor } from '../data/partners';
 import * as gemini from './gemini';
 import * as facts from './facts';
@@ -4706,10 +4708,30 @@ export class Tour {
     // falls back to the ordinary find below. Null while the
     // registry is dormant, so the find is exactly today's.
     const partnerAngle = partnerApprovedAngleFor(key);
+    // On This Day (Dec 5, 2026): at a place whose shelf
+    // holds today's anniversary telling, the dated telling
+    // is the place's serve — the freeform form of the
+    // GPS-triggered preference (at the ground, on the
+    // date). It picks only among ELIGIBLE entries: heard
+    // exclusion, the tale lockout, the geo-fence and the
+    // version discipline have all already spoken in
+    // eligibleEntry, and the date re-opens none of them.
+    // It yields to the partner class above — a partner's
+    // approved telling is a commitment; the date is a
+    // preference. On a day with nothing keyed for this
+    // place the find is the pre-feature find.
+    const todayMd = monthDayOf(this.clock.now());
+    const datedEntry = this.libraryIndex.find(
+      e =>
+        eligibleEntry(e) &&
+        isAnniversaryOn(dateFor(e.place_key, e.angle), todayMd.month, todayMd.day),
+    );
     const entry =
       (partnerAngle !== null
         ? this.libraryIndex.find(e => eligibleEntry(e) && e.angle === partnerAngle)
-        : undefined) ?? this.libraryIndex.find(eligibleEntry);
+        : undefined) ??
+      datedEntry ??
+      this.libraryIndex.find(eligibleEntry);
     if (entry) {
       const item = await this.libraryItemForEntry(entry, candidate.tier1);
       if (item) return item;

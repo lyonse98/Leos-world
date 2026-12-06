@@ -10,6 +10,7 @@ export {
   applyHouseDemotion,
   applyPartnerBoost,
   applyProfileBoost,
+  applyDateBoost,
   candidateTopics,
   STORY_TYPES,
   SEAT_NEAR_TYPES,
@@ -18,6 +19,8 @@ export {
   HOUSE_SCORE_PENALTY_DEAD,
 } from '../../src/core/facts';
 export * as profileRank from '../../src/core/profileRank';
+export * as onThisDay from '../../src/core/onThisDay';
+export { dateFor, STORY_DATES } from '../../src/data/storyDates';
 export { isTier1HouseException } from '../../src/data/tier1HouseExceptions';
 export { composeRoutePlan } from '../../src/core/routeMode';
 export * as routeMode from '../../src/core/routeMode';

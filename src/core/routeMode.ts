@@ -25,6 +25,15 @@ import { houseRank, houseRankForPlaceKey, isHouseStory } from './houseClass';
 import { isPortalTarget } from './housePortal';
 import { activePartners, partnerForUnit, PARTNERS, type Partner } from '../data/partners';
 import { profileRankOf, profileWeightMap } from './profileRank';
+import {
+  DATE_FILLER_CAP,
+  dateRankOf,
+  isAnniversaryOn,
+  monthDayOf,
+  namedForServe,
+  type MonthDay,
+  type StoryDate,
+} from './onThisDay';
 import { SHORT_CUT_DURATION_SEC } from '../data/shortCuts';
 import { CORRIDOR_SEGMENTS, corridorSpansIntersect, type CorridorSegment } from '../data/corridors';
 
@@ -741,6 +750,16 @@ export interface LibraryUnit {
    * direction for an unclassified telling.
    */
   memorial?: boolean;
+  /**
+   * On This Day (Dec 5, 2026): the telling's keyed date from
+   * the generated date index (src/data/storyDates, keyed
+   * place_key|angle exactly like the memorial set), baked in
+   * by the caller. The composer reads it as a preference at
+   * equal fit (onThisDay.ts owns the doctrine); a telling
+   * with no keyed date carries null/absent and is invisible
+   * to the date layer — most of the shelf, most days.
+   */
+  anniversary?: StoryDate | null;
   /**
    * Generated-rating stamp (audience coloring, Nov 5, 2026):
    * for a story the Coverage Guarantee generated and promoted
@@ -1820,6 +1839,21 @@ export interface PlanItem {
   /** The plan's climax (addendum 4 + consolidation §4): the winner, marked in every mode. */
   climax?: boolean;
   /**
+   * On This Day (Dec 5, 2026): this story item is a keyed
+   * anniversary telling serving on its own date. `role`
+   * 'story' = it holds an ordinary story seat at its own
+   * ground (the GPS-triggered shape); 'filler' = it rides
+   * the silence-filler seat (shape (a)) — leftover room
+   * only, and excluded from the coverage accounting, so it
+   * never closes a coverage gap. `named` = the serve is
+   * named ("on this day…") under the loudness policy
+   * (onThisDay.ts: ON_THIS_DAY_LOUDNESS — named at the
+   * ground, quiet in the filler seat). Absent on every
+   * undated item and on every dated item serving on any
+   * other day.
+   */
+  onThisDay?: { year: number; label: string; named: boolean; role: 'story' | 'filler' };
+  /**
    * The off-route portal climax (consolidation §4): a story
    * from anywhere in the county that won the climax slot
    * outright. Windowless by design — it releases by sequence
@@ -1920,6 +1954,18 @@ export interface PlanItem {
    * toward it — a bridge is its pair's facts at honest length.
    */
   targetDurationSec?: number;
+}
+
+/** The composer's On This Day record (Dec 5, 2026) — see RoutePlan.onThisDay. */
+export interface OnThisDayPlanRecord {
+  /** The device-local date composed for, 'M-D'. */
+  dateKey: string;
+  /** Selectable pool units carrying this date (the layer's raw material in this build). */
+  keyedToday: number;
+  /** The silence-filler seat's unit id (shape (a)), or null when it did not fire. */
+  fillerUnitId: string | null;
+  /** Story item ids whose serves are named under the loudness policy. */
+  namedUnitIds: string[];
 }
 
 export interface RoutePlan {
@@ -2102,6 +2148,18 @@ export interface RoutePlan {
    */
   wovenMembers: WovenMembers;
   /**
+   * On This Day (Dec 5, 2026): the composer's date record —
+   * the device-local date the plan was composed for, how
+   * many selectable pool units carried that date, the
+   * filler seat's unit when shape (a) fired, and the story
+   * items whose serves are named under the loudness policy.
+   * Always present (never null) so telemetry has one shape;
+   * on a day with no keyed material in the pool it reads
+   * keyedToday 0 with empty seats — the layer degraded
+   * silently, exactly as designed.
+   */
+  onThisDay: OnThisDayPlanRecord;
+  /**
    * The duo pass's episode state (v16.2 Slice 9): set ONLY by
    * applyDuoToPlan (duo.ts) when the duo actually spoke in
    * this episode — claims, the corrections tally (and Miles'
@@ -2282,6 +2340,7 @@ export function detectRouteThread(
   candidates: LibraryUnit[],
   userTopics: string[],
   indexSupport?: ReadonlyMap<string, number>,
+  today?: MonthDay,
 ): RouteThread | null {
   const byTopic = new Map<string, LibraryUnit[]>();
   for (const u of candidates) {
@@ -2305,6 +2364,13 @@ export function detectRouteThread(
       topic,
       memberIds: members.map(u => u.id),
       score: members.length + (indexSupport?.get(topic) ?? 0),
+      // On This Day (Dec 5, 2026): a topic whose cast carries
+      // today's anniversary has an occasion. The flag only
+      // orders qualifying topics (below) — qualification
+      // itself (score, THREAD_MIN_SCORE) is untouched.
+      dated:
+        today !== undefined &&
+        members.some(u => isAnniversaryOn(u.anniversary, today.month, today.day)),
     }))
     .filter(t => t.score >= THREAD_MIN_SCORE)
     // Topics were picked and none of them qualify → no forced theme.
@@ -2318,6 +2384,9 @@ export function detectRouteThread(
     (a, b) =>
       userRank(a.topic) - userRank(b.topic) ||
       b.score - a.score ||
+      // The date term: after score, before the name tiebreak —
+      // an occasioned topic wins a tie, never a qualification.
+      (b.dated ? 1 : 0) - (a.dated ? 1 : 0) ||
       (a.topic < b.topic ? -1 : a.topic > b.topic ? 1 : 0),
   );
   const winner = qualifying[0];
@@ -2489,6 +2558,16 @@ export interface ThreadCandidate {
   cooled: boolean;
   /** Index into the full drive-record list of this identity's most recent headline (Infinity = never). */
   lastHeadlineIndex: number;
+  /**
+   * On This Day (Dec 5, 2026): the candidate's cast carries
+   * a telling whose keyed anniversary is today — the date
+   * gives the thread an occasion (it may join or crown, it
+   * never qualifies: score and the ≥3 floor are untouched,
+   * and the cooldown still demotes a cooled dated candidate
+   * at default selection). False everywhere when the caller
+   * supplies no date.
+   */
+  dated: boolean;
 }
 
 /** The candidate set + the detection default (an index into candidates, -1 when none qualify). */
@@ -2564,6 +2643,8 @@ export function resolveThreadCandidates(args: {
   destinationPlaceKey?: string | null;
   indexSupport?: ReadonlyMap<string, number>;
   driveRecords?: RouteDriveRecord[];
+  /** On This Day (Dec 5, 2026): today's month/day, for the candidates' `dated` flag. Absent = no date layer. */
+  today?: MonthDay;
 }): ThreadResolution {
   const { geoPool, wovenSupport, path, destination } = args;
   const origin = path[0] ?? destination;
@@ -2578,6 +2659,19 @@ export function resolveThreadCandidates(args: {
   };
   for (const u of geoPool) indexInto(geoByTopic, u);
   for (const u of wovenSupport) indexInto(wovenByTopic, u);
+  // On This Day (Dec 5, 2026): the ids of units whose keyed
+  // anniversary is today — a candidate whose cast carries
+  // one is `dated` (stamped where cooled is stamped, below,
+  // and ordered by the menu sort's date term). The date
+  // never qualifies a candidate and never lifts a cooldown:
+  // the default below still scans for the first FRESH
+  // candidate in sorted order.
+  const dateMemberIds = new Set<string>();
+  if (args.today) {
+    for (const u of [...geoPool, ...wovenSupport]) {
+      if (isAnniversaryOn(u.anniversary, args.today.month, args.today.day)) dateMemberIds.add(u.id);
+    }
+  }
   const extensionIds = (topic: string | null, base: Set<string>): string[] => {
     const ids = new Set(base);
     if (topic !== null) {
@@ -2586,7 +2680,7 @@ export function resolveThreadCandidates(args: {
     return [...ids];
   };
 
-  const raw: Omit<ThreadCandidate, 'cooled' | 'lastHeadlineIndex'>[] = [];
+  const raw: Omit<ThreadCandidate, 'cooled' | 'lastHeadlineIndex' | 'dated'>[] = [];
 
   // (i) Destination anchor: the selectable cast inside the
   // destination circle (plus the destination place's own
@@ -2769,7 +2863,7 @@ export function resolveThreadCandidates(args: {
   // this (the caller applies candidates, not the default,
   // when the listener chooses).
   const records = args.driveRecords ?? [];
-  const matches = (c: Omit<ThreadCandidate, 'cooled' | 'lastHeadlineIndex'>, r: RouteDriveRecord): boolean =>
+  const matches = (c: Omit<ThreadCandidate, 'cooled' | 'lastHeadlineIndex' | 'dated'>, r: RouteDriveRecord): boolean =>
     (r.anchorKey != null && r.anchorKey === c.key) ||
     (r.threadTopic !== null && (r.threadTopic === c.topic || r.threadTopic === c.label));
   const candidates: ThreadCandidate[] = raw.map(c => {
@@ -2780,13 +2874,22 @@ export function resolveThreadCandidates(args: {
         break;
       }
     }
-    return { ...c, cooled: lastHeadlineIndex < THREAD_COOLDOWN_DRIVES, lastHeadlineIndex };
+    return {
+      ...c,
+      cooled: lastHeadlineIndex < THREAD_COOLDOWN_DRIVES,
+      lastHeadlineIndex,
+      dated: c.memberIds.some(id => dateMemberIds.has(id)),
+    };
   });
   // Menu order: class order, then ranking support, then label.
   candidates.sort(
     (a, b) =>
       THREAD_CLASS_ORDER.indexOf(a.kind) - THREAD_CLASS_ORDER.indexOf(b.kind) ||
       b.score - a.score ||
+      // The date term (Dec 5, 2026): after score, before the
+      // label tiebreak — an occasioned candidate wins a tie
+      // inside its class, nothing more.
+      (b.dated ? 1 : 0) - (a.dated ? 1 : 0) ||
       (a.label < b.label ? -1 : a.label > b.label ? 1 : 0) ||
       (a.key < b.key ? -1 : 1),
   );
@@ -3421,6 +3524,12 @@ export function composeRoutePlan(
   //     The plan files the menu record of what was offered,
   //     so capture can read the detection's own menu even
   //     when no listener was ever asked.
+  // On This Day (Dec 5, 2026): the build's date, read off
+  // the composer's own clock in the driver's local calendar.
+  // Every date term below is a preference at equal fit; when
+  // no pool unit carries this date they all read neutral and
+  // the build is arithmetically the pre-feature build.
+  const today = monthDayOf(opts.nowMs);
   const resolveArgs = {
     geoPool: geoAll,
     wovenSupport,
@@ -3429,6 +3538,7 @@ export function composeRoutePlan(
     destinationPlaceKey: opts.destinationPlaceKey ?? null,
     indexSupport: opts.wovenIndexSupport,
     driveRecords: opts.driveRecords,
+    today,
   };
   let thread: RouteThread | null;
   let threadMenu: ThreadMenuRecord | null;
@@ -3442,7 +3552,7 @@ export function composeRoutePlan(
       thread = null;
     }
   } else if (input.topics.length > 0) {
-    thread = detectRouteThread([...pool, ...wovenSupport], input.topics, opts.wovenIndexSupport);
+    thread = detectRouteThread([...pool, ...wovenSupport], input.topics, opts.wovenIndexSupport, today);
     threadMenu = null;
   } else {
     const resolution = resolveThreadCandidates(resolveArgs);
@@ -3586,6 +3696,16 @@ export function composeRoutePlan(
   const profileWeights = profileWeightMap(opts.profileTopics);
   const profileRank = (u: LibraryUnit): number => profileRankOf(u.topics, profileWeights);
   const threadRank = (u: LibraryUnit): number => (threadMemberIds.has(u.id) ? 0 : 1);
+  // On This Day (Dec 5, 2026): the GPS-triggered shape as a
+  // rank term — at its own ground on its own date, the
+  // anniversary telling outranks an undated telling of EQUAL
+  // fit. The term sits last in the selection chain, directly
+  // above raw position (prog): every structural and taste
+  // term outranks it, and below the thread rung in the
+  // climax chain it argues without re-opening thread
+  // selection. Parity: no dated unit in the pool → every
+  // unit reads 1 → the chains are today's chains.
+  const dateRank = (u: LibraryUnit): number => dateRankOf(u, today);
   // House demotion (field fix F1, Nov 12, 2026): the house /
   // architecture class sorts below everything else it competes
   // with — Erik's ruling after the Nov 12 drive chained four
@@ -3602,6 +3722,7 @@ export function composeRoutePlan(
     profileRank(a) - profileRank(b) ||
     threadRank(a) - threadRank(b) ||
     angleClassRank(a.angle) - angleClassRank(b.angle) ||
+    dateRank(a) - dateRank(b) ||
     prog(a) - prog(b);
 
   // Fair selection: round-robin across progress deciles. An
@@ -3881,7 +4002,13 @@ export function composeRoutePlan(
         houseRank(a) - houseRank(b) ||
         toneRank(a) - toneRank(b) ||
         profileRank(a) - profileRank(b) ||
-        threadRank(a) - threadRank(b);
+        threadRank(a) - threadRank(b) ||
+        // The date argues for the close (Dec 5, 2026): inside
+        // the head chain, below the thread rung — an argument
+        // within the standing weight, never an override; the
+        // scarcity band and raw length still decide below it,
+        // and the Decision-5 re-anchor contest is untouched.
+        dateRank(a) - dateRank(b);
       if (head !== 0) return head;
       // The scarcity band: weights within ~10% of each other
       // are near-equal, and remaining alternatives decide
@@ -4319,6 +4446,153 @@ export function composeRoutePlan(
     }
   }
 
+  // On This Day, shape (a) — the silence-filler seat
+  // (Dec 5, 2026): an anniversary telling that is in the
+  // selectable pool but did NOT win a story seat may ride
+  // the plan's leftover room as seasoning, in route order
+  // at its own ground. The seat is fenced on every side:
+  //   · at most DATE_FILLER_CAP per plan (one per drive);
+  //   · a STRICT budget fit — the telling must fit inside
+  //     the leftover (total + duration ≤ budget), never the
+  //     sweep's 1.5× allowance, and with no finite budget
+  //     there is no leftover to ride, so the seat stays shut;
+  //   · never a chosen story, never a second telling of a
+  //     chosen place, never past the story cap;
+  //   · never a memorial-class telling (the memorial
+  //     register governs dated ground exactly as undated —
+  //     a disaster's anniversary is memorial material or
+  //     not told, never light seasoning) and never a house
+  //     (portal-or-nothing admits no second door);
+  //   · never at any chosen story's expense: the seat is
+  //     tried against the composer's own serial doom model
+  //     and refused if seating it would newly doom ANY
+  //     entry, itself included;
+  //   · never at the thread's expense: if the plan's
+  //     silence could seat its largest member candidate,
+  //     it still can after the filler seats (member room
+  //     is measured, not assumed);
+  //   · and it is excluded from the coverage accounting
+  //     (geoCoverageOfItems skips its span): the Coverage
+  //     Guarantee behaves as if it weren't there — the
+  //     leftover IS the quiet moment the filler class
+  //     exists to season, and a date fact never closes a
+  //     coverage gap.
+  // The entry is a plain sequence entry: the standing
+  // version pass below may swap it to its short cut like
+  // any other seat (density sets the cut — the swap only
+  // shrinks sounding time, so the budget and doom proofs
+  // above, priced at full length, stand). The item stamp
+  // follows the entry's BASE identity, so a swapped serve
+  // still carries its date. With no dated unit in the pool
+  // the candidate list is empty and the sequence passes
+  // through untouched.
+  let dateFillerUnitId: string | null = null;
+  const keyedToday = pool.reduce((n, u) => n + (dateRank(u) === 0 ? 1 : 0), 0);
+  // The seat seasons a composed plan; it never constitutes
+  // one — with no chosen story standing in the sequence
+  // (every seat removed downstream, the degenerate corner)
+  // there is nothing to season, and the seat stays shut.
+  const composedStories = sequence.reduce((n, e) => n + (e.unit.angle !== 'filler_hosted' ? 1 : 0), 0);
+  if (DATE_FILLER_CAP > 0 && keyedToday > 0 && composedStories > 0 && Number.isFinite(budgetSec)) {
+    const seqSpans = (seq: SeqEntry[]): { start: number; end: number }[] => {
+      const out: { start: number; end: number }[] = [];
+      for (const e of seq) {
+        const u = e.unit;
+        if (e.portal === true || e.portalClimax === true || u.angle === 'filler_hosted') {
+          const anchor =
+            e.portalClimax === true
+              ? Math.min(0.98, Math.max(CLIMAX_ZONE_START, 1 - u.durationSec / driveDur))
+              : prog(u);
+          const start = anchor * driveDur;
+          out.push({ start, end: start + u.durationSec });
+        } else {
+          const anchor =
+            climaxUnitId !== null && u.id === climaxUnitId && climaxSequenced && climaxAnchor !== null
+              ? climaxAnchor
+              : prog(u);
+          const win = storyWindow(anchor, u.durationSec, driveDur);
+          out.push({ start: win.release * driveDur, end: win.expire * driveDur });
+        }
+      }
+      return out.sort((a, b) => a.start - b.start);
+    };
+    const largestSilentSpan = (seq: SeqEntry[]): number => {
+      let cursor = 0;
+      let best = 0;
+      for (const s of seqSpans(seq)) {
+        if (s.start > cursor) best = Math.max(best, s.start - cursor);
+        cursor = Math.max(cursor, s.end);
+      }
+      return Math.max(best, driveDur - cursor);
+    };
+    // The largest member the seating pass could be asked to
+    // seat (unheard woven support); 0 when there is none, in
+    // which case the thread's room is not in play.
+    const memberRoom = wovenSupport
+      .filter(u => !opts.heardKeys.has(u.id))
+      .reduce((m, u) => Math.max(m, u.durationSec), 0);
+    const memberRoomBefore = memberRoom > 0 ? largestSilentSpan(sequence) : 0;
+    const candidates = pool
+      .filter(
+        u =>
+          dateRank(u) === 0 &&
+          !chosenIds.has(u.id) &&
+          !chosenPlaces.has(u.placeKey) &&
+          !u.memorial &&
+          !isHouseStory(u),
+      )
+      .sort((a, b) => prog(a) - prog(b) || byRank(a, b));
+    for (const u of candidates) {
+      if (dateFillerUnitId !== null) break; // the cap: one per drive
+      if (composedStories >= maxStories) break;
+      if (total + u.durationSec > budgetSec) continue; // strict fit into the leftover only
+      // Route-order seat: before the first story entry past
+      // its ground, never past the climax or the portal
+      // climax (the close is the close), and ahead of the
+      // hosted-filler spackle when it would otherwise land
+      // last.
+      let insertAt = -1;
+      let spackleAt = -1;
+      for (let i = 0; i < sequence.length; i++) {
+        const e = sequence[i];
+        if (e.unit.angle === 'filler_hosted') {
+          if (spackleAt === -1) spackleAt = i;
+          continue;
+        }
+        if (
+          e.portalClimax === true ||
+          (climaxUnitId !== null && e.unit.id === climaxUnitId) ||
+          prog(e.unit) > prog(u)
+        ) {
+          insertAt = i;
+          break;
+        }
+      }
+      if (insertAt === -1) insertAt = spackleAt === -1 ? sequence.length : spackleAt;
+      const candidateSeq = [...sequence];
+      candidateSeq.splice(insertAt, 0, { unit: u });
+      // Doom try-and-verify: the seat is refused if it newly
+      // dooms any entry under the composer's own model.
+      const doomBefore = serialDoom(sequence);
+      let newlyDoomed = false;
+      for (const id of serialDoom(candidateSeq)) {
+        if (!doomBefore.has(id)) {
+          newlyDoomed = true;
+          break;
+        }
+      }
+      if (newlyDoomed) continue;
+      // Member room: the filler never takes the silence the
+      // thread's largest member needs.
+      if (memberRoom > 0 && memberRoomBefore >= memberRoom && largestSilentSpan(candidateSeq) < memberRoom) {
+        continue;
+      }
+      sequence.splice(insertAt, 0, { unit: u });
+      total += u.durationSec;
+      dateFillerUnitId = u.id;
+    }
+  }
+
   // The settle-time doom set the promise discipline reads:
   // computed once, after every repair, over the final
   // sequence. entryProtected is the per-entry predicate —
@@ -4630,6 +4904,15 @@ export function composeRoutePlan(
   // never back-to-back, at most 3 per tour. The beat is a queue
   // item, not an absence: the runner plays it as occupied time
   // over the ambience bed.
+  // On This Day (Dec 5, 2026): today's anniversary tellings
+  // among the build's units, by id — the item loop stamps
+  // serves from this map (base identities; see the stamp).
+  const todaysAnniversaries = new Map<string, StoryDate>();
+  for (const u of units) {
+    if (isAnniversaryOn(u.anniversary, today.month, today.day)) {
+      todaysAnniversaries.set(u.id, u.anniversary);
+    }
+  }
   let silencesSeated = 0;
   sequence.forEach((entry, i) => {
     const u = entry.unit;
@@ -4692,6 +4975,20 @@ export function composeRoutePlan(
       });
     }
     const isFiller = u.angle === 'filler_hosted';
+    // On This Day (Dec 5, 2026): the anniversary serve stamp —
+    // the keyed date (year + the seed's own label) and whether
+    // the serve is named under the loudness policy (named at
+    // the ground; the filler seat quiet). Read off the entry's
+    // BASE identity: a short-cut swap replaces the entry's
+    // unit with the cut row (whose own stamp is null — the
+    // registry keys the base angle), and the serve is still
+    // the dated telling. Undated units and dated units
+    // serving on any other day carry no stamp.
+    const annDate: StoryDate | null = !isFiller
+      ? (todaysAnniversaries.get(entry.baseUnitId ?? u.id) ?? null)
+      : null;
+    const annRole: 'story' | 'filler' =
+      dateFillerUnitId !== null && (entry.baseUnitId ?? u.id) === dateFillerUnitId ? 'filler' : 'story';
     // The climax flag marks the winner in every mode (the
     // manifest, the wrap-up and telemetry read it); the
     // re-anchor applies only when sequencing actually moved it.
@@ -4721,6 +5018,16 @@ export function composeRoutePlan(
       ...(entry.portalClimax ? { portalClimax: true } : {}),
       ...(!isFiller && lateTwinMaterial.get(entry) ? { lateTwin: lateTwinMaterial.get(entry) } : {}),
       ...(entry.shortCut ? { shortCut: true, versionOf: entry.baseUnitId } : {}),
+      ...(annDate
+        ? {
+            onThisDay: {
+              year: annDate.year,
+              label: annDate.label,
+              named: namedForServe(annRole),
+              role: annRole,
+            },
+          }
+        : {}),
     });
     // Planned silence seating (Nov 11, 2026): directly after
     // the story whose seam it is, ahead of any reaction tissue.
@@ -4901,6 +5208,14 @@ export function composeRoutePlan(
     // the post-guarantee pass (seatWovenMembers), so a freshly
     // composed plan carries the empty record.
     wovenMembers: { count: 0, topics: [], unitIds: [] },
+    // On This Day (Dec 5, 2026): the date record — always
+    // present, so the decisions telemetry has one shape.
+    onThisDay: {
+      dateKey: `${today.month}-${today.day}`,
+      keyedToday,
+      fillerUnitId: dateFillerUnitId,
+      namedUnitIds: items.filter(it => it.onThisDay?.named).map(it => it.id),
+    },
   };
 }
 
@@ -4956,7 +5271,10 @@ export interface ThreadCarried {
  * geo stories, portal hops and the portal climax, hosted
  * fillers, and the Coverage Guarantee's fills all count
  * (they are the road's own material); members never do
- * (they are what the floor measures the NEED for). The
+ * (they are what the floor measures the NEED for). One
+ * exception (Dec 5, 2026): the On This Day date-filler
+ * seat's span does not count — a date fact never closes a
+ * coverage gap. The
  * standing interval model throughout: windowed stories
  * sound across their windows, windowless ones at their
  * anchors.
@@ -4967,6 +5285,12 @@ function geoCoverageOfItems(items: PlanItem[], driveSec: number): number {
   let cursor = 0;
   for (const span of soundingSpans(items, driveSec)) {
     if (span.item.woven) continue;
+    // On This Day (Dec 5, 2026): the date-filler seat never
+    // counts as coverage — the Coverage Guarantee (and the
+    // thread-carried floor measured from this fraction)
+    // behaves as if the seasoning weren't there. A date
+    // fact never closes a coverage gap.
+    if (span.item.onThisDay?.role === 'filler') continue;
     if (span.end <= cursor) continue;
     covered += span.end - Math.max(span.start, cursor);
     cursor = Math.max(cursor, span.end);

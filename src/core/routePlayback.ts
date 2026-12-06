@@ -1973,6 +1973,20 @@ export class RoutePlanRunner {
           count: plan.wovenMembers?.count ?? 0,
           topics: plan.wovenMembers?.topics ?? [],
         },
+        // On This Day (Dec 5, 2026): the composer's date
+        // record — the date composed for, how many selectable
+        // pool units carried it, the filler seat's unit when
+        // shape (a) fired, and the serves named under the
+        // loudness policy. Null on plans assembled outside a
+        // build (grader worlds).
+        on_this_day: plan.onThisDay
+          ? {
+              date_key: plan.onThisDay.dateKey,
+              keyed_today: plan.onThisDay.keyedToday,
+              filler_unit_id: plan.onThisDay.fillerUnitId,
+              named_unit_ids: plan.onThisDay.namedUnitIds,
+            }
+          : null,
         // Thread-carried episodes (Nov 4, 2026): the
         // staging's assessment of the guaranteed plan —
         // whether the mode engaged, the geo-anchored

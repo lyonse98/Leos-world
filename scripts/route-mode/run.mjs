@@ -208,7 +208,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 470;
+const MIN_CHECKS = 492;
 
 let passed = 0;
 let failed = 0;
@@ -5393,6 +5393,292 @@ check('state gate (§13): blanking an audio row’s path removes exactly its ent
   const text = readFileSync(out, 'utf8');
   assert.ok(!text.includes('alpha place'), 'the blanked row’s entry is gone');
   assert.ok(text.includes('beta place'), 'the surviving audio row’s entry stands');
+});
+
+// ── On This Day (Dec 5, 2026) ─────────────────────────────
+// The date layer: a generated registry (audio state only,
+// §13) + a preference at equal fit in the composer. The
+// generator fixtures pin the registry's gates; the composer
+// fixtures pin the three shapes (GPS preference, thread
+// occasion, the silence-filler seat), the caps, and the
+// silent degradation. Synthetic anniversary stamps on the
+// fixture units throughout — the registry's own contents
+// are pinned by the byte-identical regen check and the
+// fresh-verify LK-38 suites.
+const SEP28 = Date.parse('2026-09-28T19:00:00Z'); // Sep 28 in UTC and in San Diego
+const SEP29 = Date.parse('2026-09-29T19:00:00Z');
+const ANNIV = { month: 9, day: 28, year: 1900, label: 'Fixture Day' };
+const otdInput = { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] };
+const otdStories = p => p.items.filter(i => i.kind === 'story');
+// A DENSE path: progressAlongPath reads the nearest segment's
+// midpoint, so a sparse 3-point path snaps every unit to .25
+// or .75 and the fairness buckets collapse — the composer's
+// own fixtures use dense paths for the same reason.
+const otdPath = [];
+for (let i = 0; i <= 100; i++) otdPath.push({ lat: 32.7 + i * 0.002, lng: -117.25 });
+const otdDest = { lat: 32.9, lng: -117.25 };
+
+function otdGenFixture() {
+  const dir = mkdtempSync(join(tmpdir(), 'otd-gen-'));
+  const kd = join(dir, 'key-dates.json');
+  const exp = join(dir, 'export.json');
+  const out = join(dir, 'storyDates.ts');
+  const gen = join(repoRoot, 'scripts', 'route-mode', 'build-story-dates.mjs');
+  const run = () => execFileSync(process.execPath, [gen, kd, exp, out], { stdio: 'pipe' });
+  const row = (place_key, angle, audio_path) => ({
+    place_key, angle, audio_path, place_name: place_key, lat: 32.7, lng: -117.25,
+    story_text: 'x', persona_version: 'leo-v14', model: 'm', voice: 'Puck', created_at: '2026-01-01',
+  });
+  return { dir, kd, exp, out, run, row };
+}
+check('on this day generator: an audio-state telling is keyed; a text-state telling is excluded (the §13 gate)', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('alpha place', 'landmark_origin', 'library/alpha.wav'), f.row('beta place', 'landmark_origin', '')]));
+  writeFileSync(f.kd, JSON.stringify({
+    'alpha-place--origin': { day: 5, month: 6, year: 1901, label: 'Alpha opens' },
+    'beta-place--origin': { day: 6, month: 6, year: 1902, label: 'Beta opens' },
+  }));
+  f.run();
+  const text = readFileSync(f.out, 'utf8');
+  assert.ok(text.includes('"alpha place|landmark_origin"'), 'the audio telling is keyed');
+  assert.ok(!text.includes('beta place'), 'the text-state telling is nowhere in the registry');
+});
+check('on this day generator: an unresolved seed slug aborts (fail-closed)', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('alpha place', 'landmark_origin', 'library/alpha.wav')]));
+  writeFileSync(f.kd, JSON.stringify({ 'ghost-place--origin': { day: 5, month: 6, year: 1901, label: 'Ghost' } }));
+  assert.throws(() => f.run(), 'seed and corpus disagree → the build aborts, never a silent skip');
+});
+check('on this day generator: a D4-keyed entry aborts — a D4 date never exists in the index', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('santana high school', 'landmark_origin', 'library/s.wav')]));
+  writeFileSync(f.kd, JSON.stringify({ 'santana-high-school--origin': { day: 5, month: 3, year: 2001, label: 'Fixture' } }));
+  assert.throws(() => f.run(), 'the D4 screen aborts the build for desk review');
+});
+check('on this day generator: an impossible date aborts (a date in the index is a claim)', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('alpha place', 'landmark_origin', 'library/alpha.wav')]));
+  writeFileSync(f.kd, JSON.stringify({ 'alpha-place--origin': { day: 30, month: 2, year: 1901, label: 'Never happened' } }));
+  assert.throws(() => f.run(), 'February 30th does not key');
+});
+check('on this day generator: an ambiguous slug aborts (two tellings, one slug)', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([f.row('alpha place', 'landmark_origin', 'library/a.wav'), f.row('alpha. place', 'landmark_origin', 'library/b.wav')]));
+  writeFileSync(f.kd, JSON.stringify({ 'alpha-place--origin': { day: 5, month: 6, year: 1901, label: 'Alpha opens' } }));
+  assert.throws(() => f.run(), 'a slug resolving to two distinct tellings is ambiguous → abort');
+});
+check('on this day generator: the committed registry regenerates byte-identically from its named inputs', () => {
+  const f = otdGenFixture();
+  execFileSync(process.execPath, [join(repoRoot, 'scripts', 'route-mode', 'build-story-dates.mjs'),
+    join(repoRoot, '..', 'library-site', 'data', 'key-dates.json'),
+    join(repoRoot, '..', 'library-site', 'data', 'exports', 'shelf-export-2026-12-05-wave-h5-close.json'),
+    f.out], { stdio: 'pipe' });
+  assert.equal(readFileSync(f.out, 'utf8'), readFileSync(join(repoRoot, 'src', 'data', 'storyDates.ts'), 'utf8'),
+    'src/data/storyDates.ts is the pure function of the seed + the export of record');
+});
+
+check('on this day: degradation — an other-day stamp changes nothing; the record reads empty', () => {
+  const world = stamp => [
+    unit('a|landmark_origin', 32.71),
+    unit('b|landmark_origin', 32.75, stamp ? { anniversary: ANNIV } : {}),
+    unit('c|landmark_origin', 32.85),
+  ];
+  const opts = { nowMs: SEP29, heardKeys: new Set(), budgetSecOverride: 100000, driveSec: 1500 };
+  const bare = rm.composeRoutePlan(world(false), otdPath, otdDest, 'Dest', otdInput, opts);
+  const otherDay = rm.composeRoutePlan(world(true), otdPath, otdDest, 'Dest', otdInput, opts);
+  assert.deepEqual(otdStories(otherDay).map(i => i.id), otdStories(bare).map(i => i.id), 'identical seats');
+  assert.ok(otherDay.items.every(i => i.onThisDay === undefined), 'no stamps on an other-day serve');
+  assert.equal(otherDay.onThisDay.keyedToday, 0);
+  assert.equal(otherDay.onThisDay.fillerUnitId, null);
+  assert.deepEqual(otherDay.onThisDay.namedUnitIds, []);
+});
+check('on this day: GPS shape — at equal fit the dated telling takes the contested seat, named at the ground', () => {
+  const units = [
+    unit('plain|landmark_origin', 32.75),
+    unit('dated|landmark_origin', 32.75, { anniversary: ANNIV }),
+  ];
+  const plan = rm.composeRoutePlan(units, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 130, driveSec: 1200 });
+  assert.deepEqual(otdStories(plan).map(i => i.id), ['dated|landmark_origin'], 'the date is the last word before position');
+  const item = otdStories(plan)[0];
+  assert.equal(item.onThisDay.role, 'story');
+  assert.equal(item.onThisDay.named, true, 'ground-only loudness: a story seat at its ground is named');
+  assert.equal(item.onThisDay.year, 1900);
+  assert.equal(plan.onThisDay.keyedToday, 1);
+  assert.deepEqual(plan.onThisDay.namedUnitIds, ['dated|landmark_origin']);
+});
+check('on this day: GPS control — the same pair on any other day seats the baseline', () => {
+  const units = [
+    unit('plain|landmark_origin', 32.75),
+    unit('dated|landmark_origin', 32.75, { anniversary: ANNIV }),
+  ];
+  const plan = rm.composeRoutePlan(units, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP29, heardKeys: new Set(), budgetSecOverride: 130, driveSec: 1200 });
+  assert.deepEqual(otdStories(plan).map(i => i.id), ['plain|landmark_origin']);
+  assert.ok(plan.items.every(i => i.onThisDay === undefined), 'no stamp off the date');
+});
+check('on this day: equal fit only — a stronger class still beats the date', () => {
+  const units = [
+    unit('dated|corridor', 32.75, { anniversary: ANNIV, angle: 'corridor' }),
+    unit('plain|landmark_origin', 32.75),
+  ];
+  const plan = rm.composeRoutePlan(units, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 130, driveSec: 1200 });
+  assert.deepEqual(otdStories(plan).map(i => i.id), ['plain|landmark_origin'],
+    'angle class outranks the date term — the date never promotes across a class boundary');
+});
+check('on this day: the climax argument — the dated candidate wins the close at head-chain weight', () => {
+  const units = [
+    unit('open|landmark_origin', 32.71),
+    unit('long|landmark_origin', 32.86, { durationSec: 200 }),
+    unit('dated|landmark_origin', 32.88, { durationSec: 190, anniversary: ANNIV }),
+  ];
+  const plan = rm.composeRoutePlan(units, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 100000, driveSec: 2400 });
+  assert.equal(plan.climaxUnitId, 'dated|landmark_origin',
+    'the date argues inside the head chain, below the thread rung — and the argument carries');
+});
+check('on this day: climax control — undated, the longer telling closes', () => {
+  const units = [
+    unit('open|landmark_origin', 32.71),
+    unit('long|landmark_origin', 32.86, { durationSec: 200 }),
+    unit('dated|landmark_origin', 32.88, { durationSec: 190 }),
+  ];
+  const plan = rm.composeRoutePlan(units, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 100000, driveSec: 2400 });
+  assert.equal(plan.climaxUnitId, 'long|landmark_origin', 'the pre-feature climax, byte for byte in outcome');
+});
+check('on this day: thread occasion — a dated topic wins the resolution tie and carries the flag', () => {
+  const cast = (topic, base, dated) => [0, 1, 2].map(i =>
+    unit(`${topic} ${i}|landmark_origin`, base + i * 0.01, { topics: [topic], ...(dated && i === 0 ? { anniversary: ANNIV } : {}) }));
+  const geoPool = [...cast('Harbor', 32.78, false), ...cast('Zoo', 32.81, true)];
+  const args = { geoPool, wovenSupport: [], path, destination: dest };
+  const res = rm.resolveThreadCandidates({ ...args, today: { month: 9, day: 28 } });
+  assert.equal(res.candidates[0].topic, 'Zoo', 'the date term sits after score, before the label tiebreak');
+  assert.equal(res.candidates[0].dated, true);
+  assert.equal(res.candidates[1].dated, false);
+  assert.equal(res.defaultIndex, 0, 'the occasioned thread is the default');
+  const bare = rm.resolveThreadCandidates(args);
+  assert.equal(bare.candidates[0].topic, 'Harbor', 'no date supplied → the label tiebreak, as before');
+  assert.ok(bare.candidates.every(c => c.dated === false), 'no date supplied → no flags');
+});
+check('on this day: the cooldown still wins — a cooled dated candidate loses the default', () => {
+  const cast = (topic, base, dated) => [0, 1, 2].map(i =>
+    unit(`${topic} ${i}|landmark_origin`, base + i * 0.01, { topics: [topic], ...(dated && i === 0 ? { anniversary: ANNIV } : {}) }));
+  const geoPool = [...cast('Harbor', 32.78, false), ...cast('Zoo', 32.81, true)];
+  const rec = {
+    destinationName: 'Dest', destinationPlaceKey: null, threadTopic: 'Zoo',
+    playedSubjects: [], owedSubjects: [], endedAt: SEP28,
+  };
+  const res = rm.resolveThreadCandidates({
+    geoPool, wovenSupport: [], path, destination: dest,
+    today: { month: 9, day: 28 }, driveRecords: [rec],
+  });
+  const zoo = res.candidates.find(c => c.topic === 'Zoo');
+  assert.equal(zoo.cooled, true, 'the record cools the dated thread');
+  assert.equal(res.candidates[res.defaultIndex].topic, 'Harbor',
+    'the default scans for the first FRESH candidate — the date never overrides the cooldown');
+});
+check('on this day: the date never qualifies a thread by itself', () => {
+  const units = [
+    unit('tiny a|landmark_origin', 32.78, { topics: ['Tiny'] }),
+    unit('tiny b|landmark_origin', 32.79, { topics: ['Tiny'], anniversary: ANNIV }),
+  ];
+  const thread = rm.detectRouteThread(units, [], undefined, { month: 9, day: 28 });
+  assert.equal(thread, null, 'a 2-cast topic with a dated member still fails the ≥3 floor');
+});
+check('on this day: detect — an occasioned topic wins the winner tie', () => {
+  const cast = (topic, base, dated) => [0, 1, 2].map(i =>
+    unit(`${topic} ${i}|landmark_origin`, base + i * 0.01, { topics: [topic], ...(dated && i === 0 ? { anniversary: ANNIV } : {}) }));
+  const units = [...cast('Aardvark', 32.78, false), ...cast('Zoo', 32.81, true)];
+  const thread = rm.detectRouteThread(units, [], undefined, { month: 9, day: 28 });
+  assert.equal(thread.topic, 'Zoo', 'equal score → the occasion breaks the tie before the name does');
+});
+
+// The filler-seat world: the sweep seats A + the house +
+// B (360 s against a 360 budget) and consumes the dated
+// unit on the total ≥ budget rule; the house pass then
+// removes the unlinked house, freeing exactly the dated
+// telling's strict fit. driveSec 1500 keeps every window
+// wide.
+const otdFillerWorld = (datedExtra = {}) => [
+  unit('alpha|landmark_origin', 32.71),
+  unit('marston house|landmark_origin', 32.75, { placeName: 'George Marston House' }),
+  unit('bravo|landmark_origin', 32.79),
+  unit('dated|landmark_origin', 32.88, { anniversary: ANNIV, ...datedExtra }),
+];
+check('on this day: filler seat — an unseated dated telling rides freed leftover, quiet, and outside the coverage accounting', () => {
+  const plan = rm.composeRoutePlan(otdFillerWorld(), otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 360, driveSec: 1500 });
+  assert.ok(!plan.items.some(i => i.id === 'marston house|landmark_origin'), 'the unlinked house came out (the freeing mechanism)');
+  assert.equal(plan.onThisDay.keyedToday, 1);
+  assert.equal(plan.onThisDay.fillerUnitId, 'dated|landmark_origin', 'shape (a) fired, once');
+  const item = plan.items.find(i => i.id === 'dated|landmark_origin');
+  assert.ok(item, 'the dated telling is in the plan');
+  assert.equal(item.onThisDay.role, 'filler');
+  assert.equal(item.onThisDay.named, false, 'ground-only loudness: the filler seat is never named');
+  assert.ok(plan.items.indexOf(item) > plan.items.findIndex(i => i.id === 'bravo|landmark_origin'),
+    'seated in route order, at its own ground');
+  const without = { ...plan, items: plan.items.filter(i => i.id !== 'dated|landmark_origin') };
+  assert.equal(rm.geoCoverageFraction(plan), rm.geoCoverageFraction(without),
+    'the Coverage Guarantee behaves as if the seasoning were not there — a date fact never closes a gap');
+});
+check('on this day: filler seat — the cap is one per drive, however many dated tellings compete for it', () => {
+  const world = [
+    ...otdFillerWorld(),
+    unit('dated two|landmark_origin', 32.87, { anniversary: ANNIV }),
+  ];
+  const plan = rm.composeRoutePlan(world, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 480, driveSec: 1500 });
+  const fillers = plan.items.filter(i => i.onThisDay?.role === 'filler');
+  assert.ok(fillers.length <= 1, `at most one date-filler seat per drive, got ${fillers.length}`);
+});
+check('on this day: filler fences — a memorial anniversary is never light seasoning', () => {
+  const plan = rm.composeRoutePlan(otdFillerWorld({ memorial: true }), otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 360, driveSec: 1500 });
+  assert.equal(plan.onThisDay.fillerUnitId, null, 'the memorial register governs dated ground exactly as undated');
+  assert.ok(!plan.items.some(i => i.id === 'dated|landmark_origin'), 'the memorial telling does not ride the filler seat');
+});
+check('on this day: filler fences — the strict fit: leftover smaller than the telling leaves the seat shut', () => {
+  const plan = rm.composeRoutePlan(otdFillerWorld(), otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 300, driveSec: 1500 });
+  assert.equal(plan.onThisDay.fillerUnitId, null, '240 freed + 120 telling > 300 budget → no seat (never the sweep’s 1.5× allowance)');
+  assert.ok(!plan.items.some(i => i.id === 'dated|landmark_origin'));
+});
+check('on this day: filler fences — a heard dated telling is partitioned out before the date ever sees it', () => {
+  const plan = rm.composeRoutePlan(otdFillerWorld(), otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(['dated|landmark_origin']), budgetSecOverride: 360, driveSec: 1500 });
+  assert.equal(plan.onThisDay.keyedToday, 0, 'the heard exclusion stands in front of the date layer');
+  assert.equal(plan.onThisDay.fillerUnitId, null);
+  assert.ok(!plan.items.some(i => i.id === 'dated|landmark_origin'));
+});
+check('on this day: filler fences — the seat never constitutes the episode (no composed story standing, no seat)', () => {
+  // The sweep seats only the house; the dated unit is
+  // consumed on fit. The house pass removes the house (the
+  // tail rule), leaving an empty sequence and a free budget
+  // the dated telling would strictly fit — but seasoning
+  // with nothing to season is not a seat.
+  const units = [
+    unit('marston house|landmark_origin', 32.75, { placeName: 'George Marston House' }),
+    unit('dated|landmark_origin', 32.88, { anniversary: ANNIV }),
+  ];
+  const plan = rm.composeRoutePlan(units, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 130, driveSec: 1500 });
+  assert.equal(plan.onThisDay.keyedToday, 1, 'the dated telling was in the pool — the refusal is the guard, not absence');
+  assert.equal(plan.onThisDay.fillerUnitId, null);
+  assert.equal(otdStories(plan).length, 0, 'an episode of pure seasoning is refused');
+});
+check('on this day: a memorial anniversary still seats as a story — the register is untouched, the preference applies', () => {
+  const units = [
+    unit('plain|landmark_origin', 32.75),
+    unit('dated|landmark_origin', 32.75, { anniversary: ANNIV, memorial: true }),
+  ];
+  const plan = rm.composeRoutePlan(units, otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 130, driveSec: 1200 });
+  assert.deepEqual(otdStories(plan).map(i => i.id), ['dated|landmark_origin']);
+  const item = otdStories(plan)[0];
+  assert.equal(item.onThisDay.role, 'story', 'a normal seat under the standing memorial machinery');
+  assert.equal(item.unit.memorial, true, 'the memorial class rides the unit exactly as before');
 });
 
 // ── Woven-pool simulation helpers (v3.1, commit F) ──────────

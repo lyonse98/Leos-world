@@ -233,6 +233,16 @@ export interface CapturedItem {
    */
   anchorCost: { lateralM: number; behindM: number; beyondM: number; factor: number } | null;
   /**
+   * On This Day (Dec 5, 2026; additive — schema stays 2):
+   * this story item is a keyed anniversary telling serving
+   * on its own date — the year of the happening, whether
+   * the serve was named under the loudness policy, and its
+   * role ('story' = an ordinary seat at its ground;
+   * 'filler' = the silence-filler seat). Null on every
+   * other item.
+   */
+  onThisDay: { year: number; named: boolean; role: 'story' | 'filler' } | null;
+  /**
    * Woven members only (road anchoring §1.5, Nov 20, 2026;
    * additive — schema stays 2): this member seated as the
    * episode's ONE keystone excursion. False everywhere else.
@@ -386,6 +396,9 @@ export function assemblePlanItems(plan: RoutePlan, renderedItemIds: ReadonlySet<
         : null,
       version: it.shortCut === true ? 'short' : 'full',
       versionOf: it.shortCut === true ? (it.versionOf ?? null) : null,
+      onThisDay: it.onThisDay
+        ? { year: it.onThisDay.year, named: it.onThisDay.named, role: it.onThisDay.role }
+        : null,
       anchorCost: it.anchorCost ?? null,
       keystone: it.keystone === true,
       rendered: renderedItemIds.has(it.id),
@@ -422,6 +435,7 @@ export function assemblePlanItems(plan: RoutePlan, renderedItemIds: ReadonlySet<
       duoPart: null,
       version: 'full',
       versionOf: null,
+      onThisDay: null,
       anchorCost: null,
       keystone: false,
       rendered: renderedItemIds.has('wrap-up'),

@@ -99,6 +99,8 @@ import { expandShortCutHeard, shortCutDurationSecFor, shortCutTwinIdFor } from '
 import { tagsFor } from './data/routeTags';
 import { presenceFor, wovenEligibleFor } from './data/routePresence';
 import { memorialFor } from './data/routeMemorial';
+import { dateFor } from './data/storyDates';
+import { monthDayOf } from './core/onThisDay';
 import { loadAmbientEnabled, saveAmbientEnabled } from './core/ambience';
 import {
   BUILD_ID,
@@ -2016,6 +2018,10 @@ function MilesApp() {
           // unit (memorialClassFor); an unclassified row is
           // not memorial, the safe direction.
           memorial: memorialFor(row.place_key, row.angle),
+          // On This Day (Dec 5, 2026): the telling's keyed
+          // date from the generated date index — the composer
+          // reads it as a preference at equal fit.
+          anniversary: dateFor(row.place_key, row.angle),
           generatedRating: generatedRatingForAudioPath(row.audio_path),
         });
       }
@@ -2141,6 +2147,9 @@ function MilesApp() {
         destinationPlaceKey: destPlaceKey,
         indexSupport: wovenSupportNow(),
         driveRecords,
+        // On This Day (Dec 5, 2026): the menu's candidates
+        // carry the same date term the composer applies.
+        today: monthDayOf(Date.now()),
       });
       void emitEvent(
         sessionId,
@@ -2373,6 +2382,7 @@ function MilesApp() {
             // consults these fields on the unit directly.
             protectedRegister: presenceFor(row.place_key, row.angle)?.protected ?? false,
             memorial: memorialFor(row.place_key, row.angle),
+            anniversary: dateFor(row.place_key, row.angle),
             generatedRating: generatedRatingForAudioPath(row.audio_path),
           });
         }
@@ -2459,6 +2469,7 @@ function MilesApp() {
               // the rating stamp (wovenMemberCandidates).
               protectedRegister: presenceFor(row.place_key, row.angle)?.protected ?? false,
               memorial: memorialFor(row.place_key, row.angle),
+              anniversary: dateFor(row.place_key, row.angle),
               generatedRating: generatedRatingForAudioPath(row.audio_path),
             });
           }
