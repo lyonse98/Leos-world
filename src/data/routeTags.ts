@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (4977 rows, Nov 1 tone/topic tagging). The route
+// (4979 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -4989,6 +4989,8 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "lincoln park|neighborhood_intro_greet (short cut)": { topics: [], tone: "warm", toneSecondary: "reflective" },
   "north park|neighborhood_intro_greet (short cut)": { topics: ["Food & Drink"], tone: "warm", toneSecondary: "light" },
   "rancho santa fe|neighborhood_intro_greet (short cut)": { topics: ["Rail"], tone: "reflective", toneSecondary: "warm" },
+  "mission san diego de alcalá|landmark_founding": { topics: ["Mission Chain","Faith"], tone: "reflective", toneSecondary: "warm" },
+  "san diego padres|landmark_origin": { topics: ["Sport"], tone: "warm", toneSecondary: "reflective" },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {

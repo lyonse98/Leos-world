@@ -127,7 +127,12 @@ const repoRoot = join(here, '..', '..');
 // for "the latest" — the registry must name its snapshot.
 // Advanced Dec 6, 2026 to the I5 close — the bulk
 // programme's final custody export (5,403 rows).
-const EXPORT_OF_RECORD = 'shelf-export-2026-12-06-wave-i5-close.json';
+// Advanced again Dec 6, 2026 to the day-bank export
+// (5,405 rows): the I5 close plus the day bank's two
+// named productions (the 1769 mission founding telling
+// and the 1936 Padres founding telling, ingested as
+// audio rows the same day).
+const EXPORT_OF_RECORD = 'shelf-export-2026-12-06-day-bank.json';
 
 const keyDatesPath =
   process.argv[2] ?? join(repoRoot, '..', 'library-site', 'data', 'key-dates.json');
@@ -217,10 +222,12 @@ function resolveTelling(source, slug) {
 
 const keyed = new Map(); // place_key|angle → StoryDate[]
 const keyedDays = new Set(); // place_key|angle|month-day already keyed (the dedupe)
-function keyDate(id, date) {
+const keyedSource = new Map(); // place_key|angle|month-day → 'seed' | 'index' (pass 3's tie-break input)
+function keyDate(id, date, source) {
   const dayKey = `${id}|${date.month}-${date.day}`;
   if (keyedDays.has(dayKey)) return false;
   keyedDays.add(dayKey);
+  keyedSource.set(dayKey, source);
   const list = keyed.get(id) ?? [];
   list.push(date);
   keyed.set(id, list);
@@ -253,7 +260,7 @@ for (const [slug, raw] of Object.entries(keyDates)) {
     continue;
   }
   seedKeyedIds.add(id);
-  keyDate(id, date);
+  keyDate(id, date, 'seed');
 }
 for (const e of seedExcluded) console.log(`story-dates: seed excluded ${e.slug} — ${e.reason}`);
 
@@ -309,7 +316,7 @@ for (const dayKey of dayKeys) {
       indexTextState += 1;
       continue;
     }
-    if (!keyDate(id, date)) {
+    if (!keyDate(id, date, 'index')) {
       indexDuplicates += 1; // the (telling, month-day) already stands — the seed, or an earlier entry
       continue;
     }
@@ -318,6 +325,163 @@ for (const dayKey of dayKeys) {
 }
 for (const f of indexFlagged) console.log(`story-dates: index excluded ${f.slug} — gate-held (${f.gateClass})`);
 for (const slug of indexUnresolved) console.log(`story-dates: index excluded ${slug} — no row in the export of record`);
+
+// ── Pass 3: THE DAY-OF-YEAR BANK (Dec 6, 2026) ──────────
+// Erik's direction, superseding the 12-date citywide
+// prune: for EVERY day of the year, the biggest one (or
+// biggest two) dated San Diego events keyed to audio
+// tellings, eligible as SILENCE FILLER on any tour on
+// that date, anywhere in the county — voiced as today's
+// date by the carrying telling's own framing. The bank
+// is a SELECTION over the registry the two passes just
+// built: it keys nothing new, asserts no new date, and
+// changes no place-bound standing (a date still names
+// itself at its own ground first; the bank only fills
+// silence, and only when no ground anniversary seated).
+//
+// THE BIGNESS RULE (stated here, applied uniformly):
+// tier 1 = citywide-iconic — the citywide design doc's
+// test (on-this-day-citywide-tier-2026-12-06.md): an
+// anniversary of the city itself, carried by a telling
+// whose own subject is that event. The doc's 12 keeps
+// are the bank's top class, hand-ruled below. Tier 2 =
+// the day's strongest remaining event as the record
+// carries it, by event class: foundings, firsts,
+// discoveries, arrivals, signings and set-asides (the
+// civic hinges) outrank major openings and beginnings,
+// which outrank notable events (fires, floods, wins),
+// which outrank the unmarked run of dated happenings,
+// which outrank paper anniversaries (designations,
+// listings, votes) — a designation is the weakest claim
+// a day can make. A memorial-class telling (the
+// routeMemorial set, or a label that speaks of battle,
+// death or massacre) is demoted two classes: death is
+// never a day's headline filler, and the composer
+// excludes memorial tellings from the filler seat
+// outright in any case. Ties break: curated-seed entry
+// over index entry (the seed is the hand-ruled layer),
+// then the earlier year (the deeper root), then the
+// fuller telling (story_text length — the stronger
+// drive content). A day's two picks are two DIFFERENT
+// PLACES: the biggest two tellings of one place are one
+// event told twice, not a day's two biggest things.
+const memorialPath = process.argv[6] ?? join(repoRoot, '..', 'memorial-classes.csv');
+function parseCsv(text) {
+  // Proper CSV parse: quoted fields may contain commas
+  // and doubled quotes (mirrors build-route-memorial.mjs).
+  const rows = [];
+  let row = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (quoted) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') { field += '"'; i += 1; } else { quoted = false; }
+      } else { field += ch; }
+    } else if (ch === '"') { quoted = true; }
+    else if (ch === ',') { row.push(field); field = ''; }
+    else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && text[i + 1] === '\n') i += 1;
+      row.push(field); field = '';
+      if (row.some(v => v.trim().length > 0)) rows.push(row);
+      row = [];
+    } else { field += ch; }
+  }
+  if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
+  const header = rows[0];
+  return rows.slice(1).map(parts => {
+    const obj = {};
+    header.forEach((h, i) => { obj[h] = parts[i] ?? ''; });
+    return obj;
+  });
+}
+const memorialKeys = new Set();
+for (const r of parseCsv(readFileSync(memorialPath, 'utf8'))) {
+  if ((r.memorial ?? '').trim() === '1') memorialKeys.add(`${r.place_key}|${r.angle}`);
+}
+if (memorialKeys.size === 0) {
+  throw new Error('story-dates: memorial-classes.csv yielded no memorial keys — the bank ranking needs the memorial set (fail-closed)');
+}
+const rowById = new Map(corpus.map(r => [`${r.place_key}|${r.angle}`, r]));
+// The citywide tier's 12 keeps (the design doc's ruled
+// list): id + month-day. Hand-ruled data, like the
+// memorial set — a ruling, not a derivation.
+const TIER1_BANK = new Set([
+  'wonderland park|landmark_origin|1-1', // 1915 — the Exposition opens
+  'harbor island|landmark_surroundings|1-26', // 1911 — Curtiss's first seaplane flight
+  'seaworld san diego|landmark_origin|3-21', // 1964 — SeaWorld opens
+  'lane field|landmark_origin|3-31', // 1936 — the Padres' first game at Lane Field
+  'petco park|landmark_people|4-8', // 2004 — Petco Park's first game
+  'chicano park|landmark_origin|4-22', // 1970 — Chicano Park founded
+  'dutch flats|landmark_origin|5-10', // 1927 — Lindbergh departs Ryan Field
+  'presidio park|landmark_origin|5-17', // 1769 — the Spanish occupation of Presidio Hill
+  'balboa park|landmark_origin|5-26', // 1868 — Balboa Park reserved
+  'san diego–coronado bridge|landmark_origin|8-3', // 1969 — the Coronado Bridge opens
+  'cabrillo national monument|landmark_origin|9-28', // 1542 — Cabrillo (the tier's anchor)
+  'san diego zoo|landmark_origin|10-2', // 1916 — the Zoo founded
+]);
+const BANK_MEMORIALISH = /battle|massacre|memorial|killed|murder|died|death|shot (down|and)|crash|assassin/i;
+function bankEventClass(label) {
+  const t = ` ${label.toLowerCase()} `;
+  if (/\b(designated|designation|listed (on|in)|voted|proclaimed|added to|named a (historic|historical)|historic(al)? resource)\b/.test(t)) return 1;
+  if (/\b(founded|founding|first|discovers?|discovered|discovery|arrives?|arrived|set aside|reserved|organized|incorporat|established|signs|signed|sails into|enters|lands? (at|in|on))\b/.test(t)) return 5;
+  if (/\b(opens?|opened|opening|begins?|began|launched|completed|dedicat|departs?|leaves|left|sails|takes off|premiere|debut)\b/.test(t)) return 4;
+  if (/\b(fire|flood|earthquake|hurricane|storm|wins?|won|championship|pennant|attack|explosion|crash|battle|record|rescues?|strike)\b/.test(t)) return 3;
+  return 2;
+}
+function bankScore(id, date) {
+  const row = rowById.get(id);
+  const tier1 = TIER1_BANK.has(`${id}|${date.month}-${date.day}`) ? 1 : 0;
+  let cls = bankEventClass(date.label);
+  const mem = memorialKeys.has(id) || BANK_MEMORIALISH.test(date.label);
+  if (mem) cls -= 2;
+  return {
+    tier1, cls,
+    seed: keyedSource.get(`${id}|${date.month}-${date.day}`) === 'seed' ? 1 : 0,
+    year: date.year,
+    len: row ? (row.story_text || '').length : 0,
+  };
+}
+const keyedByDay = new Map(); // 'month-day' → [{id, date}]
+for (const [id, dates] of keyed) {
+  for (const date of dates) {
+    const k = `${date.month}-${date.day}`;
+    const list = keyedByDay.get(k) ?? [];
+    list.push({ id, date });
+    keyedByDay.set(k, list);
+  }
+}
+const DAYS_IN_MONTH_LEAP = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+const dayBank = new Map(); // 'month-day' → [{id, tier, date}] (rank order)
+let bankDays2 = 0, bankDays1 = 0, bankDays0 = 0;
+for (let m = 1; m <= 12; m++) {
+  for (let d = 1; d <= DAYS_IN_MONTH_LEAP[m - 1]; d++) {
+    const k = `${m}-${d}`;
+    const candidates = (keyedByDay.get(k) ?? [])
+      .map(e => ({ ...e, s: bankScore(e.id, e.date) }))
+      .sort((a, b) =>
+        b.s.tier1 - a.s.tier1 || b.s.cls - a.s.cls || b.s.seed - a.s.seed ||
+        a.s.year - b.s.year || b.s.len - a.s.len);
+    const picks = [];
+    const seenPlaces = new Set();
+    for (const c of candidates) {
+      const place = c.id.split('|')[0];
+      if (seenPlaces.has(place)) continue;
+      seenPlaces.add(place);
+      picks.push({ id: c.id, tier: c.s.tier1 === 1 ? 1 : 2, date: c.date });
+      if (picks.length === 2) break;
+    }
+    if (picks.length === 2) bankDays2 += 1;
+    else if (picks.length === 1) bankDays1 += 1;
+    else bankDays0 += 1;
+    if (picks.length > 0) dayBank.set(k, picks);
+  }
+}
+console.log(
+  `story-dates: day bank — ${bankDays2} days with two, ${bankDays1} with one, ${bankDays0} with none ` +
+    `(of 366; memorial set ${memorialKeys.size} keys demoted in ranking, excluded at the seat)`,
+);
 
 const entries = [...keyed.entries()]
   .map(([id, dates]) => [
@@ -359,7 +523,11 @@ const out = `// GENERATED — do not hand-edit. Built by
 // stands. The App joins library rows to this map at
 // runtime — no DB change, no per-serve fetch: the date
 // rides the app bundle exactly like the memorial set and
-// the route tags.
+// the route tags. THE DAY BANK (pass 3, below): ${bankDays2} days
+// carry two bank tellings, ${bankDays1} carry one, ${bankDays0} carry
+// none — a selection over this same registry under the
+// bigness rule stated in the generator, reproducible
+// from the same three inputs plus the memorial ledger.
 
 /**
  * The On This Day date index (Dec 5, 2026; expanded
@@ -420,6 +588,46 @@ export function dateFor(
     return all.find(d => d.month === month && d.day === day) ?? null;
   }
   return all[0];
+}
+
+/**
+ * One day-bank pick: the telling (place_key + '|' +
+ * angle), its tier under the bigness rule (1 =
+ * citywide-iconic, the citywide tier's ruled keeps;
+ * 2 = the day's strongest remaining event), and the
+ * keyed date it carries.
+ */
+export interface DayBankEntry {
+  id: string;
+  tier: 1 | 2;
+  date: StoryDate;
+}
+
+/**
+ * THE DAY-OF-YEAR BANK (Dec 6, 2026, Erik's direction):
+ * for every day of the year, the biggest one (or
+ * biggest two) dated events keyed to audio tellings —
+ * a selection over STORY_DATES under the bigness rule
+ * stated in the generator (tier 1 citywide-iconic;
+ * tier 2 by event class; memorial-class demoted;
+ * the two picks are two different places). Keys are
+ * 'month-day' strings ('1-28', '12-6'); a day absent
+ * from this map has no bank — it composes exactly as
+ * a day with no dates at all. The bank's tellings are
+ * eligible as SILENCE FILLER county-wide on their
+ * date (see src/core/onThisDay.ts for the policy);
+ * place-bound dates keep their ground standing — a
+ * ground anniversary at its own ground still wins
+ * its ground, and the bank never displaces place
+ * content.
+ */
+export const DAY_BANK: Record<string, DayBankEntry[]> = {
+${[...dayBank.entries()].map(([k, picks]) => `  ${JSON.stringify(k)}: [${picks.map(p => `{ id: ${JSON.stringify(p.id)}, tier: ${p.tier}, date: { month: ${p.date.month}, day: ${p.date.day}, year: ${p.date.year}, label: ${JSON.stringify(p.date.label)} } }`).join(', ')}],`).join('\n')}
+};
+
+/** The day's bank tellings, in rank order (empty when the day has none). */
+export function dayBankOn(month: number, day: number): DayBankEntry[] {
+  return DAY_BANK[\`\${month}-\${day}\`] ?? [];
 }
 `;
 

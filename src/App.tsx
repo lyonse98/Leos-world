@@ -100,7 +100,7 @@ import { tagsFor } from './data/routeTags';
 import { presenceFor, wovenEligibleFor } from './data/routePresence';
 import { memorialFor } from './data/routeMemorial';
 import { datesFor } from './data/storyDates';
-import { monthDayOf } from './core/onThisDay';
+import { dayBankFor, monthDayOf } from './core/onThisDay';
 import { loadAmbientEnabled, saveAmbientEnabled } from './core/ambience';
 import {
   BUILD_ID,
@@ -2321,7 +2321,56 @@ function MilesApp() {
         ...(threadChoice ? { threadChoice } : {}),
         toneMenu,
       };
-      let plan = composeRoutePlan(units, route.path, geocoded.location, geocoded.name, input, composeOpts);
+      // The day-of-year bank (Dec 6, 2026): today's bank
+      // tellings (the day's biggest one or two dated
+      // events, from the generated DAY_BANK) are fetched
+      // by identity — at most two bounded row reads,
+      // wherever in the county they stand — and join
+      // every compose below stamped dayBank. The composer
+      // partitions them out of the place pools: their
+      // only seat is the bank's silence-filler seat, and
+      // a bank telling already standing in the window
+      // cast is dropped there in favour of its place
+      // seat. A day with no bank (or a failed read)
+      // composes exactly as before — the bank degrades
+      // silently, like every date layer.
+      const bankUnits: LibraryUnit[] = [];
+      {
+        const md = monthDayOf(nowMs);
+        for (const entry of dayBankFor(md.month, md.day)) {
+          const cut = entry.id.indexOf('|');
+          if (cut < 0) continue;
+          const row = await fetchLibraryRow(entry.id.slice(0, cut), entry.id.slice(cut + 1));
+          if (
+            !row ||
+            (row.story_text != null && heardTexts.has(row.story_text)) ||
+            heardKeys.has(`${row.place_key}|${row.angle}`)
+          )
+            continue;
+          const tags = tagsFor(row.place_key, row.angle);
+          bankUnits.push({
+            id: `${row.place_key}|${row.angle}`,
+            placeKey: row.place_key,
+            placeName: row.place_name,
+            angle: row.angle,
+            lat: row.lat,
+            lng: row.lng,
+            durationSec: bakeDurationSec(row),
+            topics: tags.topics,
+            tone: tags.tone,
+            toneSecondary: tags.toneSecondary,
+            audioPath: row.audio_path,
+            storyText: row.story_text,
+            protectedRegister: presenceFor(row.place_key, row.angle)?.protected ?? false,
+            memorial: memorialFor(row.place_key, row.angle),
+            anniversary: datesFor(row.place_key, row.angle),
+            dayBank: entry.date,
+            generatedRating: generatedRatingForAudioPath(row.audio_path),
+          });
+        }
+      }
+      const composeUnits = bankUnits.length > 0 ? [...units, ...bankUnits] : units;
+      let plan = composeRoutePlan(composeUnits, route.path, geocoded.location, geocoded.name, input, composeOpts);
       // The off-route portal climax (consolidation §4): when the
       // composed plan left the slot open on a topic, ONE
       // additional bounded fetch may answer it — landmark-class
@@ -2388,7 +2437,7 @@ function MilesApp() {
         }
         if (climaxOnlyUnits.length > 0) {
           for (const u of climaxOnlyUnits) fetchedIdSet.add(u.id);
-          plan = composeRoutePlan(units, route.path, geocoded.location, geocoded.name, input, {
+          plan = composeRoutePlan(composeUnits, route.path, geocoded.location, geocoded.name, input, {
             ...composeOpts,
             wovenIndexSupport: wovenSupportNow(),
             climaxOnlyUnits,
@@ -2477,7 +2526,7 @@ function MilesApp() {
         memberFetchRecord = { topic, reads, candidates: memberUnits.length };
         if (memberUnits.length > 0) {
           for (const u of memberUnits) fetchedIdSet.add(u.id);
-          plan = composeRoutePlan(units, route.path, geocoded.location, geocoded.name, input, {
+          plan = composeRoutePlan(composeUnits, route.path, geocoded.location, geocoded.name, input, {
             ...composeOpts,
             wovenIndexSupport: wovenSupportNow(),
             climaxOnlyUnits,

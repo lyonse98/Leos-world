@@ -58,7 +58,7 @@ import {
 } from './taleLockout';
 import { memorialFor } from '../data/routeMemorial';
 import { dateFor } from '../data/storyDates';
-import { monthDayOf } from './onThisDay';
+import { dayBankFor, monthDayOf } from './onThisDay';
 import { partnerApprovedAngleFor } from '../data/partners';
 import * as gemini from './gemini';
 import * as facts from './facts';
@@ -644,6 +644,11 @@ interface FillerEntry {
   durationSec?: number;
 }
 
+/** A day-bank filler entry (Dec 6, 2026): a FillerEntry with its telling's angle — the bank's spent discipline is per telling, not per place. */
+interface DayBankFillerEntry extends FillerEntry {
+  angle: string;
+}
+
 export class Tour {
   private clock: Clock;
   private seams: NetSeams;
@@ -1147,6 +1152,20 @@ export class Tour {
   private hostedOrder: FillerEntry[] = [];
   private hostedPinned = new Set<string>();
   private hostedPinning = false;
+  // The day-of-year bank (Dec 6, 2026): today's bank
+  // tellings (at most two), in bank rank order, with their
+  // own spent set (per telling) and the cache-confirmed
+  // pin set, on the hosted tier's discipline. The bank
+  // fires ahead of the generic tiers in the filler lane —
+  // it is today-specific — and stands down for the tour
+  // once a ground anniversary has served at its own
+  // ground (groundDateServedToday: the ground serve IS
+  // the day's date beat; the precedence from the
+  // citywide design).
+  private dayBankOrder: DayBankFillerEntry[] = [];
+  private dayBankSpent = new Set<string>();
+  private dayBankPinned = new Set<string>();
+  private groundDateServedToday = false;
   // Colour commentary lane (B·Miles only, Oct 29, 2026): pre-rendered
   // bank, conservative caps, yields instantly to any committed story.
   private commentarySpent = new Set<string>();
@@ -1618,6 +1637,8 @@ export class Tour {
     void this.loadFillerPool();
     // The hosted tier loads and pins its working set alongside.
     void this.loadHostedPool();
+    // Today's day-bank tellings load and pin alongside (Dec 6, 2026).
+    void this.loadDayBankPool();
     // The commentary bank loads, pins, and checks its kill-switch.
     void this.loadCommentary();
     // Landing-warmed prefetch continues in-tour (S9/S10).
@@ -4693,6 +4714,11 @@ export class Tour {
       // as two different stories (Nov 12, 2026).
       !isShortCutAngle(e.angle) &&
       !dealt.has(e.angle) &&
+      // The day bank's spent discipline (Dec 6, 2026): a
+      // telling that already sounded as today's bank
+      // filler does not re-serve as a story this tour —
+      // a told tale stays told, in whichever lane told it.
+      !this.dayBankSpent.has(`${e.place_key}|${e.angle}`) &&
       // Tale lockout (Dec 2, 2026): an entry whose tale already
       // sounded this tour is not eligible — the find falls to
       // the place's next angle, and when every angle carries
@@ -4734,7 +4760,14 @@ export class Tour {
       this.libraryIndex.find(eligibleEntry);
     if (entry) {
       const item = await this.libraryItemForEntry(entry, candidate.tier1);
-      if (item) return item;
+      if (item) {
+        // The day bank's precedence (Dec 6, 2026): a dated
+        // telling serving at its own ground is the day's
+        // date beat — the bank stands down for the rest of
+        // the tour.
+        if (datedEntry !== undefined && entry === datedEntry) this.groundDateServedToday = true;
+        return item;
+      }
       // The row vanished between the index and the fetch:
       // fall through to the cache / live lanes, as before.
     }
@@ -6841,6 +6874,40 @@ export class Tour {
   }
 
   /**
+   * Day-bank load (Dec 6, 2026): today's bank tellings —
+   * the day's biggest one or two dated events, from the
+   * generated DAY_BANK — fetched by identity through the
+   * library-row seam (at most two reads, wherever in the
+   * county they stand) and pinned like the hosted tier.
+   * Any failure leaves the bank dark and the generic
+   * filler lane exactly as it was; a day with no bank
+   * loads nothing.
+   */
+  private async loadDayBankPool(): Promise<void> {
+    try {
+      const md = monthDayOf(this.clock.now());
+      for (const entry of dayBankFor(md.month, md.day)) {
+        const cut = entry.id.indexOf('|');
+        if (cut < 0) continue;
+        const row = await this.seams.fetchLibraryRow(entry.id.slice(0, cut), entry.id.slice(cut + 1));
+        if (!row || !row.audio_path) continue;
+        const f: DayBankFillerEntry = {
+          placeKey: row.place_key,
+          angle: row.angle,
+          title: row.place_name,
+          audioPath: row.audio_path,
+          durationSec: row.story_text ? estimateSpeechDurationS(row.story_text) : 120,
+        };
+        this.dayBankOrder.push(f);
+        await this.seams.pinBucketAudio(f.audioPath);
+        if (await this.seams.audioCacheHas(f.audioPath)) this.dayBankPinned.add(f.audioPath);
+      }
+    } catch {
+      /* day bank dark; the generic tiers are untouched */
+    }
+  }
+
+  /**
    * Pin the next slice of the hosted working set: unspent,
    * not-yet-pinned segments, until HOSTED_PIN_TARGET are ready.
    * A path joins hostedPinned only when the cache confirms it —
@@ -7040,6 +7107,46 @@ export class Tour {
       // the unlock proof is a bridge+filler pair by construction,
       // so it keeps the legacy pair.
       if (!proofPath) {
+        // The day-of-year bank (Dec 6, 2026) fires FIRST
+        // among the filler tiers: it is today-specific,
+        // where the hosted and legacy tiers are any-day
+        // material. One bank telling per fire, in bank
+        // rank order, only while cache-confirmed on-device
+        // (the hosted discipline), unspent, and unfenced —
+        // and only while no ground anniversary has served
+        // today: a dated telling heard at its own ground
+        // IS the day's date beat, and the bank stands down
+        // behind it (the precedence). An unpinned or
+        // fenced bank telling simply falls through to the
+        // generic tiers and stays armed for a later fire.
+        const bank = this.dayBankOrder.find(
+          f =>
+            !this.dayBankSpent.has(`${f.placeKey}|${f.angle}`) &&
+            this.dayBankPinned.has(f.audioPath) &&
+            !rowFencedByGeoFence(f.placeKey, f.angle, verdict),
+        );
+        if (bank && !this.groundDateServedToday) {
+          const bankItem = this.makeItem({
+            kind: 'filler',
+            label: bank.title,
+            source: { kind: 'url', url: this.seams.bucketUrl(bank.audioPath) },
+            durationSec: bank.durationSec ?? 120,
+            onSettle: rec => {
+              if (rec.sounded) this.dayBankSpent.add(`${bank.placeKey}|${bank.angle}`);
+              this.counts.fillersPlayed += rec.sounded ? 1 : 0;
+              if (rec.sounded) {
+                this.emit('filler_played', { title: bank.title, region: null, matched: 'day-bank' });
+              }
+              this.pairOutstanding = false;
+              this.silenceMs = 0; // F9: every fire re-arms the clock
+              this.notify();
+            },
+          });
+          this.player.enqueuePromised(bankItem);
+          enqueued = true;
+          this.chainCount += 1; // F7: a real story still ends the episode
+          return;
+        }
         const hosted = this.readyHosted().find(
           f => !rowFencedByGeoFence(f.placeKey, 'filler_hosted', verdict),
         );

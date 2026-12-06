@@ -20,7 +20,7 @@ export {
 } from '../../src/core/facts';
 export * as profileRank from '../../src/core/profileRank';
 export * as onThisDay from '../../src/core/onThisDay';
-export { dateFor, datesFor, STORY_DATES } from '../../src/data/storyDates';
+export { dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } from '../../src/data/storyDates';
 export { isTier1HouseException } from '../../src/data/tier1HouseExceptions';
 export { composeRoutePlan } from '../../src/core/routeMode';
 export * as routeMode from '../../src/core/routeMode';

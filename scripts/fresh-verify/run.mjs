@@ -72,6 +72,8 @@ const extras = {
   dateFor: engine.dateFor,
   datesFor: engine.datesFor,
   STORY_DATES: engine.STORY_DATES,
+  DAY_BANK: engine.DAY_BANK,
+  dayBankOn: engine.dayBankOn,
   liveSpend: engine.liveSpend,
   composeRoutePlan: engine.composeRoutePlan,
   hashString: engine.hashString,

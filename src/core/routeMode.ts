@@ -28,6 +28,7 @@ import { profileRankOf, profileWeightMap } from './profileRank';
 import {
   anniversaryOn,
   DATE_FILLER_CAP,
+  DAY_BANK_CAP,
   dateRankOf,
   monthDayOf,
   namedForServe,
@@ -764,6 +765,21 @@ export interface LibraryUnit {
    * StoryDate stamp (the pre-expansion shape) still reads.
    */
   anniversary?: StoryDate | readonly StoryDate[] | null;
+  /**
+   * The day-of-year bank (Dec 6, 2026): set by the caller
+   * when this unit is one of TODAY's bank tellings (the
+   * day's biggest one or two dated events, DAY_BANK in the
+   * generated registry), fetched by identity for this
+   * build — the value is the bank entry's keyed date. A
+   * bank unit is partitioned out of every place pool
+   * before composition and may seat ONLY in the bank's
+   * filler seat (onThisDay.ts shape (d)): it never
+   * displaces place content, and when the same telling
+   * also stands in the window cast unstamped, the bank
+   * copy is dropped — the place seat is the telling's
+   * home, and the ground serve is the day's date beat.
+   */
+  dayBank?: StoryDate | null;
   /**
    * Generated-rating stamp (audience coloring, Nov 5, 2026):
    * for a story the Coverage Guarantee generated and promoted
@@ -1854,9 +1870,13 @@ export interface PlanItem {
    * (onThisDay.ts: ON_THIS_DAY_LOUDNESS — named at the
    * ground, quiet in the filler seat). Absent on every
    * undated item and on every dated item serving on any
-   * other day.
+   * other day. `bank` (Dec 6, 2026) marks the day-bank
+   * filler seat's serve (role 'filler', named: true —
+   * the bank's serve is named by the telling's own
+   * framing, Erik's direction; the place-key loudness
+   * policy is untouched).
    */
-  onThisDay?: { year: number; label: string; named: boolean; role: 'story' | 'filler' };
+  onThisDay?: { year: number; label: string; named: boolean; role: 'story' | 'filler'; bank?: boolean };
   /**
    * The off-route portal climax (consolidation §4): a story
    * from anywhere in the county that won the climax slot
@@ -1968,6 +1988,8 @@ export interface OnThisDayPlanRecord {
   keyedToday: number;
   /** The silence-filler seat's unit id (shape (a)), or null when it did not fire. */
   fillerUnitId: string | null;
+  /** The day-bank seat's unit ids (shape (d)), in bank rank order — empty when it did not fire. */
+  dayBankUnitIds: string[];
   /** Story item ids whose serves are named under the loudness policy. */
   namedUnitIds: string[];
 }
@@ -3433,6 +3455,22 @@ export function composeRoutePlan(
   opts: ComposeOptions,
 ): RoutePlan {
   const maxStories = opts.maxStories ?? 40;
+  // The day-of-year bank partition (Dec 6, 2026): units
+  // stamped dayBank are today's bank tellings, fetched by
+  // identity for this build. They are partitioned OUT of
+  // every place pool before the pools form — a bank
+  // telling's only seat is the bank's filler seat (below),
+  // so it can never displace place content — and a bank
+  // unit whose telling ALSO stands in the window cast is
+  // dropped outright: the place seat is the telling's
+  // home, and a ground serve is the day's date beat (the
+  // precedence the bank stands down under). allUnits keeps
+  // the full cast for the item loop's anniversary stamps.
+  const allUnits = units;
+  const placeUnits = units.filter(u => u.dayBank == null);
+  const placeUnitIds = new Set(placeUnits.map(u => u.id));
+  const bankUnits = units.filter(u => u.dayBank != null && !placeUnitIds.has(u.id));
+  units = placeUnits;
   // Audience coloring (Nov 5, 2026): the rating this build
   // composes under. 'family' engages the class machinery
   // below (hard-exclusion at partition, the rank term, the
@@ -4148,6 +4186,15 @@ export function composeRoutePlan(
     sharedTopic?: string;
     portalClimax?: boolean;
     /**
+     * The day-bank seat (Dec 6, 2026): a bank telling
+     * seated as silence filler. Windowless like a portal
+     * hop — it releases by sequence position, in the
+     * plan's largest silence — and protected by
+     * construction in the doom model, exactly like the
+     * hosted filler it keeps company with.
+     */
+    dayBank?: boolean;
+    /**
      * Short-cut version swap (Nov 12, 2026): set when the
      * version pass below replaced this entry's unit with its
      * short cut. baseUnitId is the seated story's own id —
@@ -4294,10 +4341,10 @@ export function composeRoutePlan(
       let t = seq.some(e => e.unit.angle !== 'filler_hosted') ? SERIAL_PREVIEW_EST_SEC : 0;
       let sinceReaction = 0;
       seq.forEach((e, i) => {
-        if (i > 0 && e.unit.angle !== 'filler_hosted' && seq[i - 1].unit.angle !== 'filler_hosted') {
+        if (i > 0 && e.unit.angle !== 'filler_hosted' && seq[i - 1].unit.angle !== 'filler_hosted' && e.dayBank !== true && seq[i - 1].dayBank !== true) {
           t += SERIAL_BRIDGE_EST_SEC;
         }
-        const windowless = e.portal === true || e.portalClimax === true || e.unit.angle === 'filler_hosted';
+        const windowless = e.portal === true || e.portalClimax === true || e.dayBank === true || e.unit.angle === 'filler_hosted';
         if (!windowless) {
           const anchor =
             climaxUnitId !== null && e.unit.id === climaxUnitId && climaxSequenced && climaxAnchor !== null
@@ -4497,45 +4544,53 @@ export function composeRoutePlan(
   // (every seat removed downstream, the degenerate corner)
   // there is nothing to season, and the seat stays shut.
   const composedStories = sequence.reduce((n, e) => n + (e.unit.angle !== 'filler_hosted' ? 1 : 0), 0);
+  // The span machinery both date seats share (hoisted
+  // Dec 6, 2026 for the day-bank seat): each entry's
+  // sounding span on the expected-time map (windowless
+  // entries — portals, the portal climax, hosted filler,
+  // bank filler — at their anchors; windowed stories
+  // across their windows), the largest silent span a
+  // sequence leaves, and the thread's member room
+  // measured BEFORE any date seat fills anything.
+  const seqSpans = (seq: SeqEntry[]): { start: number; end: number; entry: SeqEntry }[] => {
+    const out: { start: number; end: number; entry: SeqEntry }[] = [];
+    for (const e of seq) {
+      const u = e.unit;
+      if (e.portal === true || e.portalClimax === true || e.dayBank === true || u.angle === 'filler_hosted') {
+        const anchor =
+          e.portalClimax === true
+            ? Math.min(0.98, Math.max(CLIMAX_ZONE_START, 1 - u.durationSec / driveDur))
+            : prog(u);
+        const start = anchor * driveDur;
+        out.push({ start, end: start + u.durationSec, entry: e });
+      } else {
+        const anchor =
+          climaxUnitId !== null && u.id === climaxUnitId && climaxSequenced && climaxAnchor !== null
+            ? climaxAnchor
+            : prog(u);
+        const win = storyWindow(anchor, u.durationSec, driveDur);
+        out.push({ start: win.release * driveDur, end: win.expire * driveDur, entry: e });
+      }
+    }
+    return out.sort((a, b) => a.start - b.start);
+  };
+  const largestSilentSpan = (seq: SeqEntry[]): number => {
+    let cursor = 0;
+    let best = 0;
+    for (const s of seqSpans(seq)) {
+      if (s.start > cursor) best = Math.max(best, s.start - cursor);
+      cursor = Math.max(cursor, s.end);
+    }
+    return Math.max(best, driveDur - cursor);
+  };
+  // The largest member the seating pass could be asked to
+  // seat (unheard woven support); 0 when there is none, in
+  // which case the thread's room is not in play.
+  const memberRoom = wovenSupport
+    .filter(u => !opts.heardKeys.has(u.id))
+    .reduce((m, u) => Math.max(m, u.durationSec), 0);
+  const memberRoomBefore = memberRoom > 0 ? largestSilentSpan(sequence) : 0;
   if (DATE_FILLER_CAP > 0 && keyedToday > 0 && composedStories > 0 && Number.isFinite(budgetSec)) {
-    const seqSpans = (seq: SeqEntry[]): { start: number; end: number }[] => {
-      const out: { start: number; end: number }[] = [];
-      for (const e of seq) {
-        const u = e.unit;
-        if (e.portal === true || e.portalClimax === true || u.angle === 'filler_hosted') {
-          const anchor =
-            e.portalClimax === true
-              ? Math.min(0.98, Math.max(CLIMAX_ZONE_START, 1 - u.durationSec / driveDur))
-              : prog(u);
-          const start = anchor * driveDur;
-          out.push({ start, end: start + u.durationSec });
-        } else {
-          const anchor =
-            climaxUnitId !== null && u.id === climaxUnitId && climaxSequenced && climaxAnchor !== null
-              ? climaxAnchor
-              : prog(u);
-          const win = storyWindow(anchor, u.durationSec, driveDur);
-          out.push({ start: win.release * driveDur, end: win.expire * driveDur });
-        }
-      }
-      return out.sort((a, b) => a.start - b.start);
-    };
-    const largestSilentSpan = (seq: SeqEntry[]): number => {
-      let cursor = 0;
-      let best = 0;
-      for (const s of seqSpans(seq)) {
-        if (s.start > cursor) best = Math.max(best, s.start - cursor);
-        cursor = Math.max(cursor, s.end);
-      }
-      return Math.max(best, driveDur - cursor);
-    };
-    // The largest member the seating pass could be asked to
-    // seat (unheard woven support); 0 when there is none, in
-    // which case the thread's room is not in play.
-    const memberRoom = wovenSupport
-      .filter(u => !opts.heardKeys.has(u.id))
-      .reduce((m, u) => Math.max(m, u.durationSec), 0);
-    const memberRoomBefore = memberRoom > 0 ? largestSilentSpan(sequence) : 0;
     const candidates = pool
       .filter(
         u =>
@@ -4597,6 +4652,89 @@ export function composeRoutePlan(
     }
   }
 
+  // On This Day, shape (d) — THE DAY-BANK SEAT (Dec 6,
+  // 2026, Erik's direction): today's bank tellings (the
+  // day's biggest one or two dated events, partitioned
+  // out of the place pools at the top of this compose)
+  // may fill the plan's silence, anywhere in the county —
+  // the date is the ground they stand on. The seat is
+  // fenced like shape (a)'s, with the bank's own terms:
+  //   · at most the day's bank (DAY_BANK_CAP, and never
+  //     more than the bank holds), in bank rank order;
+  //   · PRECEDENCE: when a ground anniversary seats at
+  //     its own ground in this plan (a chosen story
+  //     carrying today's date, or the shape-(a) filler),
+  //     that serve IS the day's date beat and the bank
+  //     stands down for the whole tour;
+  //   · a STRICT budget fit into the leftover, the same
+  //     serial doom try-and-verify, and the same member-
+  //     room guard as shape (a);
+  //   · never a memorial-class telling, never a house,
+  //     never a heard telling, never a second telling of
+  //     a chosen place, never past the story cap;
+  //   · seated WINDOWLESS at the plan's largest silent
+  //     span — the silence it exists to fill — releasing
+  //     by sequence position like the hosted filler;
+  //   · and, like shape (a), excluded from the coverage
+  //     accounting (its item stamp carries role 'filler'):
+  //     the bank seasons silence; it never closes a
+  //     coverage gap and never displaces place content.
+  // The serve is NAMED — by the telling's own framing
+  // (the bank's tellings carry their dates in their
+  // opening lines; nothing is generated) — and the item
+  // stamp carries bank: true beside role 'filler'.
+  let dayBankUnitIds: string[] = [];
+  const groundDateSeated =
+    dateFillerUnitId !== null ||
+    sequence.some(e => (e.baseUnitId ?? e.unit.id) !== dateFillerUnitId && dateRank(e.unit) === 0);
+  if (bankUnits.length > 0 && composedStories > 0 && Number.isFinite(budgetSec) && !groundDateSeated) {
+    for (const u of bankUnits) {
+      if (dayBankUnitIds.length >= Math.min(DAY_BANK_CAP, bankUnits.length)) break;
+      if (composedStories + dayBankUnitIds.length >= maxStories) break;
+      if (u.memorial || isHouseStory(u)) continue;
+      if (opts.heardKeys.has(u.id)) continue;
+      if (chosenPlaces.has(u.placeKey)) continue;
+      if (total + u.durationSec > budgetSec) continue; // strict fit into the leftover only
+      // Seat at the largest silent span: the entry goes
+      // immediately after the entry whose span bounds the
+      // gap (at the head when the gap leads the plan; the
+      // tail gap appends).
+      const spans = seqSpans(sequence);
+      let cursor = 0;
+      let bestGap = -1;
+      let insertAt = sequence.length;
+      for (const s of spans) {
+        if (s.start - cursor > bestGap) {
+          bestGap = s.start - cursor;
+          insertAt = sequence.indexOf(s.entry);
+        }
+        cursor = Math.max(cursor, s.end);
+      }
+      if (driveDur - cursor > bestGap) insertAt = sequence.length;
+      const candidateSeq = [...sequence];
+      candidateSeq.splice(insertAt, 0, { unit: u, dayBank: true });
+      // Doom try-and-verify, as shape (a): refused if it
+      // newly dooms any entry, itself included.
+      const doomBefore = serialDoom(sequence);
+      let newlyDoomed = false;
+      for (const id of serialDoom(candidateSeq)) {
+        if (!doomBefore.has(id)) {
+          newlyDoomed = true;
+          break;
+        }
+      }
+      if (newlyDoomed) continue;
+      // Member room: the bank never takes the silence the
+      // thread's largest member needs.
+      if (memberRoom > 0 && memberRoomBefore >= memberRoom && largestSilentSpan(candidateSeq) < memberRoom) {
+        continue;
+      }
+      sequence.splice(insertAt, 0, { unit: u, dayBank: true });
+      total += u.durationSec;
+      dayBankUnitIds.push(u.id);
+    }
+  }
+
   // The settle-time doom set the promise discipline reads:
   // computed once, after every repair, over the final
   // sequence. entryProtected is the per-entry predicate —
@@ -4607,6 +4745,7 @@ export function composeRoutePlan(
   const entryProtected = (e: SeqEntry): boolean =>
     e.portal === true ||
     e.portalClimax === true ||
+    e.dayBank === true ||
     e.unit.angle === 'filler_hosted' ||
     // The SEQUENCED climax is protected by construction: the
     // composer re-anchored it to the drive's end, and its
@@ -4912,7 +5051,7 @@ export function composeRoutePlan(
   // among the build's units, by id — the item loop stamps
   // serves from this map (base identities; see the stamp).
   const todaysAnniversaries = new Map<string, StoryDate>();
-  for (const u of units) {
+  for (const u of allUnits) {
     const matched = anniversaryOn(u.anniversary, today.month, today.day);
     if (matched !== null) {
       todaysAnniversaries.set(u.id, matched);
@@ -4922,8 +5061,17 @@ export function composeRoutePlan(
   sequence.forEach((entry, i) => {
     const u = entry.unit;
     // Bridges join story → story only: a filler spackle gets no
-    // pair bridge (it is not a place the bridge can name).
-    if (i > 0 && u.angle !== 'filler_hosted' && sequence[i - 1].unit.angle !== 'filler_hosted') {
+    // pair bridge (it is not a place the bridge can name), and
+    // neither does a day-bank seat (Dec 6, 2026 — the bank is
+    // not a place this drive is going; a bridge naming it
+    // would lie about the road).
+    if (
+      i > 0 &&
+      u.angle !== 'filler_hosted' &&
+      sequence[i - 1].unit.angle !== 'filler_hosted' &&
+      entry.dayBank !== true &&
+      sequence[i - 1].dayBank !== true
+    ) {
       const prev = sequence[i - 1].unit;
       // Elastic target: the expected travel time from the
       // previous story's END to this story's window opening,
@@ -4979,7 +5127,7 @@ export function composeRoutePlan(
         targetDurationSec: target,
       });
     }
-    const isFiller = u.angle === 'filler_hosted';
+    const isFiller = u.angle === 'filler_hosted' || entry.dayBank === true;
     // On This Day (Dec 5, 2026): the anniversary serve stamp —
     // the keyed date (year + the seed's own label) and whether
     // the serve is named under the loudness policy (named at
@@ -4989,11 +5137,13 @@ export function composeRoutePlan(
     // registry keys the base angle), and the serve is still
     // the dated telling. Undated units and dated units
     // serving on any other day carry no stamp.
-    const annDate: StoryDate | null = !isFiller
+    const annDate: StoryDate | null = !isFiller || entry.dayBank === true
       ? (todaysAnniversaries.get(entry.baseUnitId ?? u.id) ?? null)
       : null;
     const annRole: 'story' | 'filler' =
-      dateFillerUnitId !== null && (entry.baseUnitId ?? u.id) === dateFillerUnitId ? 'filler' : 'story';
+      (dateFillerUnitId !== null && (entry.baseUnitId ?? u.id) === dateFillerUnitId) || entry.dayBank === true
+        ? 'filler'
+        : 'story';
     // The climax flag marks the winner in every mode (the
     // manifest, the wrap-up and telemetry read it); the
     // re-anchor applies only when sequencing actually moved it.
@@ -5028,8 +5178,13 @@ export function composeRoutePlan(
             onThisDay: {
               year: annDate.year,
               label: annDate.label,
-              named: namedForServe(annRole),
+              // The bank's serve is named by direction
+              // (Dec 6, 2026): the telling voices its own
+              // date. Place-key serves keep the loudness
+              // policy exactly as it stood.
+              named: entry.dayBank === true ? true : namedForServe(annRole),
               role: annRole,
+              ...(entry.dayBank === true ? { bank: true } : {}),
             },
           }
         : {}),
@@ -5219,6 +5374,7 @@ export function composeRoutePlan(
       dateKey: `${today.month}-${today.day}`,
       keyedToday,
       fillerUnitId: dateFillerUnitId,
+      dayBankUnitIds,
       namedUnitIds: items.filter(it => it.onThisDay?.named).map(it => it.id),
     },
   };

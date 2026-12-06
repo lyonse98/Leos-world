@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -13948,10 +13948,10 @@ export async function runScenarios(Tour, extras) {
 
   suite('LK-38 on this day: the registry keys the exact dated telling, audio state only');
   {
-    check('the registry holds exactly 398 keyed tellings', Object.keys(STORY_DATES).length === 398,
+    check('the registry holds exactly 400 keyed tellings', Object.keys(STORY_DATES).length === 400,
       `count=${Object.keys(STORY_DATES).length}`);
-    check('the registry holds exactly 623 dated entries in all',
-      Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0) === 623,
+    check('the registry holds exactly 625 dated entries in all',
+      Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0) === 625,
       `count=${Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0)}`);
     const cabrillo = dateFor('cabrillo national monument', 'landmark_origin', 9, 28);
     check('Cabrillo: Sep 28, 1542, with the seed’s own label',
@@ -14063,5 +14063,77 @@ export async function runScenarios(Tour, extras) {
       offStories.length === 1 && offStories[0].id === 'alpha museum|landmark_origin' &&
         offStories[0].onThisDay === undefined && offDay.onThisDay.keyedToday === 0,
       JSON.stringify(offStories.map(i => i.id)));
+  }
+
+  // ---------------------------------------------------------- LK-39 — The day-of-year bank (Dec 6, 2026)
+  // Erik's direction, superseding the 12-date citywide
+  // prune: for every day of the year, the biggest one (or
+  // biggest two) dated events keyed to audio tellings —
+  // a SELECTION over the LK-38 registry under the bigness
+  // rule stated in the generator (tier 1 citywide-iconic,
+  // the citywide doc's 12 keeps; tier 2 by event class;
+  // memorial-class demoted; the two picks are two
+  // different places). These suites pin the bank's shape
+  // and its marquee days against the real registry; the
+  // composer seat (cap, precedence, fences, parity) is
+  // pinned in the route harness.
+
+  suite('LK-39 day bank: coverage and shape — a selection over the registry, nothing new keyed');
+  {
+    const days = Object.keys(DAY_BANK);
+    check('the bank covers exactly 251 days — every day the registry keys, no more',
+      days.length === 251, `days=${days.length}`);
+    const two = days.filter(k => DAY_BANK[k].length === 2).length;
+    const one = days.filter(k => DAY_BANK[k].length === 1).length;
+    check('146 days carry two bank tellings, 105 carry one, 115 carry none',
+      two === 146 && one === 105, `two=${two} one=${one}`);
+    check('no day carries more than the bank’s two', days.every(k => DAY_BANK[k].length <= 2));
+    check('every bank entry is a registry telling carrying that very date (the bank keys nothing new)',
+      days.every(k => {
+        const [m, d] = k.split('-').map(Number);
+        return DAY_BANK[k].every(e => e.date.month === m && e.date.day === d &&
+          (STORY_DATES[e.id] ?? []).some(sd => sd.month === m && sd.day === d && sd.year === e.date.year));
+      }));
+    check('a day’s two picks are two different places',
+      days.every(k => new Set(DAY_BANK[k].map(e => e.id.split('|')[0])).size === DAY_BANK[k].length));
+    check('dayBankOn reads the same bank; a gap day (Jan 9 — the gated index leaves it empty) reads empty',
+      dayBankOn(9, 28).length === 2 && dayBankOn(1, 9).length === 0 && onThisDay.dayBankFor(1, 9).length === 0);
+    check('the policy reads: cap 2 (the bank’s own size), and isDayBankId knows the bank from the rest',
+      onThisDay.DAY_BANK_CAP === 2 &&
+        onThisDay.isDayBankId('cabrillo national monument|landmark_origin', 9, 28) === true &&
+        onThisDay.isDayBankId('cabrillo national monument|landmark_origin', 9, 29) === false &&
+        onThisDay.isDayBankId('balboa park|landmark_origin', 9, 28) === false);
+  }
+
+  suite('LK-39 day bank: the marquee days — tier 1 leads, and the two named productions stand first');
+  {
+    const first = (m, d) => dayBankOn(m, d)[0];
+    check('Sep 28: Cabrillo leads, tier 1 — the tier’s anchor',
+      first(9, 28)?.id === 'cabrillo national monument|landmark_origin' && first(9, 28)?.tier === 1 &&
+        first(9, 28)?.date.year === 1542,
+      JSON.stringify(first(9, 28)));
+    check('all twelve citywide keeps lead their days at tier 1', (() => {
+      const keeps = [
+        ['wonderland park|landmark_origin', 1, 1], ['harbor island|landmark_surroundings', 1, 26],
+        ['seaworld san diego|landmark_origin', 3, 21], ['lane field|landmark_origin', 3, 31],
+        ['petco park|landmark_people', 4, 8], ['chicano park|landmark_origin', 4, 22],
+        ['dutch flats|landmark_origin', 5, 10], ['presidio park|landmark_origin', 5, 17],
+        ['balboa park|landmark_origin', 5, 26], ['san diego–coronado bridge|landmark_origin', 8, 3],
+        ['cabrillo national monument|landmark_origin', 9, 28], ['san diego zoo|landmark_origin', 10, 2],
+      ];
+      return keeps.every(([id, m, d]) => first(m, d)?.id === id && first(m, d)?.tier === 1);
+    })());
+    check('Jul 16: the 1769 founding telling leads — Serra’s founding keys from the seed, first of the missions',
+      first(7, 16)?.id === 'mission san diego de alcalá|landmark_founding' && first(7, 16)?.date.year === 1769 &&
+        dateFor('mission san diego de alcalá', 'landmark_founding', 7, 16)?.year === 1769,
+      JSON.stringify(first(7, 16)));
+    check('Jan 28: the Padres founding telling leads — Lane’s 1936 signature, the name’s founding',
+      first(1, 28)?.id === 'san diego padres|landmark_origin' && first(1, 28)?.date.year === 1936 &&
+        dateFor('san diego padres', 'landmark_origin', 1, 28)?.year === 1936,
+      JSON.stringify(first(1, 28)));
+    check('May 26: Balboa Park’s reservation leads at tier 1 (1868)',
+      first(5, 26)?.id === 'balboa park|landmark_origin' && first(5, 26)?.tier === 1 && first(5, 26)?.date.year === 1868);
+    check('Dec 25 carries no bank — an honest empty day, nothing invented',
+      dayBankOn(12, 25).length === 0);
   }
 }

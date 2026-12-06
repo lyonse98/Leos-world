@@ -208,7 +208,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 495;
+const MIN_CHECKS = 504;
 
 let passed = 0;
 let failed = 0;
@@ -5512,11 +5512,50 @@ check('on this day generator: the committed registry regenerates byte-identicall
   const f = otdGenFixture();
   execFileSync(process.execPath, [join(repoRoot, 'scripts', 'route-mode', 'build-story-dates.mjs'),
     join(repoRoot, '..', 'library-site', 'data', 'key-dates.json'),
-    join(repoRoot, '..', 'library-site', 'data', 'exports', 'shelf-export-2026-12-06-wave-i5-close.json'),
+    join(repoRoot, '..', 'library-site', 'data', 'exports', 'shelf-export-2026-12-06-day-bank.json'),
     f.out,
     join(repoRoot, '..', 'library-site', 'data', 'date-index.json')], { stdio: 'pipe' });
   assert.equal(readFileSync(f.out, 'utf8'), readFileSync(join(repoRoot, 'src', 'data', 'storyDates.ts'), 'utf8'),
     'src/data/storyDates.ts is the pure function of the seed + the gated index + the export of record');
+});
+check('day bank generator: the bigness rule — a founding outranks an opening outranks a designation; the two picks are two places', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([
+    f.row('alpha place', 'landmark_origin', 'library/a.wav'),
+    f.row('alpha place', 'landmark_event', 'library/ae.wav'),
+    f.row('beta place', 'landmark_origin', 'library/b.wav'),
+  ]));
+  writeFileSync(f.kd, JSON.stringify({
+    'alpha-place--origin': { day: 5, month: 6, year: 1901, label: 'Alpha is designated a landmark' },
+    'alpha-place--event': { day: 5, month: 6, year: 1902, label: 'Alpha opens its gates' },
+    'beta-place--origin': { day: 5, month: 6, year: 1903, label: 'Beta is founded' },
+  }));
+  f.run();
+  const text = readFileSync(f.out, 'utf8');
+  const bankLine = text.split('\n').find(l => l.includes('"6-5"'));
+  assert.ok(bankLine, 'the day carries a bank');
+  assert.ok(bankLine.indexOf('beta place|landmark_origin') < bankLine.indexOf('alpha place|landmark_event'),
+    'the founding (beta) ranks ahead of the opening (alpha’s event)');
+  assert.ok(!bankLine.includes('alpha place|landmark_origin'),
+    'the designation is the day’s third event — the bank holds two, and they are two places');
+  assert.ok(!text.includes('"6-6"'), 'a day with nothing keyed has no bank entry at all');
+});
+check('day bank generator: tier 1 is a ruling, not a score — a citywide keep outranks a stronger-classed ordinary event', () => {
+  const f = otdGenFixture();
+  writeFileSync(f.exp, JSON.stringify([
+    f.row('cabrillo national monument', 'landmark_origin', 'library/c.wav'),
+    f.row('zeta place', 'landmark_origin', 'library/z.wav'),
+  ]));
+  writeFileSync(f.kd, JSON.stringify({
+    'cabrillo-national-monument--origin': { day: 28, month: 9, year: 1542, label: 'A proclamation is issued' },
+    'zeta-place--origin': { day: 28, month: 9, year: 1903, label: 'Zeta is founded' },
+  }));
+  f.run();
+  const text = readFileSync(f.out, 'utf8');
+  const bankLine = text.split('\n').find(l => l.includes('"9-28"'));
+  assert.ok(bankLine && bankLine.indexOf('cabrillo national monument|landmark_origin') < bankLine.indexOf('zeta place|landmark_origin'),
+    'the tier-1 keep leads its day even wearing a paper-class label');
+  assert.ok(bankLine.includes('tier: 1'), 'the keep carries its tier');
 });
 
 check('on this day: degradation — an other-day stamp changes nothing; the record reads empty', () => {
@@ -5721,6 +5760,106 @@ check('on this day: a memorial anniversary still seats as a story — the regist
   const item = otdStories(plan)[0];
   assert.equal(item.onThisDay.role, 'story', 'a normal seat under the standing memorial machinery');
   assert.equal(item.unit.memorial, true, 'the memorial class rides the unit exactly as before');
+});
+
+// ── The day-of-year bank (Dec 6, 2026) ─────────────────────
+// Shape (d): today's bank tellings, stamped dayBank by the
+// caller and partitioned out of the place pools, may fill
+// the plan's silence county-wide — never displacing place
+// content, standing down when a ground anniversary seats,
+// capped at the day's bank, memorial never seated. The
+// bank unit stands OFF the path (lng −117.02 against the
+// path's −117.25): it is not this drive's ground at all.
+const otdBankUnit = (id, extra = {}) =>
+  unit(id, 32.8, { lng: -117.02, anniversary: ANNIV, dayBank: ANNIV, ...extra });
+const otdBankWorld = (bankExtra = {}) => [
+  unit('alpha|landmark_origin', 32.71),
+  unit('bravo|landmark_origin', 32.79),
+  unit('charlie|landmark_origin', 32.87),
+  otdBankUnit('banked|landmark_origin', bankExtra),
+];
+const otdBankOpts = { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 100000, driveSec: 1500 };
+check('day bank: the bank telling fills silence as a named filler serve, and no place seat moves', () => {
+  const bare = rm.composeRoutePlan(otdBankWorld().slice(0, 3), otdPath, otdDest, 'Dest', otdInput, otdBankOpts);
+  const plan = rm.composeRoutePlan(otdBankWorld(), otdPath, otdDest, 'Dest', otdInput, otdBankOpts);
+  assert.deepEqual(otdStories(plan).map(i => i.id), otdStories(bare).map(i => i.id),
+    'the bank never displaces place content — every story seat is the bare plan’s');
+  assert.deepEqual(plan.onThisDay.dayBankUnitIds, ['banked|landmark_origin'], 'the bank seat fired, once');
+  const item = plan.items.find(i => i.id === 'banked|landmark_origin');
+  assert.ok(item, 'the bank telling is in the plan');
+  assert.equal(item.kind, 'filler', 'the bank serves in the filler class — windowless, sequence-released');
+  assert.equal(item.onThisDay.role, 'filler');
+  assert.equal(item.onThisDay.bank, true);
+  assert.equal(item.onThisDay.named, true, 'the bank’s serve is named — the telling voices its own date');
+  assert.equal(item.releaseProgress, undefined, 'a bank serve carries no ground window');
+  const without = { ...plan, items: plan.items.filter(i => i.id !== 'banked|landmark_origin') };
+  assert.equal(rm.geoCoverageFraction(plan), rm.geoCoverageFraction(without),
+    'the bank never closes a coverage gap either — its span is excluded like shape (a)’s');
+});
+check('day bank: the cap is the day’s bank — two may serve on a long tour, never a third', () => {
+  const world = [
+    ...otdBankWorld().slice(0, 3),
+    otdBankUnit('banked|landmark_origin'),
+    otdBankUnit('banked two|landmark_event'),
+    otdBankUnit('banked three|landmark_people'),
+  ];
+  const plan = rm.composeRoutePlan(world, otdPath, otdDest, 'Dest', otdInput, otdBankOpts);
+  assert.deepEqual(plan.onThisDay.dayBankUnitIds, ['banked|landmark_origin', 'banked two|landmark_event'],
+    'the first two bank tellings seat, in bank order; the third is refused by the cap');
+});
+check('day bank: precedence — a ground anniversary seated at its ground stands the bank down', () => {
+  const world = [
+    unit('alpha|landmark_origin', 32.71),
+    unit('dated|landmark_origin', 32.79, { anniversary: ANNIV }),
+    unit('charlie|landmark_origin', 32.87),
+    otdBankUnit('banked|landmark_origin'),
+  ];
+  const plan = rm.composeRoutePlan(world, otdPath, otdDest, 'Dest', otdInput, otdBankOpts);
+  assert.ok(otdStories(plan).some(i => i.id === 'dated|landmark_origin'), 'the dated telling holds a story seat at its ground');
+  assert.deepEqual(plan.onThisDay.dayBankUnitIds, [], 'the ground serve IS the day’s date beat — the bank does not also serve');
+  assert.ok(!plan.items.some(i => i.id === 'banked|landmark_origin'));
+});
+check('day bank: precedence — the shape-(a) filler seat stands the bank down (and the control seats)', () => {
+  const withDated = rm.composeRoutePlan([...otdFillerWorld(), otdBankUnit('banked|landmark_origin')], otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 360, driveSec: 1500 });
+  assert.equal(withDated.onThisDay.fillerUnitId, 'dated|landmark_origin', 'shape (a) fired');
+  assert.deepEqual(withDated.onThisDay.dayBankUnitIds, [], 'the bank stands down behind the ground’s own filler');
+  const controlWorld = otdFillerWorld().filter(u => u.id !== 'dated|landmark_origin');
+  const control = rm.composeRoutePlan([...controlWorld, otdBankUnit('banked|landmark_origin')], otdPath, otdDest, 'Dest', otdInput,
+    { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 360, driveSec: 1500 });
+  assert.deepEqual(control.onThisDay.dayBankUnitIds, ['banked|landmark_origin'],
+    'the same world without the dated telling seats the bank — the refusal above is the precedence, not the budget');
+});
+check('day bank: fences — a memorial bank telling never seats as filler', () => {
+  const plan = rm.composeRoutePlan(otdBankWorld({ memorial: true }), otdPath, otdDest, 'Dest', otdInput, otdBankOpts);
+  assert.deepEqual(plan.onThisDay.dayBankUnitIds, []);
+  assert.ok(!plan.items.some(i => i.id === 'banked|landmark_origin'), 'death is never the day’s headline filler');
+});
+check('day bank: fences — a heard bank telling never seats', () => {
+  const plan = rm.composeRoutePlan(otdBankWorld(), otdPath, otdDest, 'Dest', otdInput,
+    { ...otdBankOpts, heardKeys: new Set(['banked|landmark_origin']) });
+  assert.deepEqual(plan.onThisDay.dayBankUnitIds, []);
+  assert.ok(!plan.items.some(i => i.id === 'banked|landmark_origin'));
+});
+check('day bank: fences — the strict fit: a bank telling that cannot fit the leftover never seats, and the plan is the bare plan', () => {
+  const opts = { nowMs: SEP28, heardKeys: new Set(), budgetSecOverride: 360, driveSec: 1500 };
+  const bare = rm.composeRoutePlan(otdBankWorld().slice(0, 3), otdPath, otdDest, 'Dest', otdInput, opts);
+  const plan = rm.composeRoutePlan(otdBankWorld({ durationSec: 600 }), otdPath, otdDest, 'Dest', otdInput, opts);
+  assert.deepEqual(plan.onThisDay.dayBankUnitIds, [],
+    'a 600 s bank telling can never strictly fit inside a 360 s budget’s leftover — the seat stays shut');
+  assert.deepEqual(plan.items.map(i => i.id), bare.items.map(i => i.id), 'item for item, the bare plan');
+});
+check('day bank: the same telling in the window cast serves there — the bank copy is dropped, never doubled', () => {
+  const world = [
+    unit('alpha|landmark_origin', 32.71),
+    unit('banked|landmark_origin', 32.79),
+    unit('charlie|landmark_origin', 32.87),
+    otdBankUnit('banked|landmark_origin'),
+  ];
+  const plan = rm.composeRoutePlan(world, otdPath, otdDest, 'Dest', otdInput, otdBankOpts);
+  assert.deepEqual(plan.onThisDay.dayBankUnitIds, [], 'the place seat is the telling’s home');
+  assert.equal(plan.items.filter(i => i.id === 'banked|landmark_origin').length, 1, 'the telling serves exactly once');
+  assert.equal(plan.items.find(i => i.id === 'banked|landmark_origin').kind, 'story', 'as place content, not as bank filler');
 });
 
 // ── Woven-pool simulation helpers (v3.1, commit F) ──────────
@@ -5976,7 +6115,7 @@ check('woven data regen: deterministic, and the committed routePresence.ts is in
 const TWIN_SUFFIX = '-woven-v1';
 const twinKeysOf = map => Object.keys(map).filter(k => k.split('|')[1]?.endsWith(TWIN_SUFFIX));
 check('woven twins (data): the tag map carries all 276 twins with topics inherited from their sources', () => {
-  assert.equal(Object.keys(rtg.ROUTE_TAGS).length, 4977, 'one tag row per shelf story (1,405 Phase 0+1 wiring + 20 Wave C-2 + 836 Vertex Phase 3 T1 + 62 Vertex Phase 4 T2 + 699 Vertex Phase 5 T3 + 214 Vertex Phase 6 T4 + 46 city-works remainder + 181 woven twins wave 2, wrap-ins Nov 11 + 119 gap-fill Nov 11 + 3 Phase 7 mop-up Nov 11 + 13 rural/suburban top-up Nov 11 + 469 short cuts Nov 12 + 156 welcome cuts Nov 15 + 10 famous houses Nov 16 + 21 content top-ups Nov 18 + 3 Escondido/San Pasqual top-ups Nov 24 + 11 county corridor sweep fills Nov 24 + 59 corridor short cuts Nov 25 + 196 corridor multiplicity second tellings Nov 25 + 58 bank extension rows Nov 25: 30 re-keyed legacy tellings (topics/tone copied from their legacy rows) + 28 gap fills + 100 corridor arm offset tellings Nov 25 + 44 keystone 57 second tellings Nov 25 + 67 traffic-top-100 second tellings Nov 25 + 144 welcome entry variants Nov 28 + 78 spine-depth tranche rows Dec 2: 46 corridor-3 + 24 corridor-2 tellings + 8 seasoning fillers − 164 duplicate registrations retired Dec 2 (data repair: 30 seat-by-copy corridor rows + 2 corridor woven twins + 69 byte-identical greet rows + 59 greet short cuts + 4 greet woven twins) + 126 greet-variants rows Dec 2: 63 real neighborhood_intro_greet tellings + their 63 short cuts, replacing the retired byte-identical greets + 12 held-greet completion rows Dec 2: the 6 freshness-held neighborhoods\' real neighborhood_intro_greet tellings + their 6 short cuts (Erik\'s override) − 11 filler v-heavy variant rows retired Dec 2 (filler-pairs retirement: the --v-heavy derivative registration of each of 11 filler bits, resolving the duplicate audit\'s 12 standing cross-place containment pairs)');
+  assert.equal(Object.keys(rtg.ROUTE_TAGS).length, 4979, 'one tag row per shelf story (1,405 Phase 0+1 wiring + 20 Wave C-2 + 836 Vertex Phase 3 T1 + 62 Vertex Phase 4 T2 + 699 Vertex Phase 5 T3 + 214 Vertex Phase 6 T4 + 46 city-works remainder + 181 woven twins wave 2, wrap-ins Nov 11 + 119 gap-fill Nov 11 + 3 Phase 7 mop-up Nov 11 + 13 rural/suburban top-up Nov 11 + 469 short cuts Nov 12 + 156 welcome cuts Nov 15 + 10 famous houses Nov 16 + 21 content top-ups Nov 18 + 3 Escondido/San Pasqual top-ups Nov 24 + 11 county corridor sweep fills Nov 24 + 59 corridor short cuts Nov 25 + 196 corridor multiplicity second tellings Nov 25 + 58 bank extension rows Nov 25: 30 re-keyed legacy tellings (topics/tone copied from their legacy rows) + 28 gap fills + 100 corridor arm offset tellings Nov 25 + 44 keystone 57 second tellings Nov 25 + 67 traffic-top-100 second tellings Nov 25 + 144 welcome entry variants Nov 28 + 78 spine-depth tranche rows Dec 2: 46 corridor-3 + 24 corridor-2 tellings + 8 seasoning fillers − 164 duplicate registrations retired Dec 2 (data repair: 30 seat-by-copy corridor rows + 2 corridor woven twins + 69 byte-identical greet rows + 59 greet short cuts + 4 greet woven twins) + 126 greet-variants rows Dec 2: 63 real neighborhood_intro_greet tellings + their 63 short cuts, replacing the retired byte-identical greets + 12 held-greet completion rows Dec 2: the 6 freshness-held neighborhoods\' real neighborhood_intro_greet tellings + their 6 short cuts (Erik\'s override) − 11 filler v-heavy variant rows retired Dec 2 (filler-pairs retirement: the --v-heavy derivative registration of each of 11 filler bits, resolving the duplicate audit\'s 12 standing cross-place containment pairs) + 2 day-bank productions Dec 6: the 1769 mission founding telling + the 1936 Padres founding telling');
   const twins = twinKeysOf(rtg.ROUTE_TAGS);
   assert.equal(twins.length, 276, 'the completed tranche twins (100) plus woven twins wave 2 (181, wrap-ins Nov 11) plus the Fallbrook twin (Phase 7 mop-up Nov 11) are index-visible, less the 6 derivative twins retired with their duplicate source registrations in the Dec 2 data repair (2 corridor + 4 greet)');
   let coast = 0;

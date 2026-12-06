@@ -30,6 +30,26 @@
  *       (the dateRank term: the last word before raw
  *       position in the selection chain, and an argument —
  *       never an override — in the climax contest).
+ *   (d) THE DAY-OF-YEAR BANK (Dec 6, 2026, Erik's
+ *       direction, superseding the 12-date citywide
+ *       prune): for every day of the year, the biggest
+ *       one (or biggest two) dated events keyed to audio
+ *       tellings (DAY_BANK in the generated registry,
+ *       selected under the bigness rule stated in the
+ *       generator) are eligible as SILENCE FILLER on any
+ *       tour on that date, anywhere in the county —
+ *       filler fills silence by definition, so the bank
+ *       never displaces place content, and its serve is
+ *       NAMED as the date by the carrying telling's own
+ *       framing (the tellings carry their dates; nothing
+ *       is generated). Precedence: a ground anniversary
+ *       seated at its own ground IS the day's date beat
+ *       — when one seats, the bank stands down for that
+ *       tour. Place-bound dates keep their ground-only
+ *       standing untouched (ON_THIS_DAY_LOUDNESS is not
+ *       the bank's switch); memorial-class tellings
+ *       never seat as bank filler, exactly as they never
+ *       seat in shape (a).
  *
  * Standing caps are unoverridden: a date never resurrects
  * a corridor stretch at its 3×-ever cap, the tale lockout
@@ -53,9 +73,9 @@
  * to this layer.
  */
 
-import { STORY_DATES, type StoryDate } from '../data/storyDates';
+import { STORY_DATES, dayBankOn, type DayBankEntry, type StoryDate } from '../data/storyDates';
 
-export type { StoryDate };
+export type { StoryDate, DayBankEntry };
 
 /**
  * LOUDNESS — the design note's open question, built to its
@@ -175,4 +195,31 @@ export function placeKeysWithDateOn(month: number, day: number): Set<string> {
   const out = new Set<string>();
   for (const id of storyDateIdsOn(month, day)) out.add(id.slice(0, id.indexOf('|')));
   return out;
+}
+
+/**
+ * THE DAY BANK (shape (d)): the day's bank tellings, in
+ * rank order — the biggest one (or biggest two) dated
+ * events keyed to audio tellings for this month/day, or
+ * an empty list when the day has no bank (115 of 366
+ * days at the Dec 6, 2026 build: the gap classes are the
+ * desk's accounting, in the build report — an empty day
+ * composes identically to a day with no dates at all).
+ */
+export function dayBankFor(month: number, day: number): DayBankEntry[] {
+  return dayBankOn(month, day);
+}
+
+/**
+ * The bank's per-tour cap: the day's bank itself, never
+ * more. The bank holds at most two tellings by
+ * construction (the generator's rule), so the cap is
+ * the bank's size — stated as a constant so the seat's
+ * bound is a policy reading, not a data accident.
+ */
+export const DAY_BANK_CAP = 2;
+
+/** True when an id (place_key|angle) is one of the day's bank tellings. */
+export function isDayBankId(id: string, month: number, day: number): boolean {
+  return dayBankOn(month, day).some(e => e.id === id);
 }
