@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-presence.mjs from
-// presence-classes.csv (4283 rows, the Nov 4, 2026
+// presence-classes.csv (4284 rows, the Nov 4, 2026
 // presence audit). The route build joins library rows to this
 // map at runtime, so no DB change is needed for route mode to
 // know a story's presence register.
@@ -4128,6 +4128,7 @@ export const ROUTE_PRESENCE: Record<string, RoutePresenceEntry> = {
   "old san ysidro|landmark_event-woven-v1": { presence: "safe", protected: false },
   "otay mesa port of entry|landmark_recent-woven-v1": { presence: "safe", protected: false },
   "convair kearny mesa plant|landmark_event-woven-v1": { presence: "safe", protected: false },
+  "first national bank building|landmark_origin-woven-v1": { presence: "safe", protected: false },
   "carne-asada-fries|filler_hosted-woven-v1": { presence: "safe", protected: false },
   "avocado country|filler_hosted-woven-v1": { presence: "safe", protected: false },
   "balboa park|landmark_building-woven-v1": { presence: "safe", protected: false },

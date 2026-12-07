@@ -132,7 +132,12 @@ const repoRoot = join(here, '..', '..');
 // named productions (the 1769 mission founding telling
 // and the 1936 Padres founding telling, ingested as
 // audio rows the same day).
-const EXPORT_OF_RECORD = 'shelf-export-2026-12-06-day-bank-gap-tranche.json';
+// Advanced again Dec 6, 2026 (post-paste) to the
+// post-paste export (5,414 rows · 5,014 audio · 400
+// text): the gap tranche's export plus the combined
+// paste v2's 33 flips, 3 identity moves, and cures,
+// as Erik ran it.
+const EXPORT_OF_RECORD = 'shelf-export-2026-12-06-post-paste.json';
 
 const keyDatesPath =
   process.argv[2] ?? join(repoRoot, '..', 'library-site', 'data', 'key-dates.json');

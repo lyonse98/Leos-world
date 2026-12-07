@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (4981 rows, Nov 1 tone/topic tagging). The route
+// (5014 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -2111,7 +2111,7 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "vue de l'eau apartments|landmark_origin": { topics: [], tone: "reflective", toneSecondary: "warm" },
   "violetta horton speculation house #1|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "light" },
   "viggo and tommye effenberger house|landmark_origin": { topics: ["Navy Century"], tone: "reflective", toneSecondary: "warm" },
-  "tudor rodgers/martin v melhorn house|landmark_origin": { topics: [], tone: "reflective", toneSecondary: "warm" },
+  "tudor rogers/martin v melhorn house|landmark_origin": { topics: [], tone: "reflective", toneSecondary: "warm" },
   "vista del valle|landmark_origin": { topics: [], tone: "reflective", toneSecondary: "warm" },
   "wj chadwick spec house #1|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
   "walt mason house|landmark_origin": { topics: ["Coast"], tone: "reflective", toneSecondary: "warm" },
@@ -2245,7 +2245,7 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "i-5 north coast corridor|landmark_recent": { topics: ["Highway","Coast"], tone: "reflective", toneSecondary: "grand" },
   "san diego international airport|landmark_building": { topics: ["Flight","Boom & Bust"], tone: "grand", toneSecondary: "reflective" },
   "alexander and nancy highland house|landmark_origin": { topics: [], tone: "reflective", toneSecondary: "warm" },
-  "1st national bank building|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "grand" },
+  "first national bank building|landmark_origin-woven-v1": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "grand" },
   "anne and edward lindley house|landmark_origin": { topics: [], tone: "reflective", toneSecondary: "warm" },
   "backesto building|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
   "aizo and komume sogo farm|landmark_origin": { topics: [], tone: "reflective", toneSecondary: "reverent" },
@@ -2503,7 +2503,7 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "the phrase that pays|landmark_cultural": { topics: ["Music"], tone: "warm", toneSecondary: "light" },
   "scripps institution of oceanography|landmark_event": { topics: ["The Cure"], tone: "reflective", toneSecondary: "grand" },
   "san salvador|landmark_building": { topics: ["Coast"], tone: "grand", toneSecondary: "reflective" },
-  "soapbox row|landmark_event": { topics: ["Rail"], tone: "reflective", toneSecondary: "somber" },
+  "san diego free speech fight|landmark_event-woven-v1": { topics: ["Rail"], tone: "reflective", toneSecondary: "somber" },
   "tacos el gordo|landmark_cultural": { topics: ["Food & Drink"], tone: "light", toneSecondary: "warm" },
   "taste san diego|landmark_cultural": { topics: ["Food & Drink"], tone: "warm", toneSecondary: "reflective" },
   "souplantation|landmark_origin": { topics: ["Food & Drink"], tone: "warm", toneSecondary: "reflective" },
@@ -4993,6 +4993,39 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "san diego padres|landmark_origin": { topics: ["Sport"], tone: "warm", toneSecondary: "reflective" },
   "hotel del coronado|landmark_founding": { topics: ["Coast","Boom & Bust"], tone: "grand", toneSecondary: "warm" },
   "old town san diego state historic park|landmark_founding": { topics: ["Mission Chain"], tone: "reflective", toneSecondary: "warm" },
+  "coaster|landmark_origin": { topics: ["Rail"], tone: "warm", toneSecondary: "reflective" },
+  "wd-40|landmark_cultural": { topics: ["How It Works"], tone: "light", toneSecondary: "warm" },
+  "philip st. george cooke|landmark_people": { topics: ["Highway"], tone: "reflective", toneSecondary: "grand" },
+  "hourglass field|landmark_event": { topics: ["Flight","Navy Century"], tone: "reflective", toneSecondary: "warm" },
+  "la paloma theatre|landmark_origin": { topics: ["Film"], tone: "warm", toneSecondary: "light" },
+  "san diego reader|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "light" },
+  "jack in the box|landmark_origin": { topics: ["Food & Drink"], tone: "light", toneSecondary: "warm" },
+  "rancho canada de los coches|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
+  "drone works|landmark_mechanism": { topics: ["Flight","How It Works"], tone: "reflective", toneSecondary: "warm" },
+  "union-tribune|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
+  "francisco maría ruiz|landmark_people": { topics: ["Mission Chain"], tone: "reflective", toneSecondary: "warm" },
+  "orange line|landmark_origin": { topics: ["Rail"], tone: "reflective", toneSecondary: "light" },
+  "elfin forest|landmark_legends": { topics: ["Folklore"], tone: "reflective", toneSecondary: "spooky" },
+  "uss dolphin|landmark_mechanism": { topics: ["Navy Century","How It Works"], tone: "reflective", toneSecondary: "warm" },
+  "earl spencer and wallis|landmark_people": { topics: ["Navy Century"], tone: "light", toneSecondary: "reflective" },
+  "aztec bowl|landmark_sports": { topics: ["Sport"], tone: "grand", toneSecondary: "reflective" },
+  "rancho tia juana|landmark_origin": { topics: ["Border / CaliBaja"], tone: "reflective", toneSecondary: "warm" },
+  "jackass mail|landmark_event": { topics: ["Highway"], tone: "warm", toneSecondary: "reflective" },
+  "scripps pier|landmark_building": { topics: ["Water"], tone: "reflective", toneSecondary: "warm" },
+  "unconditional surrender|landmark_cultural": { topics: ["Navy Century"], tone: "warm", toneSecondary: "reflective" },
+  "panda era|landmark_event": { topics: [], tone: "warm", toneSecondary: "light" },
+  "shotgun tom kelly|landmark_people": { topics: ["Music"], tone: "light", toneSecondary: "warm" },
+  "balboa park|landmark_name_origin": { topics: ["Coast"], tone: "reflective", toneSecondary: "grand" },
+  "park view little league|landmark_sports": { topics: ["Sport"], tone: "warm", toneSecondary: "light" },
+  "camp callan|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
+  "branson city|landmark_place": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: "warm" },
+  "santa ana winds|landmark_event": { topics: ["Fire & Fault","Desert"], tone: "reflective", toneSecondary: "grand" },
+  "bill walton|landmark_people": { topics: ["Sport"], tone: "warm", toneSecondary: "light" },
+  "san diego electric railway|landmark_origin": { topics: ["Rail"], tone: "warm", toneSecondary: "reflective" },
+  "mission beach|landmark_name_origin": { topics: ["Coast","Boom & Bust"], tone: "warm", toneSecondary: "light" },
+  "batiquitos lagoon|landmark_origin": { topics: ["Coast","Water"], tone: "reflective", toneSecondary: "warm" },
+  "windansea beach|landmark_name_origin": { topics: ["Coast","Surf"], tone: "warm", toneSecondary: "light" },
+  "comic-con museum|landmark_origin": { topics: ["Film"], tone: "light", toneSecondary: "warm" },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {

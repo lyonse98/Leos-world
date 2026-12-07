@@ -13948,10 +13948,10 @@ export async function runScenarios(Tour, extras) {
 
   suite('LK-38 on this day: the registry keys the exact dated telling, audio state only');
   {
-    check('the registry holds exactly 402 keyed tellings', Object.keys(STORY_DATES).length === 402,
+    check('the registry holds exactly 435 keyed tellings', Object.keys(STORY_DATES).length === 435,
       `count=${Object.keys(STORY_DATES).length}`);
-    check('the registry holds exactly 627 dated entries in all',
-      Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0) === 627,
+    check('the registry holds exactly 733 dated entries in all',
+      Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0) === 733,
       `count=${Object.values(STORY_DATES).reduce((n, ds) => n + ds.length, 0)}`);
     const cabrillo = dateFor('cabrillo national monument', 'landmark_origin', 9, 28);
     check('Cabrillo: Sep 28, 1542, with the seed’s own label',
@@ -14003,8 +14003,8 @@ export async function runScenarios(Tour, extras) {
     check('namedForServe under ground-only: story seats named, the filler seat quiet',
       onThisDay.namedForServe('story') === true && onThisDay.namedForServe('filler') === false);
     const july4 = onThisDay.storyDateIdsOn(7, 4).sort();
-    check('July 4 keys exactly seven tellings (Crystal Pier and Wonderland Park among them)',
-      july4.length === 7 && july4.includes('crystal pier|landmark_origin') && july4.includes('wonderland park|landmark_origin'),
+    check('July 4 keys exactly eight tellings (Crystal Pier and Wonderland Park among them; the Dolphin joined with its Dec 6 flip)',
+      july4.length === 8 && july4.includes('crystal pier|landmark_origin') && july4.includes('wonderland park|landmark_origin') && july4.includes('uss dolphin|landmark_mechanism'),
       july4.join(';'));
     check('placeKeysWithDateOn: Balboa Park on May 26; nothing on Jan 9 (a day the gated index itself leaves empty)',
       onThisDay.placeKeysWithDateOn(5, 26).has('balboa park') && onThisDay.placeKeysWithDateOn(1, 9).size === 0);
@@ -14081,12 +14081,12 @@ export async function runScenarios(Tour, extras) {
   suite('LK-39 day bank: coverage and shape — a selection over the registry, nothing new keyed');
   {
     const days = Object.keys(DAY_BANK);
-    check('the bank covers exactly 251 days — every day the registry keys, no more',
-      days.length === 251, `days=${days.length}`);
+    check('the bank covers exactly 298 days — every day the registry keys, no more',
+      days.length === 298, `days=${days.length}`);
     const two = days.filter(k => DAY_BANK[k].length === 2).length;
     const one = days.filter(k => DAY_BANK[k].length === 1).length;
-    check('147 days carry two bank tellings, 104 carry one, 115 carry none',
-      two === 147 && one === 104, `two=${two} one=${one}`);
+    check('166 days carry two bank tellings, 132 carry one, 68 carry none',
+      two === 166 && one === 132, `two=${two} one=${one}`);
     check('no day carries more than the bank’s two', days.every(k => DAY_BANK[k].length <= 2));
     check('every bank entry is a registry telling carrying that very date (the bank keys nothing new)',
       days.every(k => {
@@ -14154,5 +14154,13 @@ export async function runScenarios(Tour, extras) {
       JSON.stringify(dayBankOn(3, 27)));
     check('Dec 12 carries no bank — the day stays unkeyed permanently (Erik’s ruling, Dec 6, 2026)',
       dayBankOn(12, 12).length === 0);
+    check('Aug 1: the Comic-Con upgrade keys from its flip and leads — the first Comic-Con, 1970, ahead of the temple’s 1943 lease',
+      first(8, 1)?.id === 'comic-con museum|landmark_origin' && first(8, 1)?.date.year === 1970 &&
+        dateFor('comic-con museum', 'landmark_origin', 8, 1)?.year === 1970,
+      JSON.stringify(dayBankOn(8, 1)));
+    check('Jan 2: a promoted telling keys its day — the Coaster’s first service, 1882 (the 33 flips stand in the registry)',
+      dateFor('coaster', 'landmark_origin', 1, 2)?.year === 1882 &&
+        dayBankOn(1, 2).some(e => e.id === 'coaster|landmark_origin'),
+      JSON.stringify(datesFor('coaster', 'landmark_origin')));
   }
 }
