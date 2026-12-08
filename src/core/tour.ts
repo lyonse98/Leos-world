@@ -46,7 +46,7 @@ import {
 import { normalizePlaceName, type RouteDriveRecord } from './routeHistory';
 import { localSpendLedgerStore, spendCapReached } from './liveSpend';
 import { suggestionsParked, type SeatContextCarry, type TourMode } from './routeMode';
-import { tagsFor } from '../data/routeTags';
+import { ROUTE_TAGS, tagsFor } from '../data/routeTags';
 import {
   identifyTaleInText,
   pickFloorForm,
@@ -58,7 +58,9 @@ import {
 } from './taleLockout';
 import { memorialFor } from '../data/routeMemorial';
 import { dateFor } from '../data/storyDates';
-import { dayBankFor, monthDayOf } from './onThisDay';
+import { dayBankFor, dayBankFrameText, monthDayOf, tellingCarriesDate } from './onThisDay';
+import { daypartWordForHour, microHelloText } from './microHello';
+import registryData from '../data/sd-historic-registry.json';
 import { partnerApprovedAngleFor } from '../data/partners';
 import * as gemini from './gemini';
 import * as facts from './facts';
@@ -99,8 +101,10 @@ import {
 import { geoFenceVerdict, rowFencedByGeoFence, type GeoFenceVerdict } from './geoFence';
 import {
   CORRIDOR_SEGMENTS,
+  corridorForwardBearingDeg,
   corridorProgressM,
   corridorSpansIntersect,
+  headingDeltaDeg,
   matchCorridor,
   matchCorridorCandidates,
   nearestPointOnSegment,
@@ -117,6 +121,7 @@ import {
 import { shortCutDurationSecFor, shortCutTwinIdFor } from '../data/shortCuts';
 import { storyShapeFor } from '../data/storyShape';
 import {
+  baseAngleOf,
   lengthClassOfSec,
   tempoRateFor,
   type LengthClass,
@@ -348,6 +353,96 @@ const HOOK_SLOT_DEBT_ID = 'opener-slot:hook-question';
  * value, named so the field can argue with it.
  */
 const WELCOME_LIVE_DEADLINE_MS = 12_000;
+/**
+ * The first-slot sequencing guard's deadline (Dec 8, 2026 —
+ * the drive-fixes build): while the opening welcome attempt
+ * is unresolved, a LONG corridor unit may not commit into a
+ * tour's first story slot — the Dec 8 sequence (corridor
+ * committed 05:35:32, the fitted welcome landed 05:35:36 and
+ * died in the queue behind it) is the field case. The guard
+ * engages at the moment the corridor lane could first
+ * commit (its own gate open, the attempt still unresolved)
+ * and holds until the attempt resolves — served, floored,
+ * helloed, or owed. This deadline is only the backstop
+ * against a hung attempt, measured from the engagement:
+ * a welcome still unresolved a full minute after the
+ * corridor first knocked is a generation outage, not a
+ * race, and the drive may not wait on it forever. Exported
+ * so the harness pins the same number the field runs.
+ */
+export const OPENING_WELCOME_GUARD_MS = 60_000;
+/** A corridor telling at or above this span is "long" for the first-slot guard. */
+const FIRST_SLOT_LONG_CORRIDOR_S = 120;
+/**
+ * The junction-row marker (Dec 8, 2026): the production
+ * lane's convention, landed first and adopted by this
+ * build — a junction/interchange place row is recognised by
+ * its place_key SHAPE, "<road a> and <road b> junction",
+ * lowercase, with a parenthetical disambiguator where two
+ * crossings share a road pair ("i-5 and i-805 junction
+ * (san ysidro)"). The rows themselves carry the ordinary
+ * place angle (landmark_origin); the shape is the marker.
+ * At a junction anchor the seat prefers such a row over the
+ * crossing road's corridor segment. Junctions the lane held
+ * empty have no row at all — suppression alone protects
+ * those anchors.
+ */
+export const JUNCTION_KEY_SHAPE = /^.+ and .+ junction( \(.+\))?$/;
+
+/** Is this place_key a junction row's, by the production shape? */
+export function isJunctionKey(placeKey: string): boolean {
+  return JUNCTION_KEY_SHAPE.test(placeKey);
+}
+/** A junction row must stand within this reach of the fix to seat at the junction. */
+const JUNCTION_ROW_REACH_M = 500;
+
+/**
+ * A registry name, normalized for matching against shelf
+ * place names (Dec 8, 2026): case-folded, parenthetical
+ * district suffixes stripped ("…(Sherman Heights Historic
+ * District contributor)"), dual names cut at the slash
+ * ("H.R. and Olga McClintock/Herbert Palmer & … House" →
+ * its first name), whitespace folded.
+ */
+function normalizeRegistryName(name: string): string {
+  return name
+    .toLowerCase()
+    .replace(/\([^)]*\)/g, '')
+    .split('/')[0]
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+/** The historic registry's names, normalized once (the register class's designation test). */
+const REGISTRY_NAMES: ReadonlySet<string> = new Set(
+  (registryData as { name: string }[]).map(r => normalizeRegistryName(r.name)),
+);
+
+/** The stronger angle classes (Dec 8, 2026): a subject carrying one is never register-class. */
+const STRONGER_ANGLES: ReadonlySet<string> = new Set([
+  'landmark_people',
+  'landmark_event',
+  'landmark_cultural',
+  'landmark_legends',
+]);
+
+/**
+ * Place keys whose standing shelf carries a stronger angle,
+ * read from the tags registry (routeTags — generated from
+ * the full shelf, shipped in the app). The runtime index is
+ * the same shelf in production; the registry is the second
+ * witness, so a subject's class is a fact about its shelf,
+ * not about which rows happen to be indexed this tour.
+ */
+const STRONGER_TAGGED_KEYS: ReadonlySet<string> = (() => {
+  const keys = new Set<string>();
+  for (const id of Object.keys(ROUTE_TAGS)) {
+    const cut = id.lastIndexOf('|');
+    if (cut < 0) continue;
+    if (STRONGER_ANGLES.has(baseAngleOf(id.slice(cut + 1)))) keys.add(id.slice(0, cut));
+  }
+  return keys;
+})();
 /**
  * The neighborhood-intro angles (Nov 1): orientation material,
  * owned by the welcome lane alone. The library index carries
@@ -688,6 +783,21 @@ interface FillerEntry {
 /** A day-bank filler entry (Dec 6, 2026): a FillerEntry with its telling's angle — the bank's spent discipline is per telling, not per place. */
 interface DayBankFillerEntry extends FillerEntry {
   angle: string;
+  /**
+   * The composed On This Day frame for this telling (Dec 8,
+   * 2026): one sentence from registry data, spoken ahead of
+   * the telling when it seats — or null when no honest frame
+   * exists. Computed at load (dayBankFrameText).
+   */
+  frameText: string | null;
+  /**
+   * True when the telling's own text speaks its date
+   * (tellingCarriesDate): such a telling delivers itself as
+   * the date beat and may seat without a composed frame. A
+   * telling with neither a frame nor its own date NEVER
+   * seats as bank filler (the bank-framing cure).
+   */
+  textCarriesDate: boolean;
 }
 
 export class Tour {
@@ -1234,6 +1344,38 @@ export class Tour {
   private dayBankSpent = new Set<string>();
   private dayBankPinned = new Set<string>();
   private groundDateServedToday = false;
+  // The bank seat's arming (Dec 8, 2026 — the drive-fixes
+  // build): the bank fires only AFTER the opening welcome /
+  // local opener has sounded — never into a tour's first
+  // silence ahead of its own hello (the Dec 8 first serve).
+  // Any sounded story arms it; the welcome is a story.
+  private bankSeatArmed = false;
+  // The opening welcome attempt's bookkeeping (Dec 8, 2026):
+  // when the attempt began, whether it has resolved (any
+  // outcome — served, floored, helloed, or owed), and the
+  // item it handed over. The first-slot corridor guard reads
+  // the resolution; the floor's dequeue jurisdiction reads
+  // the item id.
+  private openingWelcomeAttemptAt = 0;
+  private openingWelcomeResolved = false;
+  private openingWelcomeItemId: string | null = null;
+  // The first-slot guard's engagement stamp (Dec 8, 2026):
+  // when the corridor lane first reached the guard with the
+  // attempt unresolved — the backstop deadline runs from
+  // here, not from the attempt's start.
+  private firstSlotGuardEngagedAt = 0;
+  // Opposite-direction suppression filings (Dec 8, 2026):
+  // once per segment per tour, like the lane's other
+  // standing-down markers.
+  private corridorOpposingFiled = new Set<string>();
+  // Junction rows already served this tour (Dec 8, 2026).
+  private junctionServed = new Set<string>();
+  // Register demotion (Dec 8, 2026): register-class serves
+  // this tour (the cap is one), and the lazily computed
+  // register-class place-key set over the standing index.
+  private registerServesThisTour = 0;
+  private registerClassCache: { index: backend.LibraryIndexEntry[]; keys: Set<string> } | null =
+    null;
   // Colour commentary lane (B·Miles only, Oct 29, 2026): pre-rendered
   // bank, conservative caps, yields instantly to any committed story.
   private commentarySpent = new Set<string>();
@@ -2485,6 +2627,10 @@ export class Tour {
     this.area = area;
     const name = area.neighborhood ?? area.city ?? 'this neighborhood';
     this.welcomeState = 'warming';
+    // The attempt's epoch (Dec 8, 2026): filed for the
+    // field record; the first-slot guard's own backstop
+    // runs from its engagement (see serveCorridor).
+    if (this.openingWelcomeAttemptAt === 0) this.openingWelcomeAttemptAt = this.clock.now();
     // Live first (Erik, Oct 30): the opening welcome is generated —
     // custom, ear-catching — but raced against
     // WELCOME_LIVE_DEADLINE_MS. If live fails outright or misses
@@ -2502,6 +2648,7 @@ export class Tour {
     // welcome, and area stories are gated behind the opening.)
     if (this.orientationSpent.has(name.toLowerCase())) {
       this.welcomeState = 'none';
+      this.openingWelcomeResolved = true;
       this.maybeOpenTour();
       return;
     }
@@ -2535,6 +2682,8 @@ export class Tour {
         if (this.phase !== 'active') return;
         this.welcomeState = 'ready';
         this.pendingWelcome = fitted;
+        this.openingWelcomeResolved = true;
+        this.openingWelcomeItemId = fitted.id;
         this.afterDebtChange();
         return;
       }
@@ -2567,10 +2716,47 @@ export class Tour {
         });
         this.welcomeState = 'ready';
         this.pendingWelcome = floor.item;
+        this.openingWelcomeResolved = true;
+        this.openingWelcomeItemId = floor.item.id;
+        this.afterDebtChange();
+        return;
+      }
+      // Rung 5 — the micro-hello (Dec 8, 2026 — Erik's
+      // ruling, the drive-fixes build): the floor's shelf
+      // forms are absent too (the shelf holds no intro
+      // material for the start area at all), and the opening
+      // STILL may not resolve with no situating. The hello is
+      // the cascade's bottom rung: one templated sentence with
+      // the area name slotted, synthesized at the serve edge
+      // (microHello.ts) — heard state cannot block it, because
+      // it repeats nothing but the greeting. It stands INSIDE
+      // the floor's jurisdiction, so the geo-fence reaches it
+      // exactly as it reaches the floor: abroad, the owed
+      // machinery keeps the start (the Dec 2 fence — the
+      // shelf is another city's, and a forced hello is still
+      // a welcome the fence governs). At home, the owed
+      // machinery now stands only behind a hello that itself
+      // fails to sound — its settle re-arms the obligation
+      // through the ordinary unsounded-welcome branch.
+      if (!this.geoFenced()) {
+        const hello = this.microHelloItem(name, 'arrival');
+        this.emit('welcome_floor_served', {
+          subject: `welcome:${name.toLowerCase()}`,
+          angle: null,
+          form: 'hello',
+          heard_crossday: heardIntro,
+          freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+          tale_lockout_overridden: false,
+        });
+        this.welcomeState = 'ready';
+        this.pendingWelcome = hello;
+        this.openingWelcomeResolved = true;
+        this.openingWelcomeItemId = hello.id;
         this.afterDebtChange();
         return;
       }
       this.welcomeState = 'none';
+      this.openingWelcomeResolved = true;
       this.owedWelcome = {
         name,
         retryAt: this.clock.now() + WELCOME_COOLDOWN_MS,
@@ -2582,7 +2768,53 @@ export class Tour {
     }
     this.welcomeState = 'ready';
     this.pendingWelcome = item;
+    this.openingWelcomeResolved = true;
+    this.openingWelcomeItemId = item.id;
     this.afterDebtChange();
+  }
+
+  /**
+   * Build the micro-hello item (Dec 8, 2026): a synth item
+   * whose text is the templated one-sentence situating line
+   * (microHello.ts), stamped as a welcome so every sounded
+   * settle's bookkeeping (heard ledger, welcome-sounded
+   * state) flows through the ordinary path. It carries NO
+   * anchor: the judge's welcome arms measure anchors, and a
+   * hello — which repeats nothing but the greeting — must
+   * not be stale-judged into silence by the queue that killed
+   * the welcome it replaces. Reserved, like any welcome. The
+   * pass-by framing rides the rescue form (the floor's
+   * dequeue jurisdiction), where the conversion machinery's
+   * exemption already lives.
+   */
+  private microHelloItem(name: string, framing: 'arrival' | 'passby'): AudibleItem {
+    const now = this.clock.now();
+    const dayStamp = new Date(now).toDateString();
+    const text = microHelloText(
+      name,
+      framing,
+      daypartWordForHour(new Date(now).getHours()),
+      `${name.toLowerCase()}|${dayStamp}|${framing}`,
+    );
+    const item = this.makeItem({
+      kind: 'story',
+      label: `Welcome to ${name}`,
+      source: { kind: 'synth', text },
+      durationSec: estimateSpeechDurationS(text),
+      onSettle: rec => this.onStorySettle(item, rec),
+      story: {
+        subject: `welcome:${name.toLowerCase()}`,
+        storySource: 'live',
+        microHello: true,
+        ...(framing === 'passby' ? { framing } : {}),
+        regionAnchored: true,
+        generatedAt: now,
+        text,
+        reserved: true,
+        deferrable: false,
+      },
+    });
+    return item;
   }
 
   /**
@@ -4123,6 +4355,68 @@ export class Tour {
       this.dropCorridorPending('segment-exit');
     }
     if (candidates.length === 0) return;
+    // Opposite-direction suppression + junction preference
+    // (Dec 8, 2026 — Erik's ruling, the drive-fixes build).
+    // The matcher's heading test is per-leg, and at an
+    // interchange a connector leg can momentarily agree with
+    // the driver's heading while the segment's RUN opposes
+    // it — the Dec 8 field case: SR-163 North seated from
+    // the I-5 junction anchor, sounded in full while the
+    // driver travelled south on I-5, and displaced the I-5's
+    // own next segment at the same second. Opposition is
+    // therefore judged on the segment's forward bearing from
+    // the driver's projected point (corridorForwardBearingDeg
+    // — a span, not a leg): a candidate whose run opposes the
+    // driver's travel by more than a right angle may not seat
+    // when the anchor is a junction (the fix matches segments
+    // of more than one freeway) or whenever an aligned
+    // candidate stands in the same set — the driver's own
+    // road is present, and an opposing telling may never
+    // displace it. With the seat refused, the displacement
+    // cannot occur: the item is never minted.
+    // Travel direction: the fix's own heading when it
+    // carries one; otherwise the position trail's bearing —
+    // the field leak's matching fix plausibly had NO heading
+    // at all (junction crawl, heading dropped, and the
+    // matcher admits heading-less fixes provisionally), so a
+    // suppression reading only the instantaneous heading
+    // would sleep through exactly that case. The trail read
+    // needs real displacement (≥60 m inside the window)
+    // before it speaks.
+    let heading: number | null =
+      pos.headingDeg !== null && pos.headingDeg !== undefined && !Number.isNaN(pos.headingDeg)
+        ? pos.headingDeg
+        : null;
+    if (heading === null) {
+      const now = this.clock.now();
+      const win = this.posSamples.filter(s => now - s.at <= 45_000);
+      if (win.length >= 2) {
+        const from = win[0];
+        if (calculateDistance(from.lat, from.lng, pos.lat, pos.lng) >= 60) {
+          heading = bearingDegrees(from, pos);
+        }
+      }
+    }
+    const opposingOf = (c: CorridorMatch): boolean =>
+      heading !== null &&
+      headingDeltaDeg(corridorForwardBearingDeg(c.segment, pos), heading) > 90;
+    const junctionContext = new Set(candidates.map(c => c.segment.freeway)).size >= 2;
+    const anyAligned = candidates.some(c => !opposingOf(c));
+    const anyOpposing = candidates.some(c => opposingOf(c));
+    // Junction preference: at a junction anchor, a junction
+    // place row (the production place_key shape — see
+    // JUNCTION_KEY_SHAPE) sited at the junction is the
+    // ground's own story and seats ahead of the crossing
+    // road's corridor segment. The junction signature is a
+    // multi-freeway candidate set OR an opposing candidate
+    // in the set (the crossing road's run standing against
+    // the driver's travel) — the row's own presence at the
+    // anchor is the rest of the evidence: production sites
+    // these rows at junction coordinates, nowhere else. The
+    // serve attempt itself decides (no row in reach, or a
+    // row that cannot build, spends the preference for the
+    // tour and the corridor lane proceeds in the same tick).
+    if ((junctionContext || anyOpposing) && this.tryServeJunctionRow(pos)) return;
     for (const candidate of candidates) {
       if (this.freewayPace(pos, candidate.segment.id, candidate)) {
         this.corridorEligible.add(candidate.segment.id);
@@ -4150,6 +4444,18 @@ export class Tour {
       const segment = candidate.segment;
       if (this.corridorConsumed.has(segment.id)) continue;
       if (this.corridorTaleLockedOut.has(segment.id)) continue;
+      if (opposingOf(candidate) && (junctionContext || anyAligned)) {
+        if (!this.corridorOpposingFiled.has(segment.id)) {
+          this.corridorOpposingFiled.add(segment.id);
+          this.emit('corridor_opposing_suppressed', {
+            segment_id: segment.id,
+            freeway: segment.freeway,
+            direction: segment.direction,
+            junction: junctionContext,
+          });
+        }
+        continue;
+      }
       const covering = this.corridorCoveredBy(segment);
       if (covering) {
         this.standDownCorridor(segment, covering);
@@ -4174,6 +4480,93 @@ export class Tour {
     // ~1 Hz and must not mint duplicate corridor serves.
     this.inflight.add(`corridor:${segment.id}`);
     void this.serveCorridor(segment);
+  }
+
+  /**
+   * The junction preference's claim (Dec 8, 2026): a
+   * junction place row (place_key of the production shape —
+   * isJunctionKey) standing within reach of the fix,
+   * unserved this tour, unfenced and unlocked. Claims
+   * synchronously (the trigger runs per fix and must not
+   * mint duplicates); the build is async. Returns true when
+   * a row was claimed — the corridor lane stands down for
+   * this tick either way the build lands.
+   */
+  private tryServeJunctionRow(pos: Position): boolean {
+    const entry = this.libraryIndex.find(
+      e =>
+        isJunctionKey(e.place_key) &&
+        !this.entryGeoFenced(e) &&
+        !this.entryTaleLocked(e) &&
+        !this.junctionServed.has(e.place_key) &&
+        !this.inflight.has(e.place_key) &&
+        calculateDistance(pos.lat, pos.lng, e.lat, e.lng) <= JUNCTION_ROW_REACH_M,
+    );
+    if (!entry) return false;
+    this.inflight.add(entry.place_key);
+    void this.serveJunctionRow(entry, pos);
+    return true;
+  }
+
+  private async serveJunctionRow(
+    entry: backend.LibraryIndexEntry,
+    pos: Position,
+  ): Promise<void> {
+    const subject = entry.place_key;
+    try {
+      const row = await this.seams.fetchLibraryRow(entry.place_key, entry.angle);
+      // Any failure to build spends the preference for the
+      // tour (the claim releases, the corridor lane resumes
+      // next tick): a row that cannot be fetched or is
+      // already heard must not starve the crossing's own
+      // segment at every fix in the junction window.
+      if (!row || !row.audio_path || this.phase !== 'active') {
+        this.junctionServed.add(subject);
+        this.inflight.delete(subject);
+        return;
+      }
+      if (this.heardStoryTexts.has(row.story_text)) {
+        this.junctionServed.add(subject);
+        this.inflight.delete(subject);
+        return;
+      }
+      const item = this.makeItem({
+        kind: 'story',
+        label: row.place_name,
+        source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path) },
+        durationSec:
+          shortCutDurationSecFor(row.place_key, row.angle) ??
+          estimateSpeechDurationS(row.story_text),
+        onSettle: rec => this.onStorySettle(item, rec),
+        tempo: { placeKey: row.place_key, angle: row.angle },
+        story: {
+          subject,
+          angleOf: row.angle,
+          storySource: 'library',
+          anchor: { lat: row.lat, lng: row.lng },
+          regionAnchored: true,
+          generatedAt: this.clock.now(),
+          text: row.story_text,
+          taleId: taleIdForRow(row.place_key, row.angle),
+        },
+      });
+      this.junctionServed.add(subject);
+      this.emit('junction_row_served', {
+        subject,
+        angle: row.angle,
+        distance_m: Math.round(calculateDistance(pos.lat, pos.lng, row.lat, row.lng)),
+      });
+      const inRegime = this.position ? this.freewayPace(this.position) : false;
+      const landed = this.player.offerStory(item, false, { priorityClass: inRegime });
+      if (landed === 'buffer') {
+        item.silent = true;
+        this.player.abandon(item);
+        this.inflight.delete(subject);
+      }
+    } catch {
+      this.junctionServed.add(subject);
+      this.inflight.delete(subject);
+    }
   }
 
   private async serveCorridor(segment: CorridorSegment): Promise<void> {
@@ -4361,6 +4754,47 @@ export class Tour {
       },
     });
     this.inflight.add(subject);
+    // First-slot sequencing guard (Dec 8, 2026 — Erik's
+    // ruling, the drive-fixes build): a LONG corridor telling
+    // may not commit into the tour's FIRST story slot while
+    // the opening welcome attempt is still unresolved. The
+    // Dec 8 sequence is the field case: the I-5 corridor
+    // committed at 05:35:32, the fitted UC welcome landed
+    // four seconds later and queued behind the corridor's
+    // 207 s, dying at dequeue — the welcome lost a race the
+    // ordering should never have run. The guard holds only
+    // the first slot (no story sounded, none in hand), only
+    // long tellings, and only until the attempt resolves
+    // (served, floored, helloed, or owed) or the guard
+    // deadline passes (OPENING_WELCOME_GUARD_MS from the
+    // attempt's start — a backstop against a hung attempt,
+    // not the mechanism). The segment's eligibility persists,
+    // so the next trigger serves it once the gate opens,
+    // exactly like the welcome-handed gate above.
+    {
+      const storyInHand = [this.player.current, this.player.waitingStory].some(
+        it => it?.kind === 'story',
+      );
+      if (
+        item.durationSec >= FIRST_SLOT_LONG_CORRIDOR_S &&
+        this.counts.storiesPlayed === 0 &&
+        !storyInHand &&
+        !this.openingWelcomeResolved
+      ) {
+        if (this.firstSlotGuardEngagedAt === 0) {
+          this.firstSlotGuardEngagedAt = this.clock.now();
+        }
+        if (this.clock.now() - this.firstSlotGuardEngagedAt < OPENING_WELCOME_GUARD_MS) {
+          this.inflight.delete(subject);
+          this.emit('corridor_first_slot_held', {
+            segment_id: segment.id,
+            duration_s: Math.round(item.durationSec),
+            welcome_state: this.welcomeState,
+          });
+          return;
+        }
+      }
+    }
     // Freeway-pace priority (Erik's ruling, Nov 15, 2026;
     // re-keyed to road class Nov 20, 2026 — gate Item 1): at
     // freeway pace the corridor is the biggest bang-for-buck
@@ -4848,9 +5282,44 @@ export class Tour {
           }
         }
       }
+      // Register demotion (Dec 8, 2026 — Erik's ruling, the
+      // drive-fixes build): in DRIVE mode, register-class
+      // candidates (registerClassKeySet) sort behind every
+      // stronger class in the cycle's slice — they are tried
+      // only after the stronger classes within reach are
+      // exhausted — and the loop below caps them at ONE
+      // serve per drive, never while another register story
+      // is in hand (the arrival-window cluster of Dec 8:
+      // Dalton, Bancroft, McClintock and Alan John queued
+      // back to back and flushed unsounded). Ordering here is
+      // a stable partition: discovery's order stands inside
+      // each class. Walking/slow contexts are untouched —
+      // on foot the rings' proximity order is the whole law,
+      // exactly as the arc preference above already rules.
+      if (!this.walkingRegime && top.length > 1) {
+        const strong = top.filter(c => !this.candidateRegisterClass(c));
+        const register = top.filter(c => this.candidateRegisterClass(c));
+        if (register.length > 0 && strong.length > 0) {
+          top.splice(0, top.length, ...strong, ...register);
+        }
+      }
       for (let i = 0; i < top.length; i++) {
         const candidate = top[i];
         if (this.subjectBlocked(backend.placeKeyOf(candidate.name), candidate)) continue;
+        // The register cap + cluster gate (Dec 8, 2026): one
+        // register-class serve per drive, and never a second
+        // while one is sounding or waiting. A gated candidate
+        // is skipped, not blocked — the cycle moves on to
+        // ordinary material, and the subject stays unheard
+        // for a later drive.
+        const registerClass =
+          !this.walkingRegime && this.candidateRegisterClass(candidate);
+        if (
+          registerClass &&
+          (this.registerServesThisTour > 0 || this.registerClassInHand())
+        ) {
+          continue;
+        }
         // Portal-or-nothing (Erik's ruling, Nov 14, 2026):
         // a house candidate serves ONLY with its portal
         // payload identified — an unheard, non-house shelf
@@ -4908,6 +5377,7 @@ export class Tour {
             targetAngle: portalTarget.angle,
           };
         }
+        if (registerClass) this.registerServesThisTour += 1;
         served = true;
         break;
       }
@@ -5075,6 +5545,91 @@ export class Tour {
     if (isHousePlaceName(candidate.name)) return true;
     const key = backend.placeKeyOf(candidate.name);
     return this.libraryIndex.some(e => e.place_key === key && this.isHouseEntry(e));
+  }
+
+  /**
+   * The register class (Dec 8, 2026 — Erik's ruling, the
+   * drive-fixes build): the subjects Erik named from that
+   * morning's drive — "local city register stories seem
+   * insignificant." The class, from the signals the shelf
+   * itself carries: a subject is register-class when its
+   * claim on the listener is its DESIGNATION — it stands in
+   * the historic registry by name (the sd-historic-registry
+   * data the fact packs already read) AND its shelf carries
+   * no stronger angle — no people, event, cultural, or
+   * legends telling anywhere on the subject. A landmark
+   * with a people's story or an event on its shelf (the
+   * Hotel del Coronado is registry-listed too) is not
+   * register-class: it has a story beyond its plaque.
+   * House-class subjects (houseClass — Erik's Nov 12 class)
+   * are NOT this class: they already stand under
+   * portal-or-nothing, a stricter regime than demotion, and
+   * this build's machinery leaves them to it — the Dec 8
+   * cluster's house (Derby-Pendleton) was already governed;
+   * the ungoverned class was the designated commercial
+   * building and warehouse (Dalton, Bancroft, McClintock,
+   * Alan John), which is exactly the class defined here.
+   * Computed once per index (the index is replaced wholesale
+   * when the shelf reloads; the cache keys on its identity).
+   */
+  private registerClassKeySet(): Set<string> {
+    if (this.registerClassCache?.index === this.libraryIndex) {
+      return this.registerClassCache.keys;
+    }
+    const registryNames = REGISTRY_NAMES;
+    const byKey = new Map<string, backend.LibraryIndexEntry[]>();
+    for (const e of this.libraryIndex) {
+      const list = byKey.get(e.place_key) ?? [];
+      list.push(e);
+      byKey.set(e.place_key, list);
+    }
+    const keys = new Set<string>();
+    for (const [key, entries] of byKey) {
+      // A stronger angle anywhere on the subject — on the
+      // standing index, or in the shelf's own tags registry
+      // (routeTags, generated from the full shelf) — takes
+      // the subject out of the class: it has a story beyond
+      // its plaque.
+      if (STRONGER_TAGGED_KEYS.has(key)) continue;
+      if (entries.some(e => STRONGER_ANGLES.has(baseAngleOf(e.angle)))) continue;
+      // House-class subjects stand under their own regime
+      // (portal-or-nothing + the house demotion) and are not
+      // this class's to govern.
+      if (entries.some(e => this.isHouseEntry(e))) continue;
+      if (entries.some(e => registryNames.has(normalizeRegistryName(e.place_name)))) {
+        keys.add(key);
+      }
+    }
+    this.registerClassCache = { index: this.libraryIndex, keys };
+    return keys;
+  }
+
+  /** Is this discovery candidate a register-class subject? */
+  private candidateRegisterClass(candidate: facts.Candidate): boolean {
+    // House candidates stand under portal-or-nothing and
+    // the house demotion — a stricter regime than this one;
+    // the register demotion never touches them.
+    if (this.candidateIsHouse(candidate)) return false;
+    const key = backend.placeKeyOf(candidate.name);
+    if (this.registerClassKeySet().has(key)) return true;
+    // A Places-only candidate (no shelf at all): a registry
+    // name is its whole claim — designation-grade ground,
+    // unless the standing shelf knows a stronger angle for
+    // it (then the shelf's story is the claim, and the
+    // candidate is ordinary material).
+    if (!this.libraryIndex.some(e => e.place_key === key)) {
+      if (STRONGER_TAGGED_KEYS.has(key)) return false;
+      if (REGISTRY_NAMES.has(normalizeRegistryName(candidate.name))) return true;
+    }
+    return false;
+  }
+
+  /** A register-class story is in hand (sounding or waiting): the cluster test. */
+  private registerClassInHand(): boolean {
+    const keys = this.registerClassKeySet();
+    return [this.player.current, this.player.waitingStory].some(
+      it => !!it?.subject && keys.has(it.subject),
+    );
   }
 
   /**
@@ -5987,6 +6542,70 @@ export class Tour {
         !rec.sounded &&
         (rec.dropReason === 'welcome-outrun' || rec.dropReason === 'welcome-stale')
       ) {
+        // The floor's dequeue jurisdiction (Dec 8, 2026 —
+        // Erik's ruling, the drive-fixes build): when the
+        // OPENING welcome — from any path: live, fitted
+        // shelf, or the floor itself — is stale-dropped at
+        // dequeue, the floor re-fires AT THAT EDGE with the
+        // micro-hello in pass-by framing. The Dec 8 field
+        // case is the shape: the fitted UC welcome waited
+        // behind a 207 s corridor telling, died at 7,605 m,
+        // and the live pass-by conversion behind it never
+        // sounded — the drive simply never got its hello.
+        // The hello is a deterministic synth line: it cannot
+        // lose a generation race, and its pass-by framing
+        // ("that was {name} going by") is honest at any
+        // distance, the conversion machinery's own exemption.
+        // The place is NOT marked welcomed here; the hello's
+        // own sounded settle spends it through the ordinary
+        // path. Mid-tour welcomes are untouched — their
+        // conversion / re-arm / watch outcomes below stand.
+        if (item.id === this.openingWelcomeItemId && !item.microHello) {
+          this.openingWelcomeItemId = null;
+          const name = subject.slice('welcome:'.length);
+          const displayName = item.label.startsWith('Welcome to ')
+            ? item.label.slice('Welcome to '.length)
+            : name;
+          this.owedWelcome = null;
+          this.commitStamps.delete(item.id);
+          this.soundStamps.delete(item.id);
+          if (this.welcomeState === 'handed') this.welcomeState = 'none';
+          // The drop still files its own record (the Nov 16
+          // discipline: a stale welcome is never silent in
+          // the logs) — the rescue is what follows it.
+          this.emit('welcome_stale_dropped', {
+            subject,
+            topic: item.label,
+            source: item.storySource ?? 'live',
+            distance_m:
+              item.anchor && this.position
+                ? Math.round(
+                    calculateDistance(
+                      this.position.lat,
+                      this.position.lng,
+                      item.anchor.lat,
+                      item.anchor.lng,
+                    ),
+                  )
+                : null,
+          });
+          this.emit('welcome_floor_served', {
+            subject,
+            angle: null,
+            form: 'hello',
+            rescue: 'dequeue',
+            heard_crossday: false,
+            freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+            tale_lockout_overridden: false,
+          });
+          const hello = this.microHelloItem(displayName, 'passby');
+          this.welcomeOffered = true;
+          this.offeredWelcome = { name, item: hello };
+          this.player.offerStory(hello, true);
+          this.maybeOpenTour();
+          this.reevaluateCurrentAreaWelcome();
+          return;
+        }
         // Fit discharge (Nov 2): a live welcome turned away by
         // the play-time fit gate (judgeStory 'welcome-outrun')
         // is DISCHARGED, not re-armed — the driver has left the
@@ -6425,6 +7044,11 @@ export class Tour {
     }
     {
       this.counts.storiesPlayed += 1;
+      // The bank seat arms (Dec 8, 2026): the day bank may
+      // fire only after a story has sounded — the opening
+      // welcome or the local opener — never into the first
+      // silence ahead of the tour's own hello.
+      this.bankSeatArmed = true;
       this.sampleLatency(this.durationSamples, rec.soundedMs / 1000);
       const told = (this.toldCount.get(subject) ?? 0) + 1;
       this.toldCount.set(subject, told);
@@ -7721,6 +8345,13 @@ export class Tour {
           title: row.place_name,
           audioPath: row.audio_path,
           durationSec: row.story_text ? estimateSpeechDurationS(row.story_text) : 120,
+          // The bank's voice (Dec 8, 2026): the composed
+          // frame and the telling's own date-carrying, both
+          // judged at load from registry data + the row's
+          // text — the seat (fireFillerPair) reads the pair
+          // and never seats a bank telling anonymously.
+          frameText: dayBankFrameText(entry.date, row.place_name),
+          textCarriesDate: tellingCarriesDate(row.story_text ?? '', entry.date),
         };
         this.dayBankOrder.push(f);
         await this.seams.pinBucketAudio(f.audioPath);
@@ -7947,9 +8578,51 @@ export class Tour {
           f =>
             !this.dayBankSpent.has(`${f.placeKey}|${f.angle}`) &&
             this.dayBankPinned.has(f.audioPath) &&
-            !rowFencedByGeoFence(f.placeKey, f.angle, verdict),
+            !rowFencedByGeoFence(f.placeKey, f.angle, verdict) &&
+            // The bank's seat discipline (Dec 8, 2026 — the
+            // drive-fixes build): the seat is ARMED only after
+            // the opening welcome / local opener has sounded
+            // (bankSeatArmed), and a bank telling seats only
+            // when it will be DELIVERED as the date beat —
+            // framed by the composed registry frame, or by
+            // its own text carrying the date. A telling with
+            // neither does not seat as silent filler (the
+            // bank-framing cure): it simply falls through to
+            // the generic tiers and stays armed for a fire
+            // where it can be framed (frames are load-time
+            // facts, so in practice it stands down for the
+            // day — the honest outcome the ruling names).
+            this.bankSeatArmed &&
+            (f.frameText !== null || f.textCarriesDate),
         );
         if (bank && !this.groundDateServedToday) {
+          // The composed frame sounds FIRST (Dec 8, 2026): a
+          // one-sentence synth line from registry data, ahead
+          // of the telling, so the serve is delivered as the
+          // On This Day beat it is. A telling whose own text
+          // carries its date needs no frame — its words are
+          // the delivery. The frame's settle is its own
+          // record only; the pair's bookkeeping (spend,
+          // re-arm) stays on the telling's settle, exactly
+          // as a frameless fire.
+          if (bank.frameText) {
+            const frameItem = this.makeItem({
+              kind: 'filler',
+              label: `${bank.title} — on this day`,
+              source: { kind: 'synth', text: bank.frameText },
+              durationSec: estimateSpeechDurationS(bank.frameText),
+              onSettle: rec => {
+                if (rec.sounded) {
+                  this.emit('filler_played', {
+                    title: bank.title,
+                    region: null,
+                    matched: 'day-bank-frame',
+                  });
+                }
+              },
+            });
+            this.player.enqueuePromised(frameItem);
+          }
           const bankItem = this.makeItem({
             kind: 'filler',
             label: bank.title,

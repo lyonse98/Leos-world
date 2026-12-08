@@ -337,10 +337,17 @@ export function makeWorld(Tour, opts = {}) {
         place_key: key,
         place_name: name,
         angle,
+        // An entry may carry `text` to set the row's body
+        // (Dec 8, 2026 — the drive-fixes build: a fixture
+        // replaying a field case must be able to give a row
+        // its field duration, and to control whether its
+        // text carries a date — the same reason intro rows
+        // carry `text`, below).
         story_text:
-          angle === 'story'
+          (typeof entry === 'string' ? undefined : entry.text) ??
+          (angle === 'story'
             ? `The library story of ${name}. `.repeat(40)
-            : `The library story of ${name} (${angle}). `.repeat(40),
+            : `The library story of ${name} (${angle}). `.repeat(40)),
         audio_path:
           angle === 'story'
             ? `library/${key.replace(/\s+/g, '-')}.wav`

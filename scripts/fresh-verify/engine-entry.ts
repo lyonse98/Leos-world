@@ -2,7 +2,8 @@
 // Bundled with esbuild (platform=node) by run.mjs; never shipped.
 export { Tour } from '../../src/core/tour';
 export { collectLibraryIndexPages, LIBRARY_INDEX_PAGE_SIZE, isAudioPath, isAudioStateRow } from '../../src/core/backend';
-export { WELCOME_REACH_CEILING_M } from '../../src/core/tour';
+export { WELCOME_REACH_CEILING_M, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey } from '../../src/core/tour';
+export * as microHello from '../../src/core/microHello';
 export { Player, makePrimeUrl } from '../../src/core/player';
 export {
   discoverCandidates,
@@ -47,7 +48,7 @@ export {
   validateHookText,
 } from '../../src/core/introForms';
 export { routeInterItemGapMs } from '../../src/core/routePlayback';
-export { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor } from '../../src/data/corridors';
+export { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg } from '../../src/data/corridors';
 export { resolveFillerRegion } from '../../src/data/fillerRegions';
 export { geoFenceVerdict, rowFencedByGeoFence, SAN_DIEGO_CITIES } from '../../src/core/geoFence';
 export * as taleLockout from '../../src/core/taleLockout';

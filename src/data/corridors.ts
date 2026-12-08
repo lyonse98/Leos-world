@@ -8285,7 +8285,7 @@ function bearingDeg(a: { lat: number; lng: number }, b: { lat: number; lng: numb
   return ((Math.atan2(pb.x - pa.x, pb.y - pa.y) * 180) / Math.PI + 360) % 360;
 }
 
-function headingDeltaDeg(a: number, b: number): number {
+export function headingDeltaDeg(a: number, b: number): number {
   const d = Math.abs(((a - b) % 360 + 360) % 360);
   return d > 180 ? 360 - d : d;
 }
@@ -8499,6 +8499,78 @@ export function corridorProgressM(
     overshootM,
     distanceM: best ? best.distanceM : Number.POSITIVE_INFINITY,
   };
+}
+
+/**
+ * The bearing of TRAVEL along a segment from the listener's
+ * projected point, looking `lookaheadM` metres further along
+ * the road (Dec 8, 2026 — the drive-fixes build). The matcher's
+ * per-leg heading test can be satisfied at an interchange by
+ * a single connector leg whose bearing momentarily agrees
+ * with the listener's heading while the segment's run opposes
+ * it (the Dec 8 field case: SR-163 North seated from the I-5
+ * junction while the driver travelled south). This measure
+ * reads the segment's direction the way the driver will meet
+ * it — from where he stands to where the road takes him — so
+ * the serve layer can judge opposition over a span, not a
+ * leg. When the remaining road is shorter than the lookahead,
+ * the exit point is the target; a listener projected at the
+ * exit reads the last leg's bearing.
+ */
+export function corridorForwardBearingDeg(
+  segment: CorridorSegment,
+  pos: { lat: number; lng: number },
+  lookaheadM = 150,
+): number {
+  const pts = segment.polyline;
+  // Project the position onto the polyline (nearest leg) and
+  // record the along-track arc of the projected point.
+  let lengthSoFar = 0;
+  let best: { alongM: number; legIdx: number; t: number; dist: number } | null = null;
+  const legLens: number[] = [];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = toLocalM(pts[0], pts[i]);
+    const b = toLocalM(pts[0], pts[i + 1]);
+    const legM = Math.hypot(b.x - a.x, b.y - a.y);
+    legLens.push(legM);
+    const { distanceM, t } = pointToSegmentM(pos, pts[i], pts[i + 1]);
+    if (!best || distanceM < best.dist) {
+      best = { alongM: lengthSoFar + t * legM, legIdx: i, t, dist: distanceM };
+    }
+    lengthSoFar += legM;
+  }
+  if (!best) return bearingDeg(pts[0], pts[pts.length - 1]);
+  const start = {
+    lat: pts[best.legIdx].lat + (pts[best.legIdx + 1].lat - pts[best.legIdx].lat) * best.t,
+    lng: pts[best.legIdx].lng + (pts[best.legIdx + 1].lng - pts[best.legIdx].lng) * best.t,
+  };
+  // Walk forward from the projected point to the lookahead
+  // target (or the exit, when the road runs out first).
+  let remaining = lookaheadM;
+  let target = pts[pts.length - 1];
+  for (let i = best.legIdx; i < pts.length - 1; i++) {
+    const fromT = i === best.legIdx ? best.t : 0;
+    const avail = legLens[i] * (1 - fromT);
+    if (remaining <= avail) {
+      const t = legLens[i] > 0 ? fromT + remaining / legLens[i] : fromT;
+      target = {
+        lat: pts[i].lat + (pts[i + 1].lat - pts[i].lat) * t,
+        lng: pts[i].lng + (pts[i + 1].lng - pts[i].lng) * t,
+      };
+      remaining = 0;
+      break;
+    }
+    remaining -= avail;
+  }
+  if (remaining > 0) target = pts[pts.length - 1];
+  // Degenerate: the projected point IS the target (listener
+  // at the exit) — read the final leg's own bearing.
+  const startLocal = toLocalM(start, start);
+  const targetLocal = toLocalM(start, target);
+  if (Math.hypot(targetLocal.x - startLocal.x, targetLocal.y - startLocal.y) < 1) {
+    return bearingDeg(pts[pts.length - 2], pts[pts.length - 1]);
+  }
+  return bearingDeg(start, target);
 }
 
 // The point ON a segment's polyline nearest a position — the

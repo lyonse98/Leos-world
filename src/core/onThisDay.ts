@@ -223,3 +223,71 @@ export const DAY_BANK_CAP = 2;
 export function isDayBankId(id: string, month: number, day: number): boolean {
   return dayBankOn(month, day).some(e => e.id === id);
 }
+
+// ---------------------------------------------------------- the bank's voice (Dec 8, 2026)
+//
+// The drive-fixes build (Erik's Dec 8, 2026 rulings, from
+// that morning's drive): a bank serve must be DELIVERED as
+// what it is. The bank seat's standing premise was that the
+// tellings carry their own dates; the Dec 8 bank's first
+// telling (Our Lady of Angels Rectory, dedication Dec 8,
+// 1907) carries neither the day nor the year anywhere in its
+// text, so it sounded as a random story about a neighborhood
+// across town. Two pure tests now govern the seat:
+//
+//   tellingCarriesDate — does the telling's own text speak
+//   its date (the month/day in either natural order, or the
+//   year)? A telling that does delivers itself as the date
+//   beat and may seat framed by its own words.
+//
+//   dayBankFrameText — the composed frame for a telling
+//   that does not: one sentence, built ONLY from registry
+//   data (the date's year and label, the place's name) —
+//   nothing is invented. The label serves verbatim when it
+//   is itself one clean sentence carrying the year and free
+//   of desk apparatus; otherwise the frame is the year and
+//   the place: "On this day in 1907 — the story of Our Lady
+//   of Angels Rectory." Null when the registry holds no
+//   usable year: no frame can be honestly composed, and the
+//   seat's rule (tour.ts) is that such a telling does not
+//   seat as silent filler either — the cure and the frame
+//   are one law: a bank serve is never anonymous.
+
+const MONTH_NAMES = [
+  'january', 'february', 'march', 'april', 'may', 'june',
+  'july', 'august', 'september', 'october', 'november', 'december',
+];
+
+/** Does this text speak the date — month/day in either natural order, or the year? */
+export function tellingCarriesDate(text: string, date: StoryDate): boolean {
+  if (!text) return false;
+  const t = text.toLowerCase();
+  const month = MONTH_NAMES[date.month - 1];
+  if (month && (t.includes(`${month} ${date.day}`) || t.includes(`${date.day} ${month}`))) {
+    return true;
+  }
+  return !!date.year && t.includes(String(date.year));
+}
+
+const FRAME_APPARATUS = /this article|this telling|the register|registry|designation/i;
+const FRAME_MAX_WORDS = 28;
+
+/**
+ * The composed one-sentence frame for a bank serve, from
+ * registry data only — or null when no honest frame exists.
+ */
+export function dayBankFrameText(date: StoryDate, placeName: string): string | null {
+  const label = (date.label ?? '').trim();
+  const sentences = label.split(/(?<=[.!?])\s+/).filter(s => s.length > 0);
+  if (
+    sentences.length === 1 &&
+    label.split(/\s+/).length <= FRAME_MAX_WORDS &&
+    !!date.year &&
+    label.includes(String(date.year)) &&
+    !FRAME_APPARATUS.test(label)
+  ) {
+    return label;
+  }
+  if (date.year) return `On this day in ${date.year} — the story of ${placeName}.`;
+  return null;
+}

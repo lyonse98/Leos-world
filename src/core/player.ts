@@ -123,6 +123,16 @@ export interface AudibleItem {
    * for every ordinary telling.
    */
   framing?: 'passby';
+  /**
+   * The micro-hello (Dec 8, 2026): a one-sentence templated
+   * situating line (microHello.ts) serving as a WELCOME —
+   * the forced first intro's bottom rung, or the floor's
+   * dequeue rescue in pass-by framing. It carries no anchor
+   * and no tale: the judge's welcome arms cannot stale it
+   * (it repeats nothing but the greeting), and its own
+   * settle never re-fires the rescue that built it.
+   */
+  microHello?: boolean;
   // Story-carried fields (kind === 'story'); ignored otherwise.
   subject?: string;
   angleOf?: string;

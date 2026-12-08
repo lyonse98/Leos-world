@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -2539,7 +2539,17 @@ export async function runScenarios(Tour, extras) {
     tour.endTour();
   }
 
-  suite('W-08 opening welcome: live fails + no shelf row → owed/cooldown behavior preserved');
+  // AMENDED Dec 8, 2026 (the drive-fixes build): W-08's
+  // original premise — live fails + no shelf row → NO welcome
+  // commits and the owed/cooldown path owns the start — is
+  // the exact silence Erik's Dec 8 ruling overruled ("the
+  // first neighborhood welcome intro should be forced even
+  // if that's a one sentence hello variation"). The floor
+  // gained rung 5, the micro-hello: the opening now resolves
+  // WITH a situating hello, and the owed machinery stands
+  // only behind a hello that itself fails to sound. The
+  // suite pins the new law in the old suite's shape.
+  suite('W-08 opening welcome: live fails + no shelf row → the micro-hello serves (rung 5; amended Dec 8, 2026)');
   {
     resetLocalStorage();
     const world = makeWorld(Tour, { candidates: [], intros: [] });
@@ -2548,19 +2558,24 @@ export async function runScenarios(Tour, extras) {
     };
     const audio = new FakeAudio(world.clock, okPolicy());
     const { tour } = await healthyOpening(world, audio);
-    check('no welcome committed when neither live nor shelf can serve',
-      welcomePlayed(world, 'welcome:university city').length === 0,
+    const played = welcomePlayed(world, 'welcome:university city');
+    check('the micro-hello committed when neither live nor shelf could serve',
+      played.length === 1 && played[0]?.payload.source === 'live',
       JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
-    check('the fallback and the floor both consulted the shelf before giving up',
+    const floors = world.eventsOf('welcome_floor_served');
+    check('the floor filed the hello form',
+      floors.length === 1 && floors[0]?.payload.form === 'hello',
+      JSON.stringify(floors.map(e => e.payload)));
+    check('the fallback and the floor both consulted the shelf before the hello',
       world.introFetches.join(',') === 'University City,University City', world.introFetches.join(','));
     check('the opening live attempt was made', welcomePromptsFor(world, 'University City').length === 1,
       `prompts=${welcomePromptsFor(world, 'University City').length}`);
+    check('the hello sounded to completion',
+      world.eventsOf('story_playback').some(e => e.payload.subject === 'welcome:university city' && e.payload.sounded === true));
     await world.clock.advance(200_000); // cross the 180 s owed cooldown
-    check('the owed welcome retried after its cooldown (owed behavior intact)',
-      welcomePromptsFor(world, 'University City').length >= 2,
+    check('no owed retry follows a sounded hello (the opening is discharged)',
+      welcomePromptsFor(world, 'University City').length === 1,
       `prompts=${welcomePromptsFor(world, 'University City').length}`);
-    check('still no welcome while live stays down',
-      welcomePlayed(world, 'welcome:university city').length === 0);
     check('the tour itself is unharmed', tour.view().phase === 'active', tour.view().phase);
     tour.endTour();
   }
@@ -7202,8 +7217,16 @@ export async function runScenarios(Tour, extras) {
 
   suite('DD-2 filler ratio: session_end carries the counts as structured fields plus an explicit filler_ratio');
   {
-    // A filler-only drive (generation down, the S-10 shape):
-    // fillers sounded, zero stories — the ratio is 1.
+    // A filler drive (generation down, the S-10 shape).
+    // AMENDED Dec 8, 2026 (the drive-fixes build): the block
+    // originally pinned "fillers sounded, zero stories — the
+    // ratio is 1", on the premise that a generation-down
+    // start sounds no welcome at all. Erik's Dec 8 ruling
+    // overruled that premise: the micro-hello (floor rung 5)
+    // is a templated synth line, not a generation, so the
+    // opening still situates the driver — one story (the
+    // hello) sounds beside the fillers, and the ratio is
+    // the fillers' share of what sounded.
     resetLocalStorage();
     const world = makeWorld(Tour, {
       candidates: [],
@@ -7222,13 +7245,15 @@ export async function runScenarios(Tour, extras) {
     check('session_end filed once', se.length === 1, `count=${se.length}`);
     if (se.length === 1) {
       const p = se[0].payload;
-      check('the structured counts are present and consistent with the drive',
-        p.stories_played === 0 && p.fillers_played >= 1 &&
+      check('the structured counts are present and consistent with the drive (the hello is the one story)',
+        p.stories_played === 1 && p.fillers_played >= 1 &&
           typeof p.stories_dropped === 'number' && typeof p.questions_answered === 'number',
         JSON.stringify(p));
-      check('filler_ratio is 1 when only fillers sounded', p.filler_ratio === 1, `ratio=${p.filler_ratio}`);
+      check('filler_ratio is the fillers’ share of what sounded',
+        p.filler_ratio === p.fillers_played / (p.stories_played + p.fillers_played),
+        `ratio=${p.filler_ratio}`);
       check('the legacy message string is unchanged in shape',
-        typeof p.message === 'string' && p.message.includes('stories_played=0') && p.message.includes('fillers='),
+        typeof p.message === 'string' && p.message.includes('stories_played=1') && p.message.includes('fillers='),
         p.message ?? 'none');
     }
   }
@@ -7257,8 +7282,17 @@ export async function runScenarios(Tour, extras) {
     }
   }
   {
-    // An empty drive (generation down, no filler pool):
-    // nothing sounded at all — the ratio is null, not 0.
+    // A bare drive (generation down, no filler pool).
+    // AMENDED Dec 8, 2026 (the drive-fixes build): the block
+    // originally pinned "nothing sounded at all — the ratio
+    // is null". The micro-hello overruled the premise (see
+    // the first DD-2 block): the templated hello needs no
+    // generation and no pool, so the drive is never wholly
+    // silent while synthesis stands — the hello alone sounds
+    // (one story, no fillers, ratio 0). The null-ratio law
+    // itself is untouched; it now binds only a drive where
+    // even synthesis is down, which this fixture does not
+    // model (its synth seam is up).
     resetLocalStorage();
     const world = makeWorld(Tour, {
       candidates: [],
@@ -7274,8 +7308,8 @@ export async function runScenarios(Tour, extras) {
     check('session_end filed once', se.length === 1, `count=${se.length}`);
     if (se.length === 1) {
       const p = se[0].payload;
-      check('nothing sounded', p.stories_played === 0 && p.fillers_played === 0, JSON.stringify(p));
-      check('filler_ratio is null when nothing sounded', p.filler_ratio === null, `ratio=${p.filler_ratio}`);
+      check('the hello alone sounded', p.stories_played === 1 && p.fillers_played === 0, JSON.stringify(p));
+      check('filler_ratio is 0 when only the hello sounded', p.filler_ratio === 0, `ratio=${p.filler_ratio}`);
     }
   }
 
@@ -14973,5 +15007,471 @@ export async function runScenarios(Tour, extras) {
       JSON.stringify(control.commits.map(e => e.payload.angle)));
     check('control: no arc_cut_preferred event fires',
       control.arcEvents.length === 0, JSON.stringify(control.arcEvents.map(e => e.payload)));
+  }
+
+  // ---------------------------------------------------------- DF-8 — the drive-fixes build (Dec 8, 2026)
+  // Erik's rulings from that morning's drive, one suite per
+  // half: (a) the micro-hello, the forced intro's bottom
+  // rung; (b) the floor's dequeue jurisdiction — an opening
+  // welcome stale-dropped at dequeue is rescued by the
+  // hello in pass-by framing (the Dec 8 sequence: fitted
+  // welcome → 207 s corridor → stale at 7,605 m → the live
+  // conversion never sounded); (c)+(e) the day bank's voice
+  // — a bank telling seats only framed (composed registry
+  // frame) or carrying its own date, and only after the
+  // opening has sounded; (d) the first-slot sequencing
+  // guard — no long corridor commit ahead of an unresolved
+  // opening welcome; (f) opposite-direction suppression and
+  // the junction preference; (g) register demotion in drive
+  // mode. The W-08 and DD-2 amendments above are this
+  // build's other pins (the hello's effect on suites whose
+  // premises it overruled).
+
+  suite('DF-8a micro-hello: one sentence, the area named, Miles speaking');
+  {
+    const { microHelloText, daypartWordForHour } = microHello;
+    const arrival = microHelloText('University City', 'arrival', 'Morning', 'university city|day1|arrival');
+    check('the arrival hello names the area and Miles', arrival.includes('University City') && arrival.includes('Miles'), arrival);
+    check('the arrival hello is exactly one sentence', (arrival.match(/[.!?]/g) ?? []).length === 1, arrival);
+    const passby = microHelloText('University City', 'passby', 'Morning', 'university city|day1|passby');
+    check('the pass-by hello names the area as gone by',
+      passby.includes('University City') && /going by|went by|back there/.test(passby), passby);
+    check('the pass-by hello is exactly one sentence', (passby.match(/[.!?]/g) ?? []).length === 1, passby);
+    check('the pick is stable for a rotation key',
+      microHelloText('University City', 'arrival', 'Morning', 'university city|day1|arrival') === arrival);
+    const variants = new Set(
+      ['a|d1', 'b|d2', 'c|d3', 'd|d4', 'e|d5', 'f|d6'].map(k => microHelloText('University City', 'arrival', 'Morning', k)),
+    );
+    check('the phrasing rotates across keys (no single canned line)', variants.size >= 2, `variants=${variants.size}`);
+    check('daypart words follow the clock',
+      daypartWordForHour(9) === 'Morning' && daypartWordForHour(13) === 'Afternoon' && daypartWordForHour(19) === 'Evening');
+    check('the guard deadline is the pinned 60 s', OPENING_WELCOME_GUARD_MS === 60_000);
+  }
+
+  suite('DF-8c/e the bank’s voice: date-carrying and frame composition are registry-honest');
+  {
+    const dec8 = dayBankOn(12, 8);
+    check('the Dec 8 bank is the field pair (Our Lady + Hatfield)', dec8.length === 2,
+      JSON.stringify(dec8.map(e => e.id)));
+    const ourLady = dec8[0];
+    const hatfield = dec8[1];
+    check('a telling with neither the day nor the year in its text does not carry its date',
+      onThisDay.tellingCarriesDate('Just east of downtown, tucked into the residential grid of Sherman Heights on 24th Street, the parish raised its church.', ourLady.date) === false);
+    check('a telling naming the day carries its date',
+      onThisDay.tellingCarriesDate('On December 8, 1915, the council received his letter.', hatfield.date) === true);
+    check('a telling naming only the year carries its date',
+      onThisDay.tellingCarriesDate('The hall had stood since 1907, when the parish was young.', ourLady.date) === true);
+    check('the long-label entry frames as year + place (nothing invented)',
+      onThisDay.dayBankFrameText(ourLady.date, 'Our Lady of Angels Rectory') ===
+        'On this day in 1907 — the story of Our Lady of Angels Rectory.',
+      onThisDay.dayBankFrameText(ourLady.date, 'Our Lady of Angels Rectory'));
+    check('the short clean label serves verbatim as the frame',
+      onThisDay.dayBankFrameText(hatfield.date, 'Charles Hatfield') === hatfield.date.label,
+      onThisDay.dayBankFrameText(hatfield.date, 'Charles Hatfield'));
+    check('a label carrying desk apparatus never speaks as the frame',
+      onThisDay.dayBankFrameText(
+        { month: 5, day: 10, year: 2026, label: 'This article is partly an obituary: on May 10, 2026, after thirty-eight years, it closed.' },
+        'Adalbertos',
+      ) === 'On this day in 2026 — the story of Adalbertos.');
+    check('no year in the registry → no frame can be composed (the cure’s skip case)',
+      onThisDay.dayBankFrameText({ month: 1, day: 1, year: 0, label: 'Something happened once.' }, 'Nowhere') === null);
+  }
+
+  suite('DF-8f0 forward bearing: opposition is judged over a span, not a leg');
+  {
+    const north = { polyline: [{ lat: 32.7, lng: -117.16 }, { lat: 32.71, lng: -117.16 }] };
+    const mid = { lat: 32.705, lng: -117.16 };
+    check('a straight north segment reads north from its middle',
+      Math.abs(corridorForwardBearingDeg(north, mid)) < 5 || Math.abs(corridorForwardBearingDeg(north, mid)) > 355,
+      String(corridorForwardBearingDeg(north, mid)));
+    // The junction leak's shape: the segment's first leg runs
+    // SOUTH (a connector), then the run turns north. At the
+    // bend, the nearest leg bears south — the per-leg test's
+    // answer — while the forward span reads north.
+    const bend = {
+      polyline: [
+        { lat: 32.7, lng: -117.16 },
+        { lat: 32.6995, lng: -117.16 },
+        { lat: 32.706, lng: -117.16 },
+      ],
+    };
+    const atBend = { lat: 32.6995, lng: -117.16 };
+    const fwd = corridorForwardBearingDeg(bend, atBend);
+    check('at the bend, the forward span reads the run’s direction (north), not the connector leg’s (south)',
+      fwd < 45 || fwd > 315, String(fwd));
+    check('a southbound driver on the north run is opposing by the span test',
+      headingDeltaDeg(corridorForwardBearingDeg(north, mid), 180) > 90);
+    // The junction recogniser keys on the production lane's
+    // place_key shape (landed first, Dec 8, 2026): the plain
+    // form, the parenthetical disambiguator, and nothing
+    // else — an ordinary place key, however junction-like
+    // its name, is not a junction row.
+    check('the junction shape matches the produced keys',
+      isJunctionKey('i-5 and sr-163 junction') &&
+      isJunctionKey('i-5 and i-805 junction (san ysidro)') &&
+      isJunctionKey('sr-78 and i-5 junction'));
+    check('the junction shape rejects non-junction keys',
+      !isJunctionKey('the junction marker') &&
+      !isJunctionKey('the merge') &&
+      !isJunctionKey('junction city') &&
+      !isJunctionKey('i-5 and sr-163'));
+  }
+
+  suite('DF-8d first-slot guard: a long corridor may not commit ahead of the opening welcome');
+  {
+    resetLocalStorage();
+    const segLen = s =>
+      s.polyline.reduce((acc, p, i) => (i === 0 ? 0 : acc + Math.hypot((p.lat - s.polyline[i - 1].lat) * 111_320, (p.lng - s.polyline[i - 1].lng) * 88_000)), 0);
+    const seg = CORRIDOR_SEGMENTS.find(s => s.id === 'sr-125-nb-san-miguel-road-sweetwater-crossing') ??
+      CORRIDOR_SEGMENTS.filter(s => segLen(s) > 4000).reduce((a, b) => (segLen(a) > segLen(b) ? a : b));
+    const start = seg.polyline[0];
+    const second = seg.polyline[1];
+    const heading = ((Math.atan2(second.lng - start.lng, second.lat - start.lat) * 180) / Math.PI + 360) % 360;
+    const world = makeWorld(Tour, {
+      candidates: [],
+      intros: [],
+      library: [{
+        name: seg.displayName,
+        angles: ['corridor'],
+        text: 'The corridor rolls on past the valley floor. '.repeat(60),
+      }],
+      // The Dec 8 shape, at fixture scale: the opening gate
+      // expires (the 180 s backstop — the welcome still
+      // warming, the opening stands down to 'failed' and the
+      // story economy ungates) while the welcome attempt is
+      // STILL unresolved: the live attempt hangs past its
+      // deadline and the shelf reads crawl (100 s each), so
+      // the cascade does not reach the floor's hello until
+      // ~212 s. The corridor's own gate is open from 180 s;
+      // only the sequencing guard stands between it and the
+      // first slot.
+      genStoryBehavior: prompt =>
+        prompt.includes('NEIGHBORHOOD WELCOME')
+          ? new Promise(res => world.clock.setTimeout(() => res('A late welcome. '.repeat(20)), 30_000))
+          : 'A generated story about the road ahead, told with care and local color. '.repeat(3),
+    });
+    const origIntroRows = world.seams.fetchIntroRows;
+    world.seams.fetchIntroRows = async name => {
+      await new Promise(r => world.clock.setTimeout(r, 100_000));
+      return origIntroRows(name);
+    };
+    const audio = new FakeAudio(world.clock, okPolicy({ synth: 30_000 }));
+    const tour = world.makeTour(audio);
+    tour.onPosition({ lat: start.lat, lng: start.lng, speedMps: 27, headingDeg: heading });
+    tour.start(false);
+    // Feed the fix across the gate expiry: the corridor
+    // trigger keeps asking, and the guard keeps holding it
+    // behind the unresolved welcome.
+    for (let i = 0; i < 70; i++) {
+      tour.onPosition({ lat: start.lat, lng: start.lng, speedMps: 27, headingDeg: heading });
+      await world.clock.advance(3_000);
+    }
+    const held = world.eventsOf('corridor_first_slot_held');
+    check('the guard held the long corridor behind the unresolved welcome', held.length >= 1,
+      JSON.stringify(held.map(e => e.payload)));
+    check('no corridor story committed during the hold',
+      world.eventsOf('story_played').filter(e => e.payload.subject === `corridor:${seg.id}`).length === 0);
+    // Let the attempt resolve (deadline → slow shelf → the
+    // floor's hello) and keep feeding the fix: the corridor
+    // now commits — behind the hello, never ahead of it.
+    for (let i = 0; i < 40; i++) {
+      tour.onPosition({ lat: start.lat, lng: start.lng, speedMps: 27, headingDeg: heading });
+      await world.clock.advance(3_000);
+    }
+    const helloIdx = world.events.findIndex(
+      e => e.type === 'welcome_floor_served' && e.payload.form === 'hello',
+    );
+    const corridorIdx = world.events.findIndex(
+      e => e.type === 'story_played' && e.payload.subject === `corridor:${seg.id}`,
+    );
+    check('the opening resolved through the floor’s hello', helloIdx >= 0,
+      JSON.stringify(world.eventsOf('welcome_floor_served').map(e => e.payload)));
+    check('the corridor committed after the hello, never before it',
+      corridorIdx > helloIdx && helloIdx >= 0,
+      `hello@${helloIdx} corridor@${corridorIdx}`);
+    tour.endTour();
+  }
+
+  suite('DF-8b dequeue rescue: the opening welcome stale-drops → the hello answers in pass-by framing');
+  {
+    resetLocalStorage();
+    const synthTexts = [];
+    const world = makeWorld(Tour, {
+      candidates: [],
+      intros: ['University City'],
+      entryIntros: ['University City'],
+      // Live arrival generation is down; a pass-by
+      // CONVERSION would succeed if the old path ran — the
+      // suite proves the rescue replaces it for the opening
+      // welcome.
+      genStoryBehavior: prompt => {
+        if (prompt.includes('NEIGHBORHOOD PASS-BY')) {
+          return 'A converted pass-by welcome, generated live. '.repeat(3);
+        }
+        if (prompt.includes('NEIGHBORHOOD WELCOME')) throw new Error('live welcome down');
+        return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+      },
+    });
+    world.synthBehavior = async text => {
+      synthTexts.push(text);
+      return new Blob([`speech:${text.length}`]);
+    };
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, UTC, 28);
+    // Gone before the fitted welcome can dequeue: 7.6 km
+    // north at freeway pace — the Dec 8 geometry.
+    tour.onPosition({ lat: UTC.lat + 0.068, lng: UTC.lng, speedMps: 28, headingDeg: 0 });
+    for (let i = 0; i < 30 && world.eventsOf('welcome_stale_dropped').length === 0; i++) {
+      await world.clock.advance(3_000);
+    }
+    const stale = world.eventsOf('welcome_stale_dropped');
+    check('the fitted opening welcome stale-dropped at dequeue', stale.length >= 1,
+      JSON.stringify(stale.map(e => e.payload)));
+    for (let i = 0; i < 30 && !world.eventsOf('story_playback').some(e => e.payload.subject === 'welcome:university city' && e.payload.sounded); i++) {
+      await world.clock.advance(3_000);
+    }
+    const rescues = world.eventsOf('welcome_floor_served').filter(e => e.payload.form === 'hello' && e.payload.rescue === 'dequeue');
+    check('the floor re-fired at the dequeue edge with the hello', rescues.length === 1,
+      JSON.stringify(world.eventsOf('welcome_floor_served').map(e => e.payload)));
+    check('the live pass-by conversion never ran for the opening welcome',
+      world.eventsOf('welcome_converted_passby').length === 0,
+      JSON.stringify(world.eventsOf('welcome_converted_passby').map(e => e.payload)));
+    check('the hello sounded (a welcome playback for the start area)',
+      world.eventsOf('story_playback').some(e => e.payload.subject === 'welcome:university city' && e.payload.sounded === true));
+    check('the hello spoke in pass-by framing (the place named as gone by)',
+      synthTexts.some(t => t.includes('University City') && /going by|went by|back there/.test(t)),
+      JSON.stringify(synthTexts));
+    await world.clock.advance(200_000); // past the owed cooldown
+    check('no owed re-serve and no conversion prompt followed the rescue',
+      welcomePromptsFor(world, 'University City').length === 1,
+      `prompts=${welcomePromptsFor(world, 'University City').length}`);
+    tour.endTour();
+  }
+
+  suite('DF-8e bank seat: armed by the opener, framed by the registry, never anonymous');
+  {
+    resetLocalStorage();
+    // The harness clock stands at Jan 1: the bank is
+    // Wonderland Park (1915, tier 1) + Francis W Parker
+    // School (1913). The fixture texts carry no dates — the
+    // Our Lady shape — so each serve needs its frame.
+    const world = makeWorld(Tour, {
+      candidates: [],
+      fillers: ['San Diego Weather Patterns'],
+      library: [
+        { name: 'Wonderland Park', angles: ['landmark_origin'] },
+        { name: 'Francis W Parker School', angles: ['landmark_origin'] },
+      ],
+    });
+    const synthTexts = [];
+    world.synthBehavior = async text => {
+      synthTexts.push(text);
+      return new Blob([`speech:${text.length}`]);
+    };
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    await world.clock.advance(90_000); // silence: the filler lane fires
+    const played = world.eventsOf('filler_played');
+    const frameIdx = world.events.findIndex(e => e.type === 'filler_played' && e.payload.matched === 'day-bank-frame');
+    const bankIdx = world.events.findIndex(e => e.type === 'filler_played' && e.payload.matched === 'day-bank');
+    const welcomeIdx = world.events.findIndex(e => e.type === 'story_playback' && e.payload.sounded === true);
+    check('the bank fired after the opening sounded (the seat was armed by it)',
+      bankIdx > welcomeIdx && welcomeIdx >= 0,
+      JSON.stringify(played.map(e => e.payload)));
+    check('the composed frame sounded ahead of the bank telling',
+      frameIdx >= 0 && bankIdx > frameIdx,
+      JSON.stringify(played.map(e => e.payload)));
+    check('the frame is the registry’s own sentence (year + place, nothing invented)',
+      synthTexts.includes('On this day in 1915 — the story of Wonderland Park.'),
+      JSON.stringify(synthTexts));
+    tour.endTour();
+  }
+
+  // The junction worlds share their geometry. The banked
+  // I-5 and SR-163 polylines never come within buffer reach
+  // of each other (their traces stand ~680 m apart at the
+  // closest), so the field leak's ground is reconstructed
+  // faithfully instead of literally: the driver crawls SOUTH
+  // along the SR-163's own ground (the reversed polyline) in
+  // junction traffic with the GPS heading DROPPED (null) —
+  // the shape in which a heading-less fix matches the
+  // northbound segment provisionally, and travel direction
+  // is provable only from the position trail. A step-walker
+  // marches the reversed polyline at ~60 m a fix, starting
+  // ~700 m north of the segment's southern (downtown) end,
+  // which is the junction ground J.
+  const junctionCrawl = () => {
+    const seg163 = CORRIDOR_SEGMENTS.find(s => s.id === 'sr-163-nb-downtown-hillcrest');
+    const seg163sb = CORRIDOR_SEGMENTS.find(s => s.id === 'sr-163-sb-hillcrest-downtown');
+    const reversed = [...seg163.polyline].reverse();
+    const distM = (a, b) =>
+      Math.hypot((b.lat - a.lat) * 111_320, (b.lng - a.lng) * 111_320 * Math.cos((a.lat * Math.PI) / 180));
+    // The start sits ~700 m of track from J (the reversed
+    // polyline's last point): accumulate from J backwards.
+    let startIdx = reversed.length - 1;
+    let acc = 0;
+    for (let i = reversed.length - 2; i >= 0; i--) {
+      acc += distM(reversed[i], reversed[i + 1]);
+      if (acc >= 700) { startIdx = i; break; }
+    }
+    const path = [reversed[startIdx]];
+    let segI = startIdx;
+    let cur = reversed[startIdx];
+    while (path.length < 40 && segI < reversed.length - 1) {
+      const target = reversed[segI + 1];
+      const d = distM(cur, target);
+      if (d <= 60) {
+        cur = target;
+        segI++;
+      } else {
+        const t = 60 / d;
+        cur = { lat: cur.lat + (target.lat - cur.lat) * t, lng: cur.lng + (target.lng - cur.lng) * t };
+      }
+      path.push(cur);
+    }
+    return { seg163, seg163sb, path, J: reversed[reversed.length - 1] };
+  };
+
+  suite('DF-8f1 junction suppression: the opposing road never seats from the junction anchor');
+  {
+    resetLocalStorage();
+    const { seg163, seg163sb, path } = junctionCrawl();
+    const longText = 'The corridor story rolls on down the freeway. '.repeat(50);
+    const world = makeWorld(Tour, {
+      candidates: [],
+      intros: [],
+      library: [
+        { name: seg163.displayName, angles: ['corridor'], text: longText },
+        { name: seg163sb.displayName, angles: ['corridor'], text: longText },
+      ],
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ synth: 30_000 }));
+    const tour = world.makeTour(audio);
+    tour.onPosition({ lat: path[0].lat, lng: path[0].lng, speedMps: 20, headingDeg: null });
+    tour.start(false);
+    // Crawl south along the 163's ground, heading dropped:
+    // the trail alone proves the travel direction.
+    for (const p of path) {
+      tour.onPosition({ lat: p.lat, lng: p.lng, speedMps: 20, headingDeg: null });
+      await world.clock.advance(3_000);
+    }
+    await world.clock.advance(30_000);
+    check('the SR-163 North telling never seated',
+      world.eventsOf('story_played').filter(e => e.payload.subject === `corridor:${seg163.id}`).length === 0,
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
+    const suppressed = world.eventsOf('corridor_opposing_suppressed');
+    check('the suppression filed for the 163 segment (trail-proved direction)',
+      suppressed.some(e => e.payload.segment_id === seg163.id),
+      JSON.stringify(suppressed.map(e => e.payload)));
+    check('the driver’s own southbound run of the same road served',
+      world.eventsOf('story_played').some(e => e.payload.subject === `corridor:${seg163sb.id}`),
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
+    tour.endTour();
+
+    // Control: the same ground travelled NORTH with a live
+    // heading serves the northbound segment — the
+    // suppression is a direction judgment, not a dead lane.
+    resetLocalStorage();
+    const north = [...path].reverse();
+    const world2 = makeWorld(Tour, {
+      candidates: [],
+      intros: [],
+      library: [
+        { name: seg163.displayName, angles: ['corridor'], text: longText },
+        { name: seg163sb.displayName, angles: ['corridor'], text: longText },
+      ],
+    });
+    const audio2 = new FakeAudio(world2.clock, okPolicy({ synth: 30_000 }));
+    const tour2 = world2.makeTour(audio2);
+    tour2.onPosition({ lat: north[0].lat, lng: north[0].lng, speedMps: 20, headingDeg: 30 });
+    tour2.start(false);
+    for (const p of north) {
+      tour2.onPosition({ lat: p.lat, lng: p.lng, speedMps: 20, headingDeg: 30 });
+      await world2.clock.advance(3_000);
+    }
+    await world2.clock.advance(30_000);
+    check('control: the aligned northbound run serves its segment',
+      world2.eventsOf('story_played').some(e => e.payload.subject === `corridor:${seg163.id}`),
+      JSON.stringify(world2.eventsOf('story_played').map(e => e.payload.subject)));
+    tour2.endTour();
+  }
+
+  suite('DF-8f2 junction preference: a junction row seats ahead of the crossing corridor');
+  {
+    resetLocalStorage();
+    const { seg163, J, path } = junctionCrawl();
+    const longText = 'The corridor story rolls on down the freeway. '.repeat(50);
+    // Only the CROSSING (opposing) segment is banked: the
+    // seat is the row's to win or the crossing's to steal.
+    // (The driver's own-road outcome without a junction row
+    // is DF-8f1's pin.)
+    const world = makeWorld(Tour, {
+      candidates: [],
+      intros: [],
+      library: [
+        { name: seg163.displayName, angles: ['corridor'], text: longText },
+        // The production lane's shape, verbatim: place_key
+        // "i-5 and sr-163 junction" (title-cased name), the
+        // ordinary place angle landmark_origin.
+        { name: 'I-5 and SR-163 Junction', angles: ['landmark_origin'], lat: J.lat, lng: J.lng, text: 'The junction story, told at the crossing. '.repeat(40) },
+      ],
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ synth: 30_000 }));
+    const tour = world.makeTour(audio);
+    tour.onPosition({ lat: path[0].lat, lng: path[0].lng, speedMps: 20, headingDeg: null });
+    tour.start(false);
+    for (const p of path) {
+      tour.onPosition({ lat: p.lat, lng: p.lng, speedMps: 20, headingDeg: null });
+      await world.clock.advance(3_000);
+    }
+    await world.clock.advance(90_000);
+    const junctionIdx = world.events.findIndex(e => e.type === 'story_played' && e.payload.subject === 'i-5 and sr-163 junction');
+    const corridorIdx = world.events.findIndex(e => e.type === 'story_played' && String(e.payload.subject).startsWith('corridor:'));
+    check('the junction row served', junctionIdx >= 0,
+      JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
+    check('the junction row seated ahead of any corridor segment',
+      corridorIdx === -1 || junctionIdx < corridorIdx,
+      `junction@${junctionIdx} corridor@${corridorIdx}`);
+    check('the SR-163 North telling still never seated',
+      world.eventsOf('story_played').filter(e => e.payload.subject === `corridor:${seg163.id}`).length === 0);
+    tour.endTour();
+  }
+
+
+  suite('DF-8g register demotion: stronger classes first, one register serve per drive, no cluster');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      // Discovery order puts the register buildings FIRST —
+      // the demotion must move them behind the stronger
+      // class, cap them at one, and keep the second out.
+      candidates: [
+        makeCandidate('Dalton Building'),
+        makeCandidate('Bancroft Building'),
+        makeCandidate('Strong Memorial'),
+      ],
+      library: [
+        { name: 'Dalton Building', angles: ['landmark_origin'] },
+        { name: 'Bancroft Building', angles: ['landmark_origin'] },
+        { name: 'Strong Memorial', angles: ['landmark_people'] },
+      ],
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 30_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    for (let i = 0; i < 24; i++) {
+      tour.onPosition({ lat: UTC.lat + 0.002 * (i % 3), lng: UTC.lng, speedMps: 8, headingDeg: 0 });
+      await world.clock.advance(10_000);
+    }
+    const playedSubjects = world.eventsOf('story_played').map(e => e.payload.subject);
+    const strongIdx = playedSubjects.indexOf('strong memorial');
+    const daltonIdx = playedSubjects.indexOf('dalton building');
+    const bancroftIdx = playedSubjects.indexOf('bancroft building');
+    check('the stronger class served, ahead of both register buildings',
+      strongIdx >= 0 && (daltonIdx === -1 || strongIdx < daltonIdx) && (bancroftIdx === -1 || strongIdx < bancroftIdx),
+      JSON.stringify(playedSubjects));
+    check('exactly one register-class serve across the drive (the cap)',
+      [daltonIdx, bancroftIdx].filter(i => i >= 0).length === 1,
+      JSON.stringify(playedSubjects));
+    tour.endTour();
   }
 }

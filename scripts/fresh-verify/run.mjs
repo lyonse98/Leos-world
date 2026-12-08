@@ -83,6 +83,13 @@ const extras = {
   CORRIDOR_SEGMENTS: engine.CORRIDOR_SEGMENTS,
   CORRIDOR_BUFFER_M: engine.CORRIDOR_BUFFER_M,
   matchCorridor: engine.matchCorridor,
+  matchCorridorCandidates: engine.matchCorridorCandidates,
+  corridorForwardBearingDeg: engine.corridorForwardBearingDeg,
+  headingDeltaDeg: engine.headingDeltaDeg,
+  microHello: engine.microHello,
+  OPENING_WELCOME_GUARD_MS: engine.OPENING_WELCOME_GUARD_MS,
+  JUNCTION_KEY_SHAPE: engine.JUNCTION_KEY_SHAPE,
+  isJunctionKey: engine.isJunctionKey,
   WELCOME_REACH_CEILING_M: engine.WELCOME_REACH_CEILING_M,
   resolveFillerRegion: engine.resolveFillerRegion,
   accessGate: {
