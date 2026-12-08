@@ -14617,6 +14617,10 @@ export async function runScenarios(Tour, extras) {
   // suites may ever observe a rate other than 1 from the
   // assignment functions (the one 1.06 below is a hand-stamped
   // item proving the PLUMBING, not the lever).
+  // AMENDED Dec 8, 2026: the park is LIFTED (Erik's ear
+  // certified the blind tempo test Dec 7) — the assignment
+  // functions now return the register offsets, and the two
+  // checks below assert exactly that.
 
   suite('LK-41 telling tags: the register assignment follows the doctrine’s subject rule');
   {
@@ -14646,12 +14650,12 @@ export async function runScenarios(Tour, extras) {
       baseAngleOf('landmark_origin' + routeMode.SHORT_CUT_SUFFIX) === 'landmark_origin' &&
         baseAngleOf('landmark_origin' + routeMode.WOVEN_TWIN_SUFFIX) === 'landmark_origin' &&
         baseAngleOf('landmark_origin') === 'landmark_origin');
-    check('the tempo park STANDS at ship — the lever is off until the ear certifies it',
-      tempoParked() === true);
-    check('while parked, every assigned rate is exactly 1 (the pre-lever arithmetic, everywhere)',
-      tempoRateFor('petco park', 'landmark_origin') === 1 &&
-        tempoRateFor('balboa park', 'neighborhood_intro') === 1 &&
-        tempoRateFor('fort rosecrans national cemetery', 'landmark_origin') === 1 &&
+    check('the tempo park is LIFTED — Erik’s ear certified the blind test Dec 7, 2026',
+      tempoParked() === false);
+    check('with the park lifted, assigned rates are the register’s offsets',
+      tempoRateFor('petco park', 'landmark_origin') === 1.06 &&
+        tempoRateFor('balboa park', 'neighborhood_intro') === 0.95 &&
+        tempoRateFor('fort rosecrans national cemetery', 'landmark_origin') === 0.96 &&
         tempoRateFor('junipero serra museum', 'landmark_origin') === 1);
     check('the parked rates are the audit’s offsets (Newspaperman +6, Long Lens −5, Night Watch −4, Campfire 0)',
       TEMPO_RATES.newspaperman === 1.06 && TEMPO_RATES['long-lens'] === 0.95 &&

@@ -101,8 +101,14 @@ export function lengthClassOfSec(durationSec: number): LengthClass {
  * divides by the item's rate at its fit/judge call sites).
  * While parked, tempoRateFor returns exactly 1 for every row,
  * so every consumer's arithmetic is the pre-lever arithmetic.
+ *
+ * PARK LIFTED Dec 8, 2026: Erik's ear certified the blind
+ * tempo test Dec 7, 2026 ("they all sound fine" — no file
+ * sounded processed at the proposed offsets or the ±6% band
+ * edges), and he confirmed the finalize Dec 8. The lever is
+ * LIVE: tempoRateFor returns the register's offset.
  */
-export const tempoPark: { parked: boolean } = { parked: true };
+export const tempoPark: { parked: boolean } = { parked: false };
 
 export function tempoParked(): boolean {
   return tempoPark.parked;
