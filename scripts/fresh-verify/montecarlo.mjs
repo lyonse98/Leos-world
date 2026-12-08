@@ -35,7 +35,13 @@ const LIB = ['Alpha Park', 'Beta Museum', 'Gamma Garden', 'Delta Pier', 'Epsilon
 // dequeue because its area's welcome spent the orientation slot
 // first. 'welcome-outrun' is deliberately absent: a
 // fit-discharged live welcome files no story_dropped at all.
-const DROP_VOCAB = new Set(['displaced-priority', 'displaced-fresher', 'stale-age', 'stale-behind', 'out-of-reach', 'stale_highway', 'attempts-exhausted', 'teardown', 'orientation-spent']);
+// 'late-point' (Dec 7, 2026 — Erik's sound-start re-judgment
+// ruling): a point story discharged at dequeue because the
+// fixed-reach lateness geometry finds its ground materially
+// behind at sound start; it converts to its short cut where
+// one is seated, else drops owed. A new §8 outcome the ruling
+// created, so the vocabulary learns it here.
+const DROP_VOCAB = new Set(['displaced-priority', 'displaced-fresher', 'stale-age', 'stale-behind', 'out-of-reach', 'stale_highway', 'attempts-exhausted', 'teardown', 'orientation-spent', 'late-point']);
 
 async function runCell(Tour, extras, cell, runIdx) {
   resetLocalStorage();

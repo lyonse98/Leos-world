@@ -629,6 +629,43 @@ export async function fetchHeardStoryTexts(userKey: string, limit = 500): Promis
     .filter((t): t is string => typeof t === 'string' && t.length > 0);
 }
 
+/** One heard-ledger row with its filing time (the dated read). */
+export interface HeardTelling {
+  topic: string;
+  storyText: string | null;
+  /** Epoch ms the telling was filed (told_at), or null when unparseable. */
+  toldAt: number | null;
+}
+
+/**
+ * The heard ledger in one read (Dec 7, 2026): the same rows
+ * fetchHeardTopics / fetchHeardStoryTexts project separately,
+ * carried whole with their told_at so the tour can apply the
+ * heard-decay horizon and derive (place, angle) evidence from a
+ * single consistent snapshot. Read-side only; the ledger's
+ * shape is unchanged.
+ */
+export async function fetchHeardTellings(userKey: string, limit = 500): Promise<HeardTelling[]> {
+  if (!BACKEND_CONFIGURED) return [];
+  const { data, error } = await db
+    .from('heard_stories')
+    .select('topic, story_text, told_at')
+    .eq('user_key', userKey)
+    .order('told_at', { ascending: false })
+    .limit(limit);
+  if (error || !data) return [];
+  return (
+    data as { topic: string; story_text: string | null; told_at: string | null }[]
+  ).map(r => {
+    const parsed = r.told_at ? Date.parse(r.told_at) : NaN;
+    return {
+      topic: r.topic,
+      storyText: r.story_text,
+      toldAt: Number.isFinite(parsed) ? parsed : null,
+    };
+  });
+}
+
 export async function recordHeard(
   sessionId: string,
   userKey: string,

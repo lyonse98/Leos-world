@@ -116,6 +116,27 @@ export interface AudibleItem {
   // Story-carried fields (kind === 'story'); ignored otherwise.
   subject?: string;
   angleOf?: string;
+  /**
+   * The FULL telling's duration when this item serves a short-cut
+   * version of the same story (Dec 7, 2026): judgeStory's age bound
+   * prices the subject's ground window — the full telling's span —
+   * never the served version's own shorter length, so a cut is not
+   * killed by a bound its full telling would have survived.
+   * Absent when the item IS the full telling (its own durationSec
+   * is the family's).
+   */
+  fullDurationSec?: number;
+  /**
+   * This item IS a sound-start re-judgment conversion (Dec 7,
+   * 2026): it was built by convertLatePointStory as the short
+   * cut of a telling judgeStory turned away as materially
+   * late. The late-point arm does not judge it again — the
+   * re-judgment already happened, the conversion is its
+   * sentence, and the arm's fixed reach is the conversion's
+   * own trigger condition, so re-judging would make every
+   * conversion unsoundable. Every other arm still judges it.
+   */
+  lateConverted?: boolean;
   storySource?: string;
   anchor?: { lat: number; lng: number } | null;
   /**

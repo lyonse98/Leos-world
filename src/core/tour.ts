@@ -114,7 +114,7 @@ import {
   fillerMatchFor,
   type FillerRegion,
 } from '../data/fillerRegions';
-import { shortCutDurationSecFor } from '../data/shortCuts';
+import { shortCutDurationSecFor, shortCutTwinIdFor } from '../data/shortCuts';
 import { LEO_MODEL_ID, LEO_PERSONA_VERSION, LEO_QA_MODEL_ID } from '../services/leoPersona';
 import { calculateDistance, bearingDegrees, headingDelta, estimateSpeechDurationS } from '../utils/geo';
 import { hashString } from '../utils/hash';
@@ -140,6 +140,7 @@ export interface NetSeams {
   putCachedStory: typeof backend.putCachedStory;
   fetchHeardTopics: typeof backend.fetchHeardTopics;
   fetchHeardStoryTexts: typeof backend.fetchHeardStoryTexts;
+  fetchHeardTellings: typeof backend.fetchHeardTellings;
   recordHeard: typeof backend.recordHeard;
   recordLike: typeof backend.recordLike;
   emitEvent: typeof backend.emitEvent;
@@ -170,6 +171,7 @@ const realSeams: NetSeams = {
   putCachedStory: backend.putCachedStory,
   fetchHeardTopics: backend.fetchHeardTopics,
   fetchHeardStoryTexts: backend.fetchHeardStoryTexts,
+  fetchHeardTellings: backend.fetchHeardTellings,
   recordHeard: backend.recordHeard,
   recordLike: backend.recordLike,
   emitEvent: backend.emitEvent,
@@ -417,6 +419,39 @@ const SHORT_CUT_SUFFIX = ' (short cut)';
 function isShortCutAngle(angle: string): boolean {
   return angle.endsWith(SHORT_CUT_SUFFIX);
 }
+
+/** The base angle a version rides under: a short cut's base, else the angle itself. */
+function baseAngleOf(angle: string): string {
+  return isShortCutAngle(angle) ? angle.slice(0, -SHORT_CUT_SUFFIX.length) : angle;
+}
+
+/**
+ * Heard decay (Dec 7, 2026 — Erik's ruling on the drive
+ * diagnostics): a cross-day hearing stops excluding after
+ * 45 days. Erik's ruled band was 45–60 days; this constant
+ * sits at the band's near edge — retune here, nowhere else.
+ * Same-day and next-day exclusion stays absolute by
+ * construction: a hearing a day or two old is deep inside
+ * the horizon, and only the cross-day hydration reads the
+ * horizon at all (this tour's own deliveries join the heard
+ * sets directly at their settles and never decay mid-tour).
+ * An undated ledger row never decays — decay must not
+ * resurrect a telling on a technicality.
+ */
+const HEARD_DECAY_MS = 45 * 24 * 3600_000;
+
+/**
+ * Sound-start lateness reach (Dec 7, 2026 — Erik's ruling on
+ * the drive diagnostics): a point story sounding with its
+ * anchor farther than this BEHIND the driver is about ground
+ * the tour has already left, whatever the telling's length.
+ * Priced in metres — the serve radius itself — never in
+ * units of the story's own duration: the duration-scaled
+ * reach it replaces gave a 185 s telling 5.5 km of "reach"
+ * at freeway speed, so a long story was almost incapable of
+ * being judged late (the Serra serve, Dec 7, 2026).
+ */
+const SOUND_START_LATE_REACH_M = 1600;
 
 /**
  * Corridor multiplicity (Nov 25, 2026): a segment's second
@@ -1024,6 +1059,33 @@ export class Tour {
    * heard keys from this same projection.
    */
   private heardStoryTexts = new Set<string>();
+  /**
+   * The cross-day ledger projected to (place, base angle) —
+   * the angle-level block (Dec 7, 2026, Erik's ruling on the
+   * drive diagnostics): hearing one angle of a place blocks
+   * THAT angle on later drives, not the whole place. Derived
+   * per place from heardStoryTexts matched against the
+   * shelf's own rows (the ledger's only (place, angle)-
+   * identifying evidence is the verbatim text), unified by
+   * base angle — hearing either length of a story marks the
+   * story, per the Nov 12 heard unification. Derivation is
+   * lazy and memoized per place (heardAngleDerivations); a
+   * place not yet derived judges by the place-level set,
+   * exactly the pre-ruling behaviour.
+   */
+  private crossDayHeardAngles = new Set<string>();
+  private heardAngleDerivations = new Map<string, Promise<void>>();
+  /**
+   * Places whose derivation actually matched at least one
+   * angle. Only a derived place judges at angle level: a
+   * ledger entry that names a place but matches no angle (a
+   * topics-only ledger, or a text that has since drifted)
+   * keeps the conservative place-level block rather than
+   * silently freeing every angle.
+   */
+  private heardAnglesDerived = new Set<string>();
+  /** True once loadHeardTopics has landed (either read path). */
+  private heardLedgerHydrated = false;
 
   // Settle/lateness stamps (P1 salvage): commit-time context and
   // sound-start truth per story item, joined at settle to file A's
@@ -1243,11 +1305,30 @@ export class Tour {
         // settle record.
         if (item.kind === 'story') {
           const commit = this.commitStamps.get(item.id);
+          const lateness = this.soundStartLateness(item);
           this.soundStamps.set(item.id, {
             at: this.clock.now(),
             queueS: commit ? (this.clock.now() - commit.at) / 1000 : 0,
-            toldLate: this.computeToldLate(item),
+            toldLate: lateness?.late ?? false,
           });
+          // Sound-start lateness, priced in metres (Dec 7,
+          // 2026): the successor measure to the told_late flag
+          // — filed when a story SOUNDS materially late despite
+          // the dequeue re-judgment (the heading was absent at
+          // dequeue, or the geometry moved during the resolve).
+          // The dequeue edge files its own outcomes ('converted'
+          // / 'owed') from convertLatePointStory.
+          if (lateness?.late) {
+            this.emit('story_late_start', {
+              subject: item.subject ?? null,
+              topic: item.label,
+              angle: item.angleOf ?? null,
+              distance_m: Math.round(lateness.distM),
+              reach_m: SOUND_START_LATE_REACH_M,
+              behind_deg: Math.round(lateness.deltaDeg),
+              outcome: 'sounded',
+            });
+          }
         }
         // A5(a): a location story STARTING (sound actually begins)
         // after the answer settles is the resume that releases the
@@ -1288,27 +1369,35 @@ export class Tour {
   }
 
   /**
-   * Told-late, judged at sound start (P1 salvage, A's definition):
-   * the subject sits in the rear hemisphere while driving AND
-   * beyond the story's duration × speed reach — the telling is
-   * about ground already gone. Region-anchored stories are exempt
-   * (the region is still around the listener), as in judgeStory.
+   * Sound-start lateness, priced in metres (Dec 7, 2026 —
+   * Erik's ruling on the drive diagnostics): the subject sits
+   * in the rear hemisphere AND beyond the FIXED reach
+   * (SOUND_START_LATE_REACH_M) — the telling is about ground
+   * already gone. This replaces the duration-scaled reach the
+   * P1 salvage inherited (a 185 s telling carried 5.5 km of
+   * reach at freeway speed, so the flag priced lateness in
+   * units of the telling, not the ground, and never fired on
+   * the Dec 7 drives). Region-anchored stories are exempt
+   * (the region is still around the listener), as in
+   * judgeStory. Null when the geometry can't be judged (no
+   * position, no anchor, no heading).
    */
-  private computeToldLate(item: AudibleItem): boolean {
-    if (!this.position || !item.anchor || item.regionAnchored) return false;
-    if (this.position.headingDeg === null) return false;
-    const dist = calculateDistance(
+  private soundStartLateness(
+    item: AudibleItem,
+  ): { late: boolean; distM: number; deltaDeg: number } | null {
+    if (!this.position || !item.anchor || item.regionAnchored) return null;
+    if (this.position.headingDeg === null) return null;
+    const distM = calculateDistance(
       this.position.lat,
       this.position.lng,
       item.anchor.lat,
       item.anchor.lng,
     );
-    const delta = headingDelta(
+    const deltaDeg = headingDelta(
       this.position.headingDeg,
       bearingDegrees(this.position, item.anchor),
     );
-    const reach = Math.max(item.durationSec, 5) * Math.max(this.position.speedMps, 0.5);
-    return delta > 100 && dist > reach;
+    return { late: deltaDeg > 100 && distM > SOUND_START_LATE_REACH_M, distM, deltaDeg };
   }
 
   // ------------------------------------------------------------ UI plumbing
@@ -1705,6 +1794,27 @@ export class Tour {
     // with the old key's ledger.
     const key = this.userKey;
     try {
+      // The dated read (Dec 7, 2026): one snapshot of the
+      // ledger with filing times, so the decay horizon prices
+      // every hearing from the same evidence. A hearing older
+      // than HEARD_DECAY_MS is not loaded at all — it excludes
+      // nothing. An undated row (toldAt null) always loads:
+      // decay never resurrects on a technicality.
+      const tellings = await this.seams.fetchHeardTellings(key);
+      if (key !== this.userKey) return;
+      const now = this.clock.now();
+      for (const telling of tellings) {
+        if (telling.toldAt !== null && now - telling.toldAt > HEARD_DECAY_MS) continue;
+        const placeKey = backend.placeKeyOf(telling.topic);
+        if (placeKey) this.heardTopics.add(placeKey);
+        if (telling.storyText) this.heardStoryTexts.add(telling.storyText);
+      }
+      this.heardLedgerHydrated = true;
+      return;
+    } catch {
+      /* fall through to the legacy pair of reads below */
+    }
+    try {
       const topics = await this.seams.fetchHeardTopics(key);
       if (key !== this.userKey) return;
       for (const topic of topics) {
@@ -1721,6 +1831,89 @@ export class Tour {
     } catch {
       /* same standing: without the texts the corridor lane deals its first telling, as it always has */
     }
+    if (key === this.userKey) this.heardLedgerHydrated = true;
+  }
+
+  /**
+   * Derive one place's cross-day heard angles (Dec 7, 2026):
+   * fetch the place's shelf rows once and mark each (place,
+   * base angle) whose verbatim text the cross-day ledger
+   * holds. Memoized per place per tour — but only once the
+   * ledger has hydrated; a derivation attempted before
+   * hydration would memoize an empty verdict against a
+   * ledger that simply hasn't landed, so it defers instead
+   * (callers re-derive on a later cycle, and every sync judge
+   * falls back to the place-level set meanwhile).
+   */
+  private deriveHeardAngles(placeKey: string): Promise<void> {
+    const existing = this.heardAngleDerivations.get(placeKey);
+    if (existing) return existing;
+    if (!this.heardLedgerHydrated) return Promise.resolve();
+    const work = (async () => {
+      if (this.heardStoryTexts.size === 0) return;
+      const entries = this.libraryIndex.filter(
+        e => e.place_key === placeKey && e.angle !== 'filler' && !isWovenTwinAngle(e.angle),
+      );
+      const matched = new Set<string>();
+      for (const entry of entries) {
+        const row = await this.seams.fetchLibraryRow(entry.place_key, entry.angle);
+        if (row && this.heardStoryTexts.has(row.story_text)) {
+          matched.add(`${placeKey}|${baseAngleOf(entry.angle)}`);
+        }
+      }
+      if (matched.size > 0) {
+        for (const key of matched) this.crossDayHeardAngles.add(key);
+        this.heardAnglesDerived.add(placeKey);
+      }
+    })();
+    this.heardAngleDerivations.set(placeKey, work);
+    return work;
+  }
+
+  /** Derive heard angles for every heard place among a candidate batch. */
+  private async deriveHeardAnglesForCandidates(candidates: facts.Candidate[]): Promise<void> {
+    const keys = new Set<string>();
+    for (const candidate of candidates) {
+      const key = backend.placeKeyOf(candidate.name);
+      if (key && this.heardTopics.has(key)) keys.add(key);
+    }
+    await Promise.all([...keys].map(key => this.deriveHeardAngles(key)));
+  }
+
+  /**
+   * Is this index entry's telling heard cross-day, at ANGLE
+   * level (Dec 7, 2026)? A place never heard: no. A heard
+   * place whose angles are derived: the entry's own base
+   * angle decides. A heard place not yet derived: the
+   * place-level block stands (the pre-ruling behaviour), so
+   * an underived place is never accidentally freed.
+   */
+  private entryHeardCrossDay(entry: backend.LibraryIndexEntry): boolean {
+    if (!this.heardTopics.has(entry.place_key)) return false;
+    if (!this.heardAnglesDerived.has(entry.place_key)) return true;
+    return this.crossDayHeardAngles.has(`${entry.place_key}|${baseAngleOf(entry.angle)}`);
+  }
+
+  /**
+   * Has the cross-day ledger spent this place ENTIRELY — every
+   * seatable angle heard (Dec 7, 2026)? A place with no
+   * seatable shelf angles (a live-only subject, a welcome
+   * place whose rows are intros) has nothing to spare, so the
+   * place-level block stands for it; a place not yet derived
+   * likewise stands at place level until derivation lands.
+   */
+  private placeCrossDayFullyHeard(subject: string): boolean {
+    const seatable = this.libraryIndex.filter(
+      e =>
+        e.place_key === subject &&
+        e.angle !== 'filler' &&
+        !INTRO_ANGLES.has(e.angle) &&
+        !isWovenTwinAngle(e.angle) &&
+        !isShortCutAngle(e.angle),
+    );
+    if (seatable.length === 0) return true;
+    if (!this.heardAnglesDerived.has(subject)) return true;
+    return seatable.every(e => this.crossDayHeardAngles.has(`${subject}|${e.angle}`));
   }
 
   /**
@@ -1741,6 +1934,13 @@ export class Tour {
   forgetCrossDayHeard(): void {
     this.heardTopics.clear();
     this.heardStoryTexts.clear();
+    // The angle-level projection (Dec 7, 2026) is a pure
+    // function of the two sets above: it clears with them,
+    // derivations included, and re-derives against the fresh
+    // key's ledger on the next serve.
+    this.crossDayHeardAngles.clear();
+    this.heardAngleDerivations.clear();
+    this.heardAnglesDerived.clear();
     // This tour's own deliveries re-join the heard set (they
     // were filed into it at their settles, beside the cross-day
     // entries): the clear is about PREVIOUS days, and a place
@@ -3623,6 +3823,91 @@ export class Tour {
   }
 
   /**
+   * The late-point conversion (Dec 7, 2026): a point story
+   * judgeStory turned away as materially late (fixed reach,
+   * rear hemisphere) is offered its short cut in its place —
+   * when the shelf holds the twin, the twin is undealt and
+   * unheard, and the cut's own span still covers the ground
+   * from here (Q9's reach priced on the cut's duration: a
+   * cut about ground kilometres gone is no rescue). The
+   * conversion files story_late_start with outcome
+   * 'converted'; every other path files it 'owed' — the
+   * drop stands, the subject stays unheard and unrested,
+   * and the debt is acknowledged by name in the field
+   * record. Library serves only: a live or cached telling
+   * has no shelf twin to convert to.
+   */
+  private async convertLatePointStory(item: AudibleItem): Promise<void> {
+    const subject = item.subject ?? '';
+    let converted = false;
+    let distM: number | null = null;
+    let behindDeg: number | null = null;
+    if (this.position && item.anchor) {
+      distM = calculateDistance(this.position.lat, this.position.lng, item.anchor.lat, item.anchor.lng);
+      if (this.position.headingDeg !== null) {
+        behindDeg = headingDelta(
+          this.position.headingDeg,
+          bearingDegrees(this.position, item.anchor),
+        );
+      }
+    }
+    const angle = item.angleOf ?? null;
+    if (
+      item.storySource === 'library' &&
+      angle !== null &&
+      !isShortCutAngle(angle) &&
+      this.position &&
+      item.anchor &&
+      distM !== null
+    ) {
+      const base = baseAngleOf(angle);
+      const twinEntry = this.libraryIndex.find(
+        e => e.place_key === subject && e.angle === base + SHORT_CUT_SUFFIX,
+      );
+      if (
+        twinEntry &&
+        !this.dealtAngles.get(subject)?.has(twinEntry.angle) &&
+        !this.entryTaleLocked(twinEntry) &&
+        !this.entryGeoFenced(twinEntry) &&
+        !this.entryHeardCrossDay(twinEntry)
+      ) {
+        const cutSec = shortCutDurationSecFor(twinEntry.place_key, twinEntry.angle);
+        const speed = Math.max(this.position.speedMps, 0.5);
+        if (cutSec !== null && distM <= Math.max(cutSec, 5) * speed) {
+          const conv = await this.libraryItemForEntry(twinEntry, item.tier1 ?? false);
+          if (conv) {
+            // The cut built directly carries no family stamp:
+            // its ground window is the dropped telling's.
+            conv.fullDurationSec = item.fullDurationSec ?? item.durationSec;
+            // The conversion is the re-judgment's sentence:
+            // the late-point arm does not judge its own
+            // product a second time (see AudibleItem).
+            conv.lateConverted = true;
+            this.inflight.add(conv.subject as string);
+            const landed = this.player.offerStory(conv, item.tier1 ?? false);
+            if (landed !== 'buffer') {
+              converted = true;
+            } else {
+              this.inflight.delete(conv.subject as string);
+              conv.silent = true;
+              this.player.abandon(conv);
+            }
+          }
+        }
+      }
+    }
+    this.emit('story_late_start', {
+      subject,
+      topic: item.label,
+      angle,
+      distance_m: distM !== null ? Math.round(distM) : null,
+      reach_m: SOUND_START_LATE_REACH_M,
+      behind_deg: behindDeg !== null ? Math.round(behindDeg) : null,
+      outcome: converted ? 'converted' : 'owed',
+    });
+  }
+
+  /**
    * The stale shelf welcome's pass-by conversion (Nov 28,
    * 2026): the shelf counterpart of regeneratePassbyWelcome.
    * A library welcome judged stale at dequeue cannot be
@@ -3986,9 +4271,44 @@ export class Tour {
     }
     row = row ?? firstFetched;
     rowEntry = rowEntry ?? firstEntry;
-    if (!row || this.phase !== 'active') {
+    if (!row || !rowEntry || this.phase !== 'active') {
       this.inflight.delete(subject);
       return;
+    }
+    // Corridor short cuts admitted (Dec 7, 2026 — Erik's A3
+    // ruling, amending his Nov 12 full-length rule FOR
+    // CORRIDORS ONLY): the rotation above still deals full
+    // tellings only, but the picked telling is then priced
+    // against the segment's remaining window — the arc to
+    // the exit plus the judge's 450 m grace, less the ground
+    // the queue wait will cover — and when the full telling's
+    // span overruns that window while the segment's standing
+    // short cut OF THIS TELLING fits it, the cut seats
+    // instead. This is the +579.6 s cure from the Dec 7
+    // diagnostics: the I-5 NB telling's refused cut would
+    // have freed the channel ~55 s before the pending's exit
+    // fix. The landmark/keystone density rule is untouched —
+    // this lane's version law is the fit, and only the fit.
+    let serveRow = row;
+    let serveEntry = rowEntry;
+    let serveFullDurationSec: number | undefined;
+    const fit = this.corridorFitDecision(segment, row, rowEntry);
+    if (fit) {
+      const twinRow = await this.seams.fetchLibraryRow(fit.twinEntry.place_key, fit.twinEntry.angle);
+      if (twinRow) {
+        serveRow = twinRow;
+        serveEntry = fit.twinEntry;
+        serveFullDurationSec = fit.fullDurationSec;
+        this.emit('corridor_cut_seated', {
+          segment_id: segment.id,
+          from_angle: rowEntry.angle,
+          to_angle: fit.twinEntry.angle,
+          via: 'serve',
+          window_m: Math.round(fit.windowM),
+          full_span_m: Math.round(fit.fullDurationSec * Math.max(this.position?.speedMps ?? 0, 0.5)),
+          cut_span_m: Math.round(fit.cutDurationSec * Math.max(this.position?.speedMps ?? 0, 0.5)),
+        });
+      }
     }
     const exit = segment.polyline[segment.polyline.length - 1];
     // Anchor at the driver's nearest point ON the segment, taken
@@ -4005,19 +4325,23 @@ export class Tour {
     const item = this.makeItem({
       kind: 'story',
       label: segment.displayName,
-      source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path) },
-      durationSec: estimateSpeechDurationS(row.story_text),
+      source: { kind: 'url', url: this.seams.bucketUrl(serveRow.audio_path) },
+      durationSec:
+        shortCutDurationSecFor(serveEntry.place_key, serveEntry.angle) ??
+        estimateSpeechDurationS(serveRow.story_text),
       onSettle: rec => this.onStorySettle(item, rec),
       story: {
         subject,
+        angleOf: serveEntry.angle,
         storySource: 'corridor',
         anchor: { lat: anchorPoint.lat, lng: anchorPoint.lng },
         regionAnchored: true,
         corridorSegmentId: segment.id,
         segmentExit: { lat: exit.lat, lng: exit.lng },
         generatedAt: this.clock.now(),
-        text: row.story_text,
-        taleId: rowEntry ? this.entryTaleId(rowEntry) : null,
+        text: serveRow.story_text,
+        taleId: serveEntry ? this.entryTaleId(serveEntry) : null,
+        fullDurationSec: serveFullDurationSec,
       },
     });
     this.inflight.add(subject);
@@ -4053,6 +4377,61 @@ export class Tour {
         this.inflight.delete(subject);
       }
     }
+  }
+
+  /**
+   * The corridor fit test (Dec 7, 2026 — Erik's A3 ruling):
+   * price the picked full telling against the segment's
+   * remaining window — the arc from the driver's position to
+   * the exit, plus the dequeue judge's own 450 m grace, less
+   * the ground the queue wait (queueWaitSec) will cover
+   * before the telling can start. When the full telling's
+   * span overruns the window and the segment's standing
+   * short cut of this telling fits it, the cut seats: its
+   * entry and the full telling's duration (the cut item's
+   * ground-window stamp); the caller fetches the twin's row
+   * only when a cut actually seats. Null — the full telling
+   * serves — when the full fits, when no twin stands on the
+   * shelf, or when the cut doesn't fit either (the judge's
+   * overshoot law remains the expiry, as it always was).
+   * Synchronous by design: the serve path's offer timing is
+   * choreography other lanes stage against, so the decision
+   * adds no await to the common path — the registry prices
+   * the cut, and an unpriced twin is not priced here at all.
+   */
+  private corridorFitDecision(
+    segment: CorridorSegment,
+    row: backend.LibraryRow,
+    entry: backend.LibraryIndexEntry,
+  ): {
+    twinEntry: backend.LibraryIndexEntry;
+    fullDurationSec: number;
+    cutDurationSec: number;
+    windowM: number;
+  } | null {
+    if (!this.position) return null;
+    const speed = Math.max(this.position.speedMps, 0.5);
+    const fullDurationSec = estimateSpeechDurationS(row.story_text);
+    const overshoot = this.corridorOvershootM(segment, this.position);
+    const windowM = -overshoot + 450 - this.queueWaitSec() * speed;
+    if (fullDurationSec * speed <= windowM) return null;
+    const twinId = shortCutTwinIdFor(entry.place_key, entry.angle);
+    if (!twinId) return null;
+    const twinAngle = twinId.slice(entry.place_key.length + 1);
+    const twinEntry = this.libraryIndex.find(
+      e => e.place_key === entry.place_key && e.angle === twinAngle,
+    );
+    if (!twinEntry || this.entryGeoFenced(twinEntry) || this.entryTaleLocked(twinEntry)) {
+      return null;
+    }
+    // The registry is the price book: a twin it does not price
+    // cannot be fit-priced at this edge, so no swap is priced
+    // (the dequeue conversion, where the row is already in
+    // hand, keeps its estimate fallback).
+    const cutDurationSec = shortCutDurationSecFor(twinEntry.place_key, twinEntry.angle);
+    if (cutDurationSec === null) return null;
+    if (cutDurationSec * speed > windowM) return null;
+    return { twinEntry, fullDurationSec, cutDurationSec, windowM };
   }
 
   /**
@@ -4348,6 +4727,12 @@ export class Tour {
             .map(c => ({ c, d: calculateDistance(pos.lat, pos.lng, c.lat, c.lng) }))
             .filter(x => x.d <= ring)
             .sort((a, b) => a.d - b.d);
+          // Angle-level block (Dec 7, 2026): the material test
+          // below judges heard places by their angles, so the
+          // derivation must land before it runs.
+          if (inRing.some(x => this.heardTopics.has(backend.placeKeyOf(x.c.name)))) {
+            await this.deriveHeardAnglesForCandidates(inRing.map(x => x.c));
+          }
           const material = inRing.filter(
             x => !this.subjectBlocked(backend.placeKeyOf(x.c.name), x.c),
           );
@@ -4370,6 +4755,19 @@ export class Tour {
       }
       let served = false;
       const top = candidates.slice(0, 6);
+      // Angle-level block (Dec 7, 2026): derive the heard
+      // angles of the batch's heard places before the gate
+      // below judges them — an underived place would judge at
+      // place level and the unheard angle would never deal.
+      // The heard-place guard is load-bearing, not a shortcut:
+      // the await yields the cycle, and an unconditional yield
+      // reordered the welcome-vs-area-story offer race on area
+      // entry (the DD-1a regression, found in this build's
+      // harness runs) — derivation only ever matters for
+      // places the ledger actually holds.
+      if (top.some(c => this.heardTopics.has(backend.placeKeyOf(c.name)))) {
+        await this.deriveHeardAnglesForCandidates(top);
+      }
       for (let i = 0; i < top.length; i++) {
         const candidate = top[i];
         if (this.subjectBlocked(backend.placeKeyOf(candidate.name), candidate)) continue;
@@ -4480,7 +4878,7 @@ export class Tour {
     for (const e of this.libraryIndex) {
       if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle) || isWovenTwinAngle(e.angle)) continue;
       if (this.entryGeoFenced(e)) continue; // fenced rows are not servable supply (Dec 2, 2026)
-      if (this.heardTopics.has(e.place_key)) continue;
+      if (this.entryHeardCrossDay(e)) continue; // angle level (Dec 7, 2026): unheard angles of heard places still supply
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
       seen.add(`${e.place_key}|${isShortCutAngle(e.angle) ? e.angle.slice(0, -SHORT_CUT_SUFFIX.length) : e.angle}`);
     }
@@ -4508,7 +4906,14 @@ export class Tour {
     const twinEntry = this.libraryIndex.find(
       e => e.place_key === key && e.angle === entry.angle + SHORT_CUT_SUFFIX && !dealt.has(e.angle),
     );
-    if (twinEntry && this.shortCutDensityHere() >= SHORT_CUT_DENSE_FREEFORM_MIN) {
+    if (
+      twinEntry &&
+      // Angle-level block (Dec 7, 2026): a twin whose story the
+      // cross-day ledger already holds (heard in either length —
+      // the derivation unifies by base angle) never serves.
+      !this.crossDayHeardAngles.has(`${key}|${entry.angle}`) &&
+      this.shortCutDensityHere() >= SHORT_CUT_DENSE_FREEFORM_MIN
+    ) {
       return twinEntry;
     }
     return entry;
@@ -4542,6 +4947,15 @@ export class Tour {
     const serveEntry = this.versionedEntry(entry);
     const row = await this.seams.fetchLibraryRow(serveEntry.place_key, serveEntry.angle);
     if (!row) return null;
+    // A version swap (the twin serves): stamp the FULL
+    // telling's duration on the item, so judgeStory's age
+    // bound prices the family's ground window, not the cut's
+    // own shorter length (Dec 7, 2026 — see ageBoundSec).
+    let fullDurationSec: number | undefined;
+    if (serveEntry !== entry) {
+      const baseRow = await this.seams.fetchLibraryRow(entry.place_key, entry.angle);
+      if (baseRow) fullDurationSec = estimateSpeechDurationS(baseRow.story_text);
+    }
     const item = this.makeItem({
       kind: 'story',
       label: row.place_name,
@@ -4558,6 +4972,7 @@ export class Tour {
         text: row.story_text,
         taleId: this.entryTaleId(serveEntry),
         tier1,
+        fullDurationSec,
       },
     });
     return item;
@@ -4620,7 +5035,7 @@ export class Tour {
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
       if (this.entryGeoFenced(e)) continue; // geo-fence (Dec 2, 2026): no home rows abroad
       if (this.entryTaleLocked(e)) continue; // tale lockout (Dec 2, 2026): a told tale is no payload
-      if (this.heardTopics.has(e.place_key)) continue;
+      if (this.entryHeardCrossDay(e)) continue; // angle level (Dec 7, 2026): an unheard angle of a heard place is a lawful payload
       if ((this.toldCount.get(e.place_key) ?? 0) > 0) continue;
       if (this.dealtAngles.get(e.place_key)?.has(e.angle)) continue;
       if (this.subjectBlocked(e.place_key, null)) continue;
@@ -4701,6 +5116,9 @@ export class Tour {
     nearby: facts.Candidate[] = [],
   ): Promise<AudibleItem | null> {
     const key = backend.placeKeyOf(candidate.name);
+    // Angle-level block (Dec 7, 2026): the find below refuses
+    // the place's heard angles, so the derivation lands first.
+    if (this.heardTopics.has(key)) await this.deriveHeardAngles(key);
     // Library, place-first at any eligible undealt angle (S5).
     const dealt = this.dealtAngles.get(key) ?? new Set<string>();
     const eligibleEntry = (e: (typeof this.libraryIndex)[number]): boolean =>
@@ -4714,6 +5132,11 @@ export class Tour {
       // as two different stories (Nov 12, 2026).
       !isShortCutAngle(e.angle) &&
       !dealt.has(e.angle) &&
+      // Angle-level block (Dec 7, 2026): an angle the cross-day
+      // ledger already holds is not eligible — the find falls
+      // to the place's next angle, and only when every angle
+      // is heard does the library rung stand down entirely.
+      !this.entryHeardCrossDay(e) &&
       // The day bank's spent discipline (Dec 6, 2026): a
       // telling that already sounded as today's bank
       // filler does not re-serve as a story this tour —
@@ -4761,12 +5184,37 @@ export class Tour {
     if (entry) {
       const item = await this.libraryItemForEntry(entry, candidate.tier1);
       if (item) {
+        // Serve-time queue+span pricing (Dec 7, 2026 — the
+        // diagnostics' fix, generalising the first-intro fit
+        // test's queue+span pricing to mid-tour serves): the
+        // item is priced against the window the QUEUE leaves
+        // it — projected sound start (the sounding unit's
+        // remainder plus the waiting unit whole) carried along
+        // the driver's heading, judged by judgeStory's own
+        // geometry there. A full telling that no longer fits
+        // serves as its short cut when the cut fits; when
+        // neither version fits, the item still serves as
+        // built — the pricing chooses the VERSION, and the
+        // dequeue judge (with the corrected age bound,
+        // ageBoundSec) remains the only killer. (A refusal
+        // form of this pricing stood here during the build
+        // and was removed on harness evidence: it stranded
+        // committed waiters the judge itself passes — see
+        // landsWithinGround. The Derby-Pendleton death,
+        // Dec 7, 2026, is cured by the age bound pricing the
+        // full telling's span, replayed in LK-40.) The
+        // cache/live rungs below are not
+        // fallbacks for a misfit shelf telling: live carries
+        // the same projection in generationWouldLand, and a
+        // cached telling would face the same geometry older.
+        const fitted = await this.fitLibraryServeToQueue(item, entry, candidate.tier1);
+        if (!fitted) return null;
         // The day bank's precedence (Dec 6, 2026): a dated
         // telling serving at its own ground is the day's
         // date beat — the bank stands down for the rest of
         // the tour.
         if (datedEntry !== undefined && entry === datedEntry) this.groundDateServedToday = true;
-        return item;
+        return fitted;
       }
       // The row vanished between the index and the fetch:
       // fall through to the cache / live lanes, as before.
@@ -5237,14 +5685,26 @@ export class Tour {
   ): 'inflight' | 'crossday' | 'drop' | 'told' | null {
     if (this.inflight.has(subject)) return 'inflight';
     // P4 (cross-day heard ledger): a subject this device heard on a
-    // previous day is blocked for ordinary serves — subject-level,
-    // like A's hasHeardSubject. This is the no-repeat discipline a
-    // local commuter feels: yesterday's stories do not re-serve
-    // today. The guard (nothing told THIS tour) keeps the in-tour
-    // Tier-1 retell exception below reachable: subjects settle into
-    // the heard set as they deliver, but a subject with an in-tour
-    // telling is judged by the in-tour rules, not the cross-day one.
-    if (this.heardTopics.has(subject) && (this.toldCount.get(subject) ?? 0) === 0)
+    // previous day is blocked for ordinary serves. This is the
+    // no-repeat discipline a local commuter feels: yesterday's
+    // stories do not re-serve today. The guard (nothing told THIS
+    // tour) keeps the in-tour Tier-1 retell exception below
+    // reachable: subjects settle into the heard set as they deliver,
+    // but a subject with an in-tour telling is judged by the in-tour
+    // rules, not the cross-day one.
+    // Angle level (Dec 7, 2026 — Erik's ruling on the drive
+    // diagnostics): the block spends the place only when every
+    // seatable ANGLE is heard — a place with an unheard angle
+    // left is not 'crossday' at all, and serveCandidate deals
+    // the unheard angle (its eligibleEntry refuses the heard
+    // ones). Places with no seatable shelf angles, and places
+    // whose derivation hasn't landed, judge at place level
+    // exactly as before (see placeCrossDayFullyHeard).
+    if (
+      this.heardTopics.has(subject) &&
+      (this.toldCount.get(subject) ?? 0) === 0 &&
+      this.placeCrossDayFullyHeard(subject)
+    )
       return 'crossday';
     // Q12: queueing commits a subject temporarily; an unheard
     // settle RELEASES it (the corridor Q11 consumption is the one
@@ -5574,13 +6034,28 @@ export class Tour {
     }
     if (!rec.sounded) {
       this.counts.storiesDropped += 1;
+      // Sound-start re-judgment conversion (Dec 7, 2026): a
+      // 'late-point' drop attempts its short-cut conversion
+      // from here (the welcome-stale pattern — the judge
+      // names the verdict, the settle does the work). The
+      // story stays OWED either way: the subject is never
+      // marked heard, and the drop-spot memo below rests it
+      // only HERE — a later approach from genuinely different
+      // ground (≥250 m on) re-serves the place, exactly as
+      // for the other judge drops. (The memo is not optional
+      // for this reason: unmemoed, the same spot re-serves
+      // and re-drops deterministically and spins the serve
+      // cycle — the harness's LK-40 late world minted events
+      // until the process died.)
+      if (rec.dropReason === 'late-point') void this.convertLatePointStory(item);
       // Judge drops memoize their serve context (see the field
       // note): the same story at the same spot would re-drop
       // deterministically and spin the serve cycle.
       if (
         (rec.dropReason === 'stale-age' ||
           rec.dropReason === 'stale-behind' ||
-          rec.dropReason === 'out-of-reach') &&
+          rec.dropReason === 'out-of-reach' ||
+          rec.dropReason === 'late-point') &&
         this.position
       ) {
         this.judgeDropSpots.set(subject, { lat: this.position.lat, lng: this.position.lng });
@@ -6050,6 +6525,16 @@ export class Tour {
         if (overshoot > 450) {
           return { ok: false, reason: speed >= FREEWAY_MPS ? 'stale_highway' : 'stale-behind' };
         }
+        // No fit re-pricing at this edge (Dec 7, 2026): the
+        // A3 admission is a SERVE-TIME decision
+        // (corridorFitDecision), and the overshoot law above
+        // remains the corridor's only dequeue expiry, exactly
+        // as before this build. A dequeue 'corridor-fit'
+        // verdict stood here briefly during the build and was
+        // removed on harness evidence: it killed committed
+        // full tellings the standing law sounds (the SR-1
+        // chain, the TL-1 corridor tale), and its conversion
+        // raced the next serve for the freed slot and lost.
         return { ok: true };
       }
     }
@@ -6244,8 +6729,11 @@ export class Tour {
     // Region-anchored stories are exempt from the point-story age
     // bound as they are from the behind-cut (Q10's principle): a
     // story about the region the driver is still inside does not
-    // expire by the clock.
-    if (!item.regionAnchored && ageS > duration * 1.5) {
+    // expire by the clock. The bound itself prices the FULL
+    // telling's span (Dec 7, 2026 — ageBoundSec): a short cut
+    // queued behind a long blocker is not killed by a bound
+    // its own full telling would have survived.
+    if (!item.regionAnchored && ageS > this.ageBoundSec(item)) {
       return { ok: false, reason: 'stale-age' };
     }
     if (item.anchor && !item.regionAnchored) {
@@ -6260,6 +6748,25 @@ export class Tour {
         }
       }
       if (dist > duration * speed) return { ok: false, reason: 'out-of-reach' };
+    }
+    // Sound-start re-judgment (Dec 7, 2026 — Erik's ruling on
+    // the drive diagnostics): the arms above price lateness
+    // in units of the telling's own length, so a long story
+    // could sound kilometres behind its subject and pass
+    // every one of them (Serra: 185 s × 29.6 m/s = 5.5 km of
+    // reach). This arm prices the ground instead: an anchor
+    // in the rear hemisphere beyond the FIXED reach
+    // (SOUND_START_LATE_REACH_M) is materially late, whatever
+    // the telling's duration. The verdict is 'late-point';
+    // the settle converts the serve to its short cut when
+    // the cut still fits the ground, else the story drops
+    // still OWED (see convertLatePointStory). Region-anchored
+    // items never reach here (exempt, as in computeToldLate);
+    // welcomes keep their own arms above and the reserved
+    // return; pass-by tellings are true at any distance.
+    if (!subject.startsWith('welcome:') && item.framing !== 'passby' && !item.lateConverted) {
+      const lateness = this.soundStartLateness(item);
+      if (lateness?.late) return { ok: false, reason: 'late-point' };
     }
     return { ok: true };
   }
@@ -6498,6 +7005,142 @@ export class Tour {
     const dist = calculateDistance(projected.lat, projected.lng, pos.lat, pos.lng);
     if (dist > durationEst * speed) return false;
     return true;
+  }
+
+  /**
+   * The queue wait a new serve prices against (Dec 7, 2026):
+   * the sounding unit's remaining span (from its sound stamp;
+   * its whole duration when no stamp stands) plus the waiting
+   * unit whole — the first-intro fit test's own arithmetic
+   * (fitOpeningWelcomeForm), factored out for the mid-tour
+   * generalisation below.
+   */
+  private queueWaitSec(exclude?: AudibleItem): number {
+    let waitSec = 0;
+    const sounding = this.player.current;
+    if (sounding && sounding !== exclude) {
+      const stamp = this.soundStamps.get(sounding.id);
+      waitSec += stamp
+        ? Math.max(0, sounding.durationSec - (this.clock.now() - stamp.at) / 1000)
+        : sounding.durationSec;
+    }
+    const waiting = this.player.waitingStory;
+    if (waiting && waiting !== exclude) waitSec += waiting.durationSec;
+    return waitSec;
+  }
+
+  /**
+   * The age bound a waiter is judged against (Dec 7, 2026):
+   * 1.5× the FULL telling's span. The bound prices the
+   * subject's GROUND WINDOW — the ground the full telling
+   * may span (Q9's reach is the full telling's duration ×
+   * speed) — never the served version's own length. The
+   * inversion it replaces: Derby-Pendleton served as its
+   * 82 s short cut, so its bound was 123 s, and it died
+   * 'stale-age' at 158.8 s queued behind Serra's 185 s
+   * telling; its full telling (136 s, bound 204 s) would
+   * have survived the same queue. A cut is a version of the
+   * same story on the same ground, and the ground does not
+   * shrink because the shorter version was chosen.
+   */
+  private ageBoundSec(item: AudibleItem): number {
+    return Math.max(item.durationSec, item.fullDurationSec ?? 0, 5) * 1.5;
+  }
+
+  /**
+   * Would this built item LAND within its ground (Dec 7,
+   * 2026)? The first-intro fit test's own arithmetic —
+   * queue + span priced against the window — generalised to
+   * a point story: the ground the driver will cover before
+   * the telling ENDS (the queue wait it must sit out, priced
+   * by queueWaitSec, plus its own span) must not carry the
+   * anchor past the fixed late reach (SOUND_START_LATE_REACH_M,
+   * the sound-start re-judgment's yardstick): the window is
+   * the anchor's signed distance along the heading — ahead
+   * positive, behind negative — plus that reach. A telling
+   * that fails this lands past its ground: it would still be
+   * sounding when its subject is materially behind, the
+   * drive-by failure the Dec 7 diagnostics measured. This
+   * prices the VERSION choice only (fitLibraryServeToQueue);
+   * it never refuses a serve — the dequeue judge, with the
+   * corrected age bound (ageBoundSec), remains the only
+   * killer, exactly as before this build. (An earlier form
+   * of this test also refused serves on a projected start
+   * geometry and a projected age; the harness's tier-1
+   * staging — CS-1's Alpha behind a long welcome — proved
+   * the refusal form strands committed waiters the judge
+   * itself would pass, so the refusal is gone.) Walking
+   * regime: presence is the law there — always lands.
+   */
+  private landsWithinGround(item: AudibleItem): boolean {
+    if (!this.position || !item.anchor || item.regionAnchored) return true;
+    if (this.walkingRegime) return true;
+    if (this.position.headingDeg === null) return true;
+    const pos = this.position;
+    const speed = Math.max(pos.speedMps, 0.5);
+    // The wait priced is the wait the item will actually
+    // face: a newcomer that may displace the current waiter
+    // (mayDisplace, either kind) never waits behind it, so
+    // the waiter's span comes out of the price — pricing it
+    // in would fail the fit before the displacement the
+    // player exists to make could happen (the S-08 shape).
+    // A newcomer that cannot displace prices the full queue,
+    // exactly as the first-intro test does.
+    const waiting = this.player.waitingStory;
+    const displaceable =
+      waiting !== null &&
+      waiting !== item &&
+      (this.mayDisplace(waiting, item, 'fresher') || this.mayDisplace(waiting, item, 'priority'));
+    const waitS = this.queueWaitSec(displaceable ? waiting : item);
+    const dist = calculateDistance(pos.lat, pos.lng, item.anchor.lat, item.anchor.lng);
+    const delta = headingDelta(pos.headingDeg as number, bearingDegrees(pos, item.anchor));
+    const alongM = dist * Math.cos((delta * Math.PI) / 180);
+    return (waitS + Math.max(item.durationSec, 5)) * speed <= alongM + SOUND_START_LATE_REACH_M;
+  }
+
+  /**
+   * Fit a built library serve to the ground it must land on
+   * (Dec 7, 2026): the item as built when it lands within
+   * its ground; its short-cut twin when the full telling
+   * lands past its ground and the twin lands within it.
+   * This is the landmark mirror of the corridor admission
+   * (Erik's A3 ruling, extended to the landmark lane by his
+   * Dec 7 17:06 ruling — the drive-by short-twin admission
+   * the famous-food scope named): on fast ground a lone
+   * landmark's full telling can land past its ground while
+   * its short twin stands refused by the density rule; the
+   * mirror seats the twin on the fit, and only on the fit.
+   * The density rule is untouched (versionedEntry already
+   * chose this serve's version by composition; the mirror
+   * is the serve-time exception, never a composition rule),
+   * the swap never lengthens a serve, and when neither
+   * version lands within, the item serves as built — the
+   * dequeue judge is the law, as it was before this build.
+   * Null only when the item itself cannot be built onward
+   * (kept for the caller's shape; the fitted paths return
+   * the item or its twin).
+   */
+  private async fitLibraryServeToQueue(
+    item: AudibleItem,
+    entry: backend.LibraryIndexEntry,
+    tier1: boolean,
+  ): Promise<AudibleItem | null> {
+    if (this.landsWithinGround(item)) return item;
+    if (isShortCutAngle(item.angleOf ?? '')) return item; // already the cut — nothing shorter to seat
+    const twinEntry = this.libraryIndex.find(
+      e => e.place_key === entry.place_key && e.angle === entry.angle + SHORT_CUT_SUFFIX,
+    );
+    if (!twinEntry) return item;
+    if (this.dealtAngles.get(entry.place_key)?.has(twinEntry.angle)) return item;
+    if (this.entryGeoFenced(twinEntry) || this.entryTaleLocked(twinEntry)) return item;
+    if (this.entryHeardCrossDay(twinEntry)) return item;
+    const twinItem = await this.libraryItemForEntry(twinEntry, tier1);
+    if (!twinItem) return item;
+    // The twin built directly carries no family stamp (no
+    // version swap happened inside its own build): the full
+    // telling it abbreviates is the item being fitted.
+    twinItem.fullDurationSec = item.fullDurationSec ?? item.durationSec;
+    return this.landsWithinGround(twinItem) ? twinItem : item;
   }
 
   /**

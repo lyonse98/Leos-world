@@ -473,6 +473,22 @@ export function makeWorld(Tour, opts = {}) {
     },
     fetchHeardTopics: async () => [],
     fetchHeardStoryTexts: async () => [],
+    // The dated ledger read (Dec 7, 2026): delegates to the
+    // world's legacy stubs AT CALL TIME (scenarios replace
+    // those stubs after world creation), pairing topics and
+    // texts by index over the longer list; every row undated
+    // (toldAt null → never decays). Decay scenarios stub this
+    // seam directly with dated rows.
+    fetchHeardTellings: async userKey => {
+      const topics = await world.seams.fetchHeardTopics(userKey);
+      const texts = await world.seams.fetchHeardStoryTexts(userKey);
+      const n = Math.max(topics.length, texts.length);
+      return Array.from({ length: n }, (_, i) => ({
+        topic: topics[i] ?? '',
+        storyText: texts[i] ?? '',
+        toldAt: null,
+      }));
+    },
     recordHeard: async (_session, _userKey, topic) => {
       world.heard.push(topic);
     },
@@ -567,7 +583,7 @@ export function check(label, cond, detail = '') {
 // the floor FAILS, whatever its pass rate. run.mjs enforces
 // the floor on the full run (scenarios + Monte Carlo);
 // partial runs (--scenarios / --mc) skip it.
-export const FRESH_VERIFY_MIN_CHECKS = 1953;
+export const FRESH_VERIFY_MIN_CHECKS = 1982;
 export function summarize(minChecks = 0) {
   const failed = results.filter(r => !r.pass);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`);

@@ -14163,4 +14163,440 @@ export async function runScenarios(Tour, extras) {
         dayBankOn(1, 2).some(e => e.id === 'coaster|landmark_origin'),
       JSON.stringify(datesFor('coaster', 'landmark_origin')));
   }
+
+  // ---------------------------------------------------------- LK-40 — the five ruled fixes (Dec 7, 2026)
+  // Erik's rulings on the Dec 7 drive diagnostics: (1) the
+  // cross-day heard block is ANGLE-level in the library lane —
+  // hearing one angle blocks that angle only; (2) heard
+  // exclusions DECAY at 45 days (the ruled 45–60 band's low
+  // end); (3) mid-tour serves price the queue wait, and
+  // judgeStory's stale-age bound prices the FULL telling's
+  // ground window, not the waiter's own length (the
+  // Derby-Pendleton inversion: its ~82 s cut died at 158.8 s
+  // under a bound of its own ~123 s, queued behind Serra's
+  // 185 s telling); (4) lateness is re-judged at sound start
+  // against a FIXED 1,600 m reach — Serra's duration-scaled
+  // reach was 5.5 km — converting to the short cut or dropping
+  // still OWED, filed as story_late_start priced in metres;
+  // (5) corridor short cuts are admitted where the fit prices
+  // the full telling out of the segment's remaining window
+  // (Erik's A3 ruling, amending the Nov 12 full-length rule
+  // for corridors only; the landmark density rule stands).
+  const LK40_TEXT = (name, angle) =>
+    angle === 'story'
+      ? `The library story of ${name}. `.repeat(40)
+      : `The library story of ${name} (${angle}). `.repeat(40);
+
+  suite('LK-40 angle-level block: one heard angle blocks that angle only');
+  {
+    const runAngleWorld = async heardTexts => {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [makeCandidate('Angle Museum')],
+        library: [{ name: 'Angle Museum', angles: ['landmark_origin', 'landmark_people'] }],
+      });
+      world.seams.fetchHeardTopics = async () => ['Angle Museum'];
+      world.seams.fetchHeardStoryTexts = async () => heardTexts;
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = await startAt(world, audio, UTC);
+      for (let i = 0; i < 40; i++) await world.clock.advance(5_000);
+      const played = world
+        .eventsOf('story_played')
+        .filter(e => e.payload.subject === 'angle museum' && e.payload.source === 'library');
+      tour.endTour();
+      return played;
+    };
+    const one = await runAngleWorld([LK40_TEXT('Angle Museum', 'landmark_origin')]);
+    check('the UNHEARD angle serves (landmark_people sounds from the shelf)',
+      one.some(e => e.payload.angle === 'landmark_people'),
+      JSON.stringify(one.map(e => e.payload.angle)));
+    check('the heard angle never commits (landmark_origin stays blocked)',
+      !one.some(e => e.payload.angle === 'landmark_origin'),
+      JSON.stringify(one.map(e => e.payload.angle)));
+    const all = await runAngleWorld([
+      LK40_TEXT('Angle Museum', 'landmark_origin'),
+      LK40_TEXT('Angle Museum', 'landmark_people'),
+    ]);
+    check('every angle heard: the place stands fully blocked, nothing serves',
+      all.length === 0, JSON.stringify(all.map(e => e.payload.angle)));
+    const topicsOnly = await runAngleWorld([]);
+    check('a topics-only ledger (no texts to derive from): the place-level block stands',
+      topicsOnly.length === 0, JSON.stringify(topicsOnly.map(e => e.payload.angle)));
+  }
+
+  suite('LK-40 heard decay: exclusions expire at 45 days');
+  {
+    const DAY_MS = 24 * 3600_000;
+    const runDecayWorld = async ageDays => {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [makeCandidate('Decay Museum')],
+        library: ['Decay Museum'],
+      });
+      world.seams.fetchHeardTellings = async () => [
+        {
+          topic: 'Decay Museum',
+          storyText: LK40_TEXT('Decay Museum', 'story'),
+          toldAt: ageDays === null ? null : world.clock.now() - ageDays * DAY_MS,
+        },
+      ];
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = await startAt(world, audio, UTC);
+      for (let i = 0; i < 24; i++) await world.clock.advance(5_000);
+      const served = world
+        .eventsOf('story_played')
+        .some(e => e.payload.subject === 'decay museum' && e.payload.source === 'library');
+      tour.endTour();
+      return served;
+    };
+    check('a hearing 46 days old excludes nothing — the story serves again',
+      (await runDecayWorld(46)) === true);
+    check('a hearing 44 days old still blocks — the story does not serve',
+      (await runDecayWorld(44)) === false);
+    check('an undated hearing never decays — the story does not serve',
+      (await runDecayWorld(null)) === false);
+  }
+
+  suite('LK-40 queue pricing: the Derby-Pendleton replay — a cut is not killed by its own length');
+  {
+    // The field shape: a registry-priced short cut (Derby-
+    // Pendleton's was ~82 s; Onyx Building's is 77.6 s) dealt
+    // as the waiter behind a long telling, queued longer than
+    // its OWN old age bound (77.6 × 1.5 = 116.4 s; the field's
+    // was ~123 s and the cut died at 158.8 s) — it survives
+    // only if the bound prices the FULL telling's span
+    // (163.1 s → bound 244.7 s). The long telling here is the
+    // opening welcome: a fixture's serve cycles deal the
+    // first story as the welcome's waiter from the first
+    // minute (the CS-1 shape), which is the one queue a
+    // static driver can honestly stage; the arithmetic the
+    // judge prices is the field's.
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [
+        // Tier-1, as Derby-Pendleton is: a tier-1 waiter
+        // holds the slot against fresher offers while it
+        // ages — the field's cut waited, it was not displaced.
+        makeCandidate('Onyx Building', { score: 200, distanceM: 100, tier1: true }),
+        makeCandidate('Serra Museum', { score: 50, distanceM: 900 }),
+      ],
+      library: [
+        { name: 'Onyx Building', angles: ['landmark_origin', 'landmark_origin (short cut)'] },
+        { name: 'Serra Museum', angles: ['landmark_origin'] },
+        // Four more canonical stories at the same ground: with
+        // Serra's telling and Onyx's pair deduped to its base,
+        // the serve radius holds 6 — dense, so the density
+        // rule deals the short cut, as it did in the field.
+        ...['Replay One', 'Replay Two', 'Replay Three', 'Replay Four'].map(name => ({
+          name,
+          angles: ['landmark_origin'],
+        })),
+      ],
+    });
+    // A long welcome: the generated text estimates ~214 s,
+    // staged to sound 200 s — the queue the waiter ages in.
+    world.genStoryBehavior = prompt => {
+      if (prompt.includes('NEIGHBORHOOD WELCOME')) {
+        return 'Welcome to University City, a neighbourhood of mesas and canyons above the bay, where the streets step down toward the water. '.repeat(22);
+      }
+      return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+    };
+    const audio = new FakeAudio(world.clock, ({ cls, src }) =>
+      typeof src === 'string' && src.startsWith('blob:')
+        ? { action: 'ok', durationMs: 200_000 }
+        : okPolicy()({ cls }));
+    const tour = await startAt(world, audio, UTC, 29.6, 180);
+    for (
+      let i = 0;
+      i < 40 && !world.eventsOf('story_played').some(e => e.payload.subject === 'onyx building');
+      i++
+    ) {
+      tour.onPosition({ ...UTC, speedMps: 29.6, headingDeg: 180 });
+      await world.clock.advance(2_000);
+    }
+    let cutPlay = null;
+    for (let i = 0; i < 90 && !cutPlay; i++) {
+      await world.clock.advance(5_000);
+      cutPlay = audio.log.find(
+        e => typeof e.src === 'string' && e.src.includes('onyx-building') && e.src.includes('(short cut)'),
+      );
+    }
+    const welcomePlay = audio.log.find(e => typeof e.src === 'string' && e.src.startsWith('blob:'));
+    const onyxCommits = world
+      .eventsOf('story_played')
+      .filter(e => e.payload.subject === 'onyx building');
+    check('the density rule dealt the short cut (the registry prices it 77.6 s)',
+      onyxCommits.length >= 1 && onyxCommits[0].payload.angle === 'landmark_origin (short cut)',
+      JSON.stringify(onyxCommits.map(e => e.payload.angle)));
+    check('the cut SOUNDED after the long blocker — no stale-age death',
+      Boolean(cutPlay) &&
+        !world.eventsOf('story_dropped').some(e => e.payload.reason === 'stale-age'),
+      JSON.stringify(world.eventsOf('story_dropped').map(e => e.payload.reason)));
+    check('the wait outlasted the cut’s own old bound (77.6 × 1.5 = 116.4 s) — the inversion replayed, not approximated',
+      Boolean(welcomePlay && cutPlay) && cutPlay.at - welcomePlay.at > 116_400,
+      `wait=${welcomePlay && cutPlay ? cutPlay.at - welcomePlay.at : 'n/a'}ms`);
+    tour.endTour();
+  }
+
+  suite('LK-40 sound-start re-judgment: a materially late point story converts to its cut');
+  {
+    const runLateWorld = async (name, angles) => {
+      resetLocalStorage();
+      const key = name.toLowerCase().replace(/\s+/g, '-');
+      const world = makeWorld(Tour, {
+        candidates: [
+          makeCandidate('Blocker', { score: 200, distanceM: 50 }),
+          makeCandidate(name, { score: 50, distanceM: 300 }),
+        ],
+        library: ['Blocker', { name, angles }],
+      });
+      const audio = new FakeAudio(world.clock, ({ cls, src }) =>
+        typeof src === 'string' && src.includes('library/blocker')
+          ? { action: 'ok', durationMs: 120_000 }
+          : okPolicy()({ cls }));
+      const tour = await startAt(world, audio, UTC, 29.6, 180);
+      const subject = name.toLowerCase();
+      // The target must be WAITING behind the blocker when
+      // the move happens, and a static driver mints no serve
+      // cycles on his own: wait for the blocker to sound,
+      // then nudge cycles with fresh fixes at the same ground
+      // until the target commits into the waiting slot.
+      for (
+        let i = 0;
+        i < 40 && !audio.log.some(e => typeof e.src === 'string' && e.src.includes('library/blocker'));
+        i++
+      ) {
+        await world.clock.advance(5_000);
+      }
+      for (
+        let i = 0;
+        i < 40 && !world.eventsOf('story_played').some(e => e.payload.subject === subject);
+        i++
+      ) {
+        tour.onPosition({ ...UTC, speedMps: 29.6, headingDeg: 180 });
+        await world.clock.advance(2_000);
+      }
+      // Drive 1,900 m PAST the anchor, still heading south:
+      // at dequeue the anchor sits in the rear hemisphere
+      // 1,900 m away — beyond the fixed 1,600 m reach, yet
+      // far inside the full telling's duration-scaled reach,
+      // which is exactly the blindness the fix closes.
+      tour.onPosition({ lat: UTC.lat - 1900 / 111_320, lng: UTC.lng, speedMps: 29.6, headingDeg: 180 });
+      for (let i = 0; i < 60 && world.eventsOf('story_late_start').length === 0; i++) {
+        await world.clock.advance(5_000);
+      }
+      tour.endTour();
+      return { world, audio, key, subject };
+    };
+    const conv = await runLateWorld('Onyx Building', ['landmark_origin', 'landmark_origin (short cut)']);
+    const lateEv = conv.world
+      .eventsOf('story_late_start')
+      .filter(e => e.payload.subject === 'onyx building');
+    check('the dequeue verdict is late-point (the fixed reach, not the duration-scaled one)',
+      conv.world
+        .eventsOf('story_dropped')
+        .some(e => e.payload.subject === 'onyx building' && e.payload.reason === 'late-point'),
+      JSON.stringify(conv.world.eventsOf('story_dropped').map(e => e.payload.reason)));
+    check('story_late_start is priced in metres: ~1,900 m against the 1,600 m reach, outcome converted',
+      lateEv.length >= 1 &&
+        lateEv[0].payload.reach_m === 1600 &&
+        lateEv[0].payload.distance_m > 1600 &&
+        lateEv[0].payload.distance_m < 2270 &&
+        lateEv[0].payload.outcome === 'converted',
+      JSON.stringify(lateEv[0]?.payload));
+    check('the short cut sounded in the full telling’s place',
+      conv.audio.log.some(
+        e => typeof e.src === 'string' && e.src.includes('onyx-building') && e.src.includes('(short cut)'),
+      ),
+      JSON.stringify(conv.audio.log.map(e => e.src)));
+    check('the full telling never sounded',
+      !conv.audio.log.some(
+        e => typeof e.src === 'string' && e.src.endsWith('library/onyx-building/landmark_origin.wav'),
+      ),
+      JSON.stringify(conv.audio.log.map(e => e.src)));
+
+    const owed = await runLateWorld('Owed Museum', ['landmark_origin']);
+    const owedEv = owed.world
+      .eventsOf('story_late_start')
+      .filter(e => e.payload.subject === 'owed museum');
+    check('no twin on the shelf: story_late_start files outcome owed',
+      owedEv.length >= 1 && owedEv[0].payload.outcome === 'owed' && owedEv[0].payload.reach_m === 1600,
+      JSON.stringify(owedEv[0]?.payload));
+    check('the drop stands as late-point, and the subject is never marked heard',
+      owed.world
+        .eventsOf('story_dropped')
+        .some(e => e.payload.subject === 'owed museum' && e.payload.reason === 'late-point') &&
+        !owed.world.heard.some(t => t.toLowerCase().includes('owed museum')),
+      JSON.stringify(owed.world.eventsOf('story_dropped').map(e => e.payload.reason)));
+    check('nothing of the owed place ever sounded',
+      !owed.audio.log.some(e => typeof e.src === 'string' && e.src.includes('owed-museum')),
+      JSON.stringify(owed.audio.log.map(e => e.src)));
+  }
+
+  suite('LK-40 corridor short cuts: the cut seats where the full telling outruns the window (A3)');
+  {
+    const MPD_LAT = 111_320;
+    const mpdLng = lat => MPD_LAT * Math.cos((lat * Math.PI) / 180);
+    const distM = (a, b) => Math.hypot((b.lat - a.lat) * MPD_LAT, (b.lng - a.lng) * mpdLng(a.lat));
+    const segLen = s => s.polyline.reduce((acc, p, i) => (i === 0 ? 0 : acc + distM(p, s.polyline[i - 1])), 0);
+    const alongPoint = (s, frac) => {
+      const total = segLen(s);
+      let acc = 0;
+      for (let i = 1; i < s.polyline.length; i++) {
+        const a = s.polyline[i - 1];
+        const b = s.polyline[i];
+        const leg = distM(b, a);
+        if (acc + leg >= total * frac) {
+          const t = (total * frac - acc) / leg;
+          return {
+            lat: a.lat + (b.lat - a.lat) * t,
+            lng: a.lng + (b.lng - a.lng) * t,
+            heading: ((Math.atan2((b.lng - a.lng) * mpdLng(a.lat), (b.lat - a.lat) * MPD_LAT) * 180) / Math.PI + 360) % 360,
+          };
+        }
+        acc += leg;
+      }
+      const last = s.polyline[s.polyline.length - 1];
+      return { lat: last.lat, lng: last.lng, heading: 180 };
+    };
+    const seg = CORRIDOR_SEGMENTS.find(s => s.id === 'sr-94-eb-downtown-mount-hope');
+    const total = segLen(seg);
+    const runCorridor = async (frac, speed) => {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [],
+        library: [{ name: seg.displayName, angles: ['corridor', 'corridor (short cut)'] }],
+      });
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = world.makeTour(audio);
+      tour.onPosition({ lat: UTC.lat, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+      tour.start(false);
+      await world.clock.advance(45_000); // the opening settles off-segment; the queue is empty
+      const pt = alongPoint(seg, frac);
+      tour.onPosition({ lat: pt.lat, lng: pt.lng, speedMps: speed, headingDeg: pt.heading });
+      for (let i = 0; i < 60; i++) await world.clock.advance(5_000);
+      tour.endTour();
+      return { world, audio };
+    };
+    // Enter with ~3,000 m of segment left at freeway pace:
+    // the full telling's span (~209 s × 27 ≈ 5,650 m) outruns
+    // the window (~3,450 m); the registry-priced cut
+    // (82.9 s × 27 ≈ 2,238 m) fits it, so the cut seats.
+    const main = await runCorridor(1 - 3000 / total, 27);
+    const seated = main.world
+      .eventsOf('corridor_cut_seated')
+      .filter(e => e.payload.segment_id === seg.id);
+    check('corridor_cut_seated fired for the segment', seated.length >= 1,
+      JSON.stringify(main.world.eventsOf('corridor_cut_seated').map(e => e.payload)));
+    check('the event prices the fit: full span > window ≥ cut span',
+      seated.length >= 1 &&
+        seated[0].payload.full_span_m > seated[0].payload.window_m &&
+        seated[0].payload.cut_span_m <= seated[0].payload.window_m,
+      JSON.stringify(seated[0]?.payload));
+    check('the cut is what sounded',
+      main.audio.log.some(e => typeof e.src === 'string' && e.src.includes('(short cut)')),
+      JSON.stringify(main.audio.log.map(e => e.src)));
+    check('the full telling never sounded',
+      !main.audio.log.some(e => typeof e.src === 'string' && e.src.endsWith('/corridor.wav')),
+      JSON.stringify(main.audio.log.map(e => e.src)));
+    // Control: the same segment entered at its start, at a
+    // pace where the full telling fits the whole window —
+    // the full telling serves and no cut is seated (the
+    // full-length rule survives exactly where the fit allows).
+    const fullSec = ((21 + seg.displayName.length + 2 + 'corridor'.length + 3) * 40) / 13;
+    const ctrlSpeed = Math.max(16, Math.floor((total + 450) / fullSec) - 1);
+    const ctrl = await runCorridor(0, ctrlSpeed);
+    check('control: with the whole window ahead, the FULL telling sounds',
+      ctrl.audio.log.some(e => typeof e.src === 'string' && e.src.endsWith('/corridor.wav')),
+      JSON.stringify(ctrl.audio.log.map(e => e.src)));
+    check('control: no cut is seated',
+      ctrl.world.eventsOf('corridor_cut_seated').length === 0,
+      JSON.stringify(ctrl.world.eventsOf('corridor_cut_seated').map(e => e.payload)));
+  }
+
+  // ---------------------------------------------------------------
+  // LK-40 (Fix 6, Erik's ruling Dec 7, 2026 17:06): the
+  // LANDMARK SHORT-CUT MIRROR RULE — serve-time short-cut
+  // admission for landmarks, mirroring the corridor rule
+  // (Fix 5): where the fit prices a landmark's full telling
+  // as landing past its ground, its standing short cut may
+  // seat. The density ≥6 rule stays for ordinary
+  // composition; the mirror is the serve-time exception
+  // (scoped in miles-famous-food-stories-scope-2026-12-07.md;
+  // tier-1 landmarks the named beneficiaries).
+  //
+  // Staging: Onyx Building ALONE on the shelf (density 1 —
+  // the density rule cannot deal its cut here), its anchor
+  // at UTC, the driver starting 1,400 m north at freeway
+  // pace heading straight at it. Window = 1,400 ahead +
+  // 1,600 fixed reach = 3,000 m. The full telling (fixture
+  // estimate ~163 s, plus the welcome's remaining wait)
+  // travels ~4,800 m at 27 m/s — past the ground; the
+  // registry-priced cut (77.6 s) travels ~2,500 m — inside.
+  suite('LK-40 landmark mirror: a lone tier-1 landmark’s cut seats when the full telling outruns the ground');
+  {
+    const START = { lat: UTC.lat + 1400 / 111320, lng: UTC.lng };
+    const runMirror = async speed => {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [
+          makeCandidate('Onyx Building', { tier1: true, score: 90, distanceM: 1400 }),
+        ],
+        library: [
+          { name: 'Onyx Building', angles: ['landmark_origin', 'landmark_origin (short cut)'] },
+        ],
+      });
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = await startAt(world, audio, START, speed, 180);
+      for (
+        let i = 0;
+        i < 40 && !world.eventsOf('story_played').some(e => e.payload.subject === 'onyx building');
+        i++
+      ) {
+        tour.onPosition({ ...START, speedMps: speed, headingDeg: 180 });
+        await world.clock.advance(5_000);
+      }
+      for (let i = 0; i < 12; i++) await world.clock.advance(5_000);
+      tour.endTour();
+      return { world, audio };
+    };
+    const fast = await runMirror(27);
+    const fastCommits = fast.world
+      .eventsOf('story_played')
+      .filter(e => e.payload.subject === 'onyx building');
+    check('the short cut seated under the mirror rule (density is 1 — the density rule cannot have dealt it)',
+      fastCommits.length >= 1 && fastCommits[0].payload.angle === 'landmark_origin (short cut)',
+      JSON.stringify(fastCommits.map(e => e.payload.angle)));
+    check('the cut is what sounded',
+      fast.audio.log.some(
+        e => typeof e.src === 'string' && e.src.includes('onyx-building') && e.src.includes('(short cut)'),
+      ),
+      JSON.stringify(fast.audio.log.map(e => e.src)));
+    check('the full telling never sounded',
+      !fast.audio.log.some(
+        e => typeof e.src === 'string' && e.src.endsWith('/onyx-building/landmark_origin.wav'),
+      ),
+      JSON.stringify(fast.audio.log.map(e => e.src)));
+    check('the seated cut was not killed stale-age on the fast pass',
+      !fast.world
+        .eventsOf('story_dropped')
+        .some(e => e.payload.subject === 'onyx building' && e.payload.reason === 'stale-age'),
+      JSON.stringify(fast.world.eventsOf('story_dropped').map(e => e.payload)));
+    // Control: the same lone landmark on slow ground — the
+    // full telling's travel (~1,500 m at 8 m/s) lands inside
+    // the same window, so ordinary composition stands: the
+    // FULL telling serves and the mirror never fires.
+    const slow = await runMirror(8);
+    const slowCommits = slow.world
+      .eventsOf('story_played')
+      .filter(e => e.payload.subject === 'onyx building');
+    check('control: on slow ground the FULL telling serves — ordinary composition unchanged',
+      slowCommits.length >= 1 && slowCommits[0].payload.angle === 'landmark_origin',
+      JSON.stringify(slowCommits.map(e => e.payload.angle)));
+    check('control: the cut never sounds on slow ground',
+      !slow.audio.log.some(
+        e => typeof e.src === 'string' && e.src.includes('onyx-building') && e.src.includes('(short cut)'),
+      ),
+      JSON.stringify(slow.audio.log.map(e => e.src)));
+  }
 }
