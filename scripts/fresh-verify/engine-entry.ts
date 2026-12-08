@@ -23,6 +23,8 @@ export * as onThisDay from '../../src/core/onThisDay';
 export { dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } from '../../src/data/storyDates';
 export { isTier1HouseException } from '../../src/data/tier1HouseExceptions';
 export { composeRoutePlan } from '../../src/core/routeMode';
+export * as tellingTags from '../../src/core/tellingTags';
+export { storyShapeFor, STORY_SHAPE } from '../../src/data/storyShape';
 export * as routeMode from '../../src/core/routeMode';
 export * as partners from '../../src/data/partners';
 export * as freshness from '../../src/core/freshness';

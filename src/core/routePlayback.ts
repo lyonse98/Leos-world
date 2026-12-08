@@ -178,6 +178,7 @@ import { normalizePlaceName } from './routeHistory';
 import { localSpendLedgerStore, spendCapReached } from './liveSpend';
 import { earlCallbackBeat, earlDurationSec, earlSuggestionBeat } from './duo';
 import { memorialFor } from '../data/routeMemorial';
+import { tempoRateFor } from './tellingTags';
 import type { EventAnchor, EventCandidate } from './currentEvents';
 import { getConstraints, matchInputs } from './profile';
 
@@ -3550,6 +3551,19 @@ export class RoutePlanRunner {
           // range of the shelf file (offset playback — the
           // Player seeks and ends inside the same bytes).
           ...(it.audioRange ? { playRange: it.audioRange } : {}),
+          // Tempo (Dec 7, 2026): a shelf telling sounds at
+          // its assigned register's rate — the same stamp the
+          // freeform engine puts on its shelf items (exactly
+          // 1 while the tempo park stands). The plan's span
+          // pricing stays on the un-tempo'd text estimates
+          // by design: the composer's elastic bridges absorb
+          // the ±8% band, inside the estimator's standing
+          // 15–20% error; the Player's progress watchdog
+          // prices this item's sounded span exactly, off
+          // this field. The synthesis fallback below carries
+          // no stamp: live synth is un-tempo'd by the
+          // audit's own ruling.
+          playbackRate: tempoRateFor(unit.placeKey, unit.angle),
           subject: unit.placeName,
           angleOf: unit.angle,
           anchor: { lat: unit.lat, lng: unit.lng },

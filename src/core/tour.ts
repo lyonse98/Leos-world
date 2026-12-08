@@ -115,6 +115,12 @@ import {
   type FillerRegion,
 } from '../data/fillerRegions';
 import { shortCutDurationSecFor, shortCutTwinIdFor } from '../data/shortCuts';
+import { storyShapeFor } from '../data/storyShape';
+import {
+  lengthClassOfSec,
+  tempoRateFor,
+  type LengthClass,
+} from './tellingTags';
 import { LEO_MODEL_ID, LEO_PERSONA_VERSION, LEO_QA_MODEL_ID } from '../services/leoPersona';
 import { calculateDistance, bearingDegrees, headingDelta, estimateSpeechDurationS } from '../utils/geo';
 import { hashString } from '../utils/hash';
@@ -2071,6 +2077,16 @@ export class Tour {
     durationSec: number;
     onSettle: (rec: SettleRecord) => void;
     story?: Partial<AudibleItem>;
+    /**
+     * Tempo (Dec 7, 2026): the shelf identity this item
+     * sounds, when it sounds one — the item is stamped with
+     * the telling's playback rate (tellingTags.tempoRateFor:
+     * its assigned register's offset, exactly 1 while the
+     * tempo park stands). Live/cache/buffered items carry no
+     * identity and are never stamped: live synth is
+     * un-tempo'd by the audit's own ruling.
+     */
+    tempo?: { placeKey: string; angle: string };
   }): AudibleItem {
     return {
       id: nextItemId(init.kind),
@@ -2081,6 +2097,9 @@ export class Tour {
       attempts: 0,
       settled: false,
       onSettle: init.onSettle,
+      ...(init.tempo
+        ? { playbackRate: tempoRateFor(init.tempo.placeKey, init.tempo.angle) }
+        : {}),
       ...(init.story ?? {}),
     };
   }
@@ -2997,6 +3016,7 @@ export class Tour {
       durationSec:
         shortCutDurationSecFor(row.place_key, row.angle) ?? estimateSpeechDurationS(row.story_text),
       onSettle: rec => this.onStorySettle(item, rec),
+      tempo: { placeKey: row.place_key, angle: row.angle },
       story: {
         subject: `welcome:${name.toLowerCase()}`,
         // The row's own angle, honestly: a base variant on the
@@ -3111,6 +3131,7 @@ export class Tour {
         source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path as string) },
         durationSec: durationOf(row),
         onSettle: rec => this.onStorySettle(item, rec),
+        tempo: { placeKey: row.place_key, angle: row.angle },
         story: {
           subject: `welcome:${name.toLowerCase()}`,
           angleOf: row.angle,
@@ -3450,18 +3471,15 @@ export class Tour {
     let waitSec = 0;
     const sounding = this.player.current;
     if (sounding) {
-      const stamp = this.soundStamps.get(sounding.id);
-      waitSec = stamp
-        ? Math.max(0, sounding.durationSec - (this.clock.now() - stamp.at) / 1000)
-        : sounding.durationSec;
+      waitSec = this.soundedRemainderSec(sounding);
     }
     const waiting = this.player.waitingStory;
-    if (waiting && waiting !== item) waitSec += waiting.durationSec;
+    if (waiting && waiting !== item) waitSec += this.soundedSpanSec(waiting);
     const traveledM = entryPos
       ? calculateDistance(entryPos.lat, entryPos.lng, this.position.lat, this.position.lng)
       : 0;
     const windowSec = Math.max(0, 2 * WELCOME_FOOTPRINT_RADIUS_M - traveledM) / judgeSpeed;
-    if (waitSec + item.durationSec <= windowSec) return item;
+    if (waitSec + this.soundedSpanSec(item) <= windowSec) return item;
     const fitted = await this.shelfIntroItem(name, false, heardIntro, entryPos, true);
     if (!fitted || fitted.angleOf === item.angleOf) return item;
     this.emit('welcome_form_fitted', {
@@ -3470,7 +3488,7 @@ export class Tour {
       to_angle: fitted.angleOf ?? null,
       wait_s: Math.round(waitSec),
       window_s: Math.round(windowSec),
-      span_s: Math.round(item.durationSec),
+      span_s: Math.round(this.soundedSpanSec(item)),
       opening: true,
     });
     return fitted;
@@ -3519,13 +3537,10 @@ export class Tour {
     let waitSec = 0;
     const sounding = this.player.current;
     if (sounding) {
-      const stamp = this.soundStamps.get(sounding.id);
-      waitSec = stamp
-        ? Math.max(0, sounding.durationSec - (this.clock.now() - stamp.at) / 1000)
-        : sounding.durationSec;
+      waitSec = this.soundedRemainderSec(sounding);
     }
     const waiting = this.player.waitingStory;
-    if (waiting && waiting !== item) waitSec += waiting.durationSec;
+    if (waiting && waiting !== item) waitSec += this.soundedSpanSec(waiting);
     if (waitSec <= 0) return item;
     const judgeSpeed = this.welcomeJudgeSpeedMps();
     if (judgeSpeed < 1) return item;
@@ -4330,6 +4345,7 @@ export class Tour {
         shortCutDurationSecFor(serveEntry.place_key, serveEntry.angle) ??
         estimateSpeechDurationS(serveRow.story_text),
       onSettle: rec => this.onStorySettle(item, rec),
+      tempo: { placeKey: serveEntry.place_key, angle: serveEntry.angle },
       story: {
         subject,
         angleOf: serveEntry.angle,
@@ -4411,7 +4427,12 @@ export class Tour {
   } | null {
     if (!this.position) return null;
     const speed = Math.max(this.position.speedMps, 0.5);
-    const fullDurationSec = estimateSpeechDurationS(row.story_text);
+    // Tempo (Dec 7, 2026): the window is priced in sounded
+    // seconds — the corridor family's rate divides both
+    // versions' spans (the cut is the same telling family,
+    // the same coat, the same rate). Rate 1 while parked.
+    const rate = tempoRateFor(row.place_key, row.angle);
+    const fullDurationSec = estimateSpeechDurationS(row.story_text) / rate;
     const overshoot = this.corridorOvershootM(segment, this.position);
     const windowM = -overshoot + 450 - this.queueWaitSec() * speed;
     if (fullDurationSec * speed <= windowM) return null;
@@ -4428,8 +4449,9 @@ export class Tour {
     // cannot be fit-priced at this edge, so no swap is priced
     // (the dequeue conversion, where the row is already in
     // hand, keeps its estimate fallback).
-    const cutDurationSec = shortCutDurationSecFor(twinEntry.place_key, twinEntry.angle);
-    if (cutDurationSec === null) return null;
+    const cutDurationSecRaw = shortCutDurationSecFor(twinEntry.place_key, twinEntry.angle);
+    if (cutDurationSecRaw === null) return null;
+    const cutDurationSec = cutDurationSecRaw / rate;
     if (cutDurationSec * speed > windowM) return null;
     return { twinEntry, fullDurationSec, cutDurationSec, windowM };
   }
@@ -4768,6 +4790,64 @@ export class Tour {
       if (top.some(c => this.heardTopics.has(backend.placeKeyOf(c.name)))) {
         await this.deriveHeardAnglesForCandidates(top);
       }
+      // Drive-level arc (Dec 7, 2026 — the levers build): a
+      // TIE-BREAK among this cycle's candidates, below every
+      // fit, queue, and judge law — Erik's Dec 7 drives
+      // sounded 14 units, all full-length, four long tellings
+      // opening Drive 2 back to back. When the units already
+      // committed (the sounding story, the waiting story)
+      // share a length class with the candidate the cycle
+      // would serve first — the first SERVABLE candidate:
+      // the loop's own first test (not subject-blocked)
+      // decides who that is, so an already-committed
+      // candidate at the head of the slice cannot trigger a
+      // preference the loop would never have acted on — and
+      // a later servable candidate is predicted (storyShape,
+      // off the very pick serveCandidate would make) to
+      // serve at a DIFFERENT class, that candidate is
+      // preferred — moved ahead of the first servable one,
+      // nothing else reordered: discovery's order stands
+      // inside each class, every candidate still passes its
+      // own gates in serveCandidate, and a preferred
+      // candidate that fails to serve simply yields to the
+      // next, exactly as an unpreferred one does. No
+      // prediction (the library rung stands down for the
+      // place) reads as no class, and no class never wins.
+      // Driving regimes only: on foot the rings' proximity
+      // order is the whole law, and this preference does not
+      // touch it.
+      if (!this.walkingRegime && top.length > 1) {
+        const prevClasses = new Set<LengthClass>();
+        for (const it of [this.player.current, this.player.waitingStory]) {
+          if (it && it.kind === 'story') prevClasses.add(this.serveLengthClassOf(it));
+        }
+        if (prevClasses.size > 0) {
+          const firstIdx = top.findIndex(
+            c => !this.subjectBlocked(backend.placeKeyOf(c.name), c),
+          );
+          if (firstIdx >= 0) {
+            const classes = top.map(c => this.predictedLengthClass(c));
+            if (classes[firstIdx] !== null && prevClasses.has(classes[firstIdx])) {
+              const altIdx = classes.findIndex(
+                (cl, i) =>
+                  i > firstIdx &&
+                  cl !== null &&
+                  !prevClasses.has(cl) &&
+                  !this.subjectBlocked(backend.placeKeyOf(top[i].name), top[i]),
+              );
+              if (altIdx > firstIdx) {
+                const [alt] = top.splice(altIdx, 1);
+                top.splice(firstIdx, 0, alt);
+                this.emit('arc_candidate_preferred', {
+                  subject: backend.placeKeyOf(alt.name),
+                  length_class: classes[altIdx],
+                  prev_classes: [...prevClasses],
+                });
+              }
+            }
+          }
+        }
+      }
       for (let i = 0; i < top.length; i++) {
         const candidate = top[i];
         if (this.subjectBlocked(backend.placeKeyOf(candidate.name), candidate)) continue;
@@ -4963,6 +5043,7 @@ export class Tour {
       durationSec:
         shortCutDurationSecFor(row.place_key, row.angle) ?? estimateSpeechDurationS(row.story_text),
       onSettle: rec => this.onStorySettle(item, rec),
+      tempo: { placeKey: serveEntry.place_key, angle: serveEntry.angle },
       story: {
         subject: serveEntry.place_key,
         angleOf: serveEntry.angle,
@@ -5110,18 +5191,22 @@ export class Tour {
     return true;
   }
 
-  /** library → on-device/shared cache → buffered prefetch text → live (S4/S5). */
-  private async serveCandidate(
-    candidate: facts.Candidate,
-    nearby: facts.Candidate[] = [],
-  ): Promise<AudibleItem | null> {
-    const key = backend.placeKeyOf(candidate.name);
-    // Angle-level block (Dec 7, 2026): the find below refuses
-    // the place's heard angles, so the derivation lands first.
-    if (this.heardTopics.has(key)) await this.deriveHeardAngles(key);
-    // Library, place-first at any eligible undealt angle (S5).
-    const dealt = this.dealtAngles.get(key) ?? new Set<string>();
-    const eligibleEntry = (e: (typeof this.libraryIndex)[number]): boolean =>
+  /**
+   * The library entry a place would serve (Dec 7, 2026 —
+   * extracted from serveCandidate for the arc lever's
+   * prediction, so the prediction and the serve can never
+   * disagree about the pick): place-first at any eligible
+   * undealt angle (S5), the partner class's approved telling
+   * ahead of the rotation, today's dated telling ahead of
+   * the plain find. Null when the library rung stands down
+   * for this place. `isDated` reports whether the pick IS
+   * the dated entry (the day bank's precedence reads it).
+   */
+  private eligibleLibraryEntry(
+    key: string,
+    dealt: Set<string>,
+  ): { entry: backend.LibraryIndexEntry; isDated: boolean } | null {
+    const eligibleEntry = (e: backend.LibraryIndexEntry): boolean =>
       e.place_key === key &&
       e.angle !== 'filler' &&
       !INTRO_ANGLES.has(e.angle) &&
@@ -5181,6 +5266,50 @@ export class Tour {
         : undefined) ??
       datedEntry ??
       this.libraryIndex.find(eligibleEntry);
+    if (!entry) return null;
+    return { entry, isDated: datedEntry !== undefined && entry === datedEntry };
+  }
+
+  /**
+   * The length class of a serve, read off the item's own
+   * sounded span (Dec 7, 2026 — the arc lever): the bands
+   * are the audits', the span is the one the fit pricing
+   * already stands on.
+   */
+  private serveLengthClassOf(item: AudibleItem): LengthClass {
+    return lengthClassOfSec(this.soundedSpanSec(item));
+  }
+
+  /**
+   * The length class a candidate WOULD serve at (Dec 7,
+   * 2026 — the arc lever's prediction): the class of the
+   * registry entry for the very pick serveCandidate would
+   * make (eligibleLibraryEntry — one pick, two readers).
+   * Null when the library rung would stand down for the
+   * place: cache/live serves carry no prediction, and an
+   * unpredicted candidate simply never wins the preference.
+   */
+  private predictedLengthClass(candidate: facts.Candidate): LengthClass | null {
+    const key = backend.placeKeyOf(candidate.name);
+    const dealt = this.dealtAngles.get(key) ?? new Set<string>();
+    const picked = this.eligibleLibraryEntry(key, dealt);
+    if (!picked) return null;
+    return storyShapeFor(picked.entry.place_key, picked.entry.angle).lengthClass;
+  }
+
+  /** library → on-device/shared cache → buffered prefetch text → live (S4/S5). */
+  private async serveCandidate(
+    candidate: facts.Candidate,
+    nearby: facts.Candidate[] = [],
+  ): Promise<AudibleItem | null> {
+    const key = backend.placeKeyOf(candidate.name);
+    // Angle-level block (Dec 7, 2026): the find below refuses
+    // the place's heard angles, so the derivation lands first.
+    if (this.heardTopics.has(key)) await this.deriveHeardAngles(key);
+    // Library, place-first at any eligible undealt angle (S5).
+    const dealt = this.dealtAngles.get(key) ?? new Set<string>();
+    const picked = this.eligibleLibraryEntry(key, dealt);
+    const entry = picked?.entry ?? null;
     if (entry) {
       const item = await this.libraryItemForEntry(entry, candidate.tier1);
       if (item) {
@@ -5213,7 +5342,7 @@ export class Tour {
         // telling serving at its own ground is the day's
         // date beat — the bank stands down for the rest of
         // the tour.
-        if (datedEntry !== undefined && entry === datedEntry) this.groundDateServedToday = true;
+        if (picked?.isDated) this.groundDateServedToday = true;
         return fitted;
       }
       // The row vanished between the index and the fetch:
@@ -6648,7 +6777,7 @@ export class Tour {
         item.anchor.lng,
       );
       const judgeSpeed = this.welcomeJudgeSpeedMps();
-      const reach = Math.max(item.durationSec, 5) * judgeSpeed;
+      const reach = Math.max(this.soundedSpanSec(item), 5) * judgeSpeed;
       const cappedReach =
         judgeSpeed >= FREEWAY_MPS ? Math.min(reach, WELCOME_REACH_CEILING_M) : reach;
       // Walking regime (Nov 24, 2026): presence, not arrival
@@ -6724,7 +6853,7 @@ export class Tour {
         ? { ok: true }
         : { ok: false, reason: 'out-of-reach' };
     }
-    const duration = Math.max(item.durationSec, 5);
+    const duration = Math.max(this.soundedSpanSec(item), 5);
     const ageS = (now - (item.generatedAt ?? now)) / 1000;
     // Region-anchored stories are exempt from the point-story age
     // bound as they are from the behind-cut (Q10's principle): a
@@ -7008,6 +7137,28 @@ export class Tour {
   }
 
   /**
+   * The span an item actually SOUNDS for (Dec 7, 2026 — the
+   * tempo lever): durationSec is the file's estimated span;
+   * at playback rate r the sounded span is durationSec / r.
+   * Every priced consumer below reads spans through these
+   * two helpers, so the division the levers audit prescribed
+   * exists exactly once per shape (whole span / remainder).
+   * While the tempo park stands every rate is 1 and every
+   * number here is the pre-lever number.
+   */
+  private soundedSpanSec(item: AudibleItem): number {
+    return item.durationSec / (item.playbackRate ?? 1);
+  }
+
+  /** The sounding item's remaining span, from its sound stamp. */
+  private soundedRemainderSec(item: AudibleItem): number {
+    const stamp = this.soundStamps.get(item.id);
+    return stamp
+      ? Math.max(0, this.soundedSpanSec(item) - (this.clock.now() - stamp.at) / 1000)
+      : this.soundedSpanSec(item);
+  }
+
+  /**
    * The queue wait a new serve prices against (Dec 7, 2026):
    * the sounding unit's remaining span (from its sound stamp;
    * its whole duration when no stamp stands) plus the waiting
@@ -7019,13 +7170,10 @@ export class Tour {
     let waitSec = 0;
     const sounding = this.player.current;
     if (sounding && sounding !== exclude) {
-      const stamp = this.soundStamps.get(sounding.id);
-      waitSec += stamp
-        ? Math.max(0, sounding.durationSec - (this.clock.now() - stamp.at) / 1000)
-        : sounding.durationSec;
+      waitSec += this.soundedRemainderSec(sounding);
     }
     const waiting = this.player.waitingStory;
-    if (waiting && waiting !== exclude) waitSec += waiting.durationSec;
+    if (waiting && waiting !== exclude) waitSec += this.soundedSpanSec(waiting);
     return waitSec;
   }
 
@@ -7044,7 +7192,7 @@ export class Tour {
    * shrink because the shorter version was chosen.
    */
   private ageBoundSec(item: AudibleItem): number {
-    return Math.max(item.durationSec, item.fullDurationSec ?? 0, 5) * 1.5;
+    return Math.max(item.durationSec, item.fullDurationSec ?? 0, 5) * 1.5 / (item.playbackRate ?? 1);
   }
 
   /**
@@ -7095,7 +7243,7 @@ export class Tour {
     const dist = calculateDistance(pos.lat, pos.lng, item.anchor.lat, item.anchor.lng);
     const delta = headingDelta(pos.headingDeg as number, bearingDegrees(pos, item.anchor));
     const alongM = dist * Math.cos((delta * Math.PI) / 180);
-    return (waitS + Math.max(item.durationSec, 5)) * speed <= alongM + SOUND_START_LATE_REACH_M;
+    return (waitS + Math.max(this.soundedSpanSec(item), 5)) * speed <= alongM + SOUND_START_LATE_REACH_M;
   }
 
   /**
@@ -7120,12 +7268,34 @@ export class Tour {
    * (kept for the caller's shape; the fitted paths return
    * the item or its twin).
    */
+  /**
+   * The arc's version preference (Dec 7, 2026 — the levers
+   * build): a LONG telling offered behind a LONG committed
+   * unit (sounding or waiting) prefers its short cut — the
+   * variety the drive arc exists to buy, at the one moment
+   * the choice is free. It fires only inside
+   * fitLibraryServeToQueue's twin path, where both versions
+   * have already passed the fit pricing: fit chooses first,
+   * arc chooses among what fit allows, and the dequeue judge
+   * remains the only killer either way.
+   */
+  private arcPrefersCut(item: AudibleItem): boolean {
+    if (this.serveLengthClassOf(item) !== 'long') return false;
+    for (const it of [this.player.current, this.player.waitingStory]) {
+      if (it && it !== item && it.kind === 'story' && this.serveLengthClassOf(it) === 'long') {
+        return true;
+      }
+    }
+    return false;
+  }
+
   private async fitLibraryServeToQueue(
     item: AudibleItem,
     entry: backend.LibraryIndexEntry,
     tier1: boolean,
   ): Promise<AudibleItem | null> {
-    if (this.landsWithinGround(item)) return item;
+    const fullLands = this.landsWithinGround(item);
+    if (fullLands && !this.arcPrefersCut(item)) return item;
     if (isShortCutAngle(item.angleOf ?? '')) return item; // already the cut — nothing shorter to seat
     const twinEntry = this.libraryIndex.find(
       e => e.place_key === entry.place_key && e.angle === entry.angle + SHORT_CUT_SUFFIX,
@@ -7140,7 +7310,18 @@ export class Tour {
     // version swap happened inside its own build): the full
     // telling it abbreviates is the item being fitted.
     twinItem.fullDurationSec = item.fullDurationSec ?? item.durationSec;
-    return this.landsWithinGround(twinItem) ? twinItem : item;
+    if (!this.landsWithinGround(twinItem)) return item;
+    if (!fullLands) return twinItem; // the standing fit swap: the full did not land, the cut does
+    // The arc swap: the full landed too — the cut serves
+    // because a long telling was already committed ahead of
+    // it (arcPrefersCut), and variety is the preference
+    // among fit-passing versions.
+    this.emit('arc_cut_preferred', {
+      subject: item.subject ?? null,
+      from_angle: item.angleOf ?? null,
+      to_angle: twinItem.angleOf ?? null,
+    });
+    return twinItem;
   }
 
   /**
@@ -7190,9 +7371,9 @@ export class Tour {
     if (current && this.player.isPlaying()) {
       const stamp = this.soundStamps.get(current.id);
       const elapsedS = stamp ? (this.clock.now() - stamp.at) / 1000 : 0;
-      queueS += Math.max(0, current.durationSec - elapsedS);
+      queueS += Math.max(0, this.soundedSpanSec(current) - elapsedS);
     }
-    if (this.player.waitingStory) queueS += this.player.waitingStory.durationSec;
+    if (this.player.waitingStory) queueS += this.soundedSpanSec(this.player.waitingStory);
     const startS = queueS + fetchS + synthS + extraDelayS;
     // The age bound (Q10) at the projected start: a story's age
     // counts from its text completion, i.e. the start delay

@@ -20,6 +20,7 @@
 // No live calls happen at import time, in tests, or in the harness.
 //
 import { normalizePlaceName, selectPriorDrive, type RouteDriveRecord } from './routeHistory';
+import { lengthClassOfSec, type LengthClass } from './tellingTags';
 import type { ToldTaleCarry } from './taleLockout';
 import { houseRank, houseRankForPlaceKey, isHouseStory } from './houseClass';
 import { isPortalTarget } from './housePortal';
@@ -3813,6 +3814,13 @@ export function composeRoutePlan(
   // over WITHOUT consuming it.
   const consumed = new Set<string>();
   let total = 0;
+  // Drive-level arc (Dec 7, 2026 — the levers build): the
+  // length class of the sweep's most recent pick, in sweep
+  // order — the unlike-length preference's only memory. It
+  // is a tie-break state, not a plan property: the portal
+  // pass and the climax splice below neither read nor set
+  // it.
+  let lastPickClass: LengthClass | null = null;
   const fitOk = (cand: LibraryUnit): boolean =>
     !Number.isFinite(budgetSec) ||
     chosen.length === 0 ||
@@ -3909,7 +3917,17 @@ export function composeRoutePlan(
       if (chosen.length >= maxStories) break;
       const list = buckets.get(b);
       if (!list) continue;
-      for (const cand of list) {
+      // The bucket's first pickable, in the pointer sweep's
+      // exact semantics: the scan applies its side effects
+      // (fit/sibling/budget consumption, yielder records) as
+      // it goes and stops at the first candidate that would
+      // seat. `pick` is the EFFECTIVE pick — rotation rule 3
+      // may already have swapped the candidate for its
+      // runner-up.
+      let firstPick: LibraryUnit | null = null;
+      let firstPickIdx = -1;
+      for (let i = 0; i < list.length; i++) {
+        const cand = list[i];
         if (chosen.length >= maxStories) break;
         if (consumed.has(cand.id) || chosenIds.has(cand.id)) continue;
         if (chosenPlaces.has(cand.placeKey)) {
@@ -3950,14 +3968,66 @@ export function composeRoutePlan(
             pick = runnerUp;
           }
         }
-        chosen.push(pick);
-        chosenIds.add(pick.id);
-        chosenPlaces.add(pick.placeKey);
-        total += pick.durationSec;
-        progressMade = true;
-        if (gates) for (const y of passedYielders) floorSubByAct[actOf(y)] = true;
+        firstPick = pick;
+        firstPickIdx = i;
         break;
       }
+      if (!firstPick) continue;
+      let pick = firstPick;
+      // Drive-level arc (Dec 7, 2026 — the levers build): an
+      // unlike-length preference among this bucket's
+      // pickables, a tie-break INSIDE the pick the sweep was
+      // already going to make — never a new seat, never a
+      // coverage change. When the previous pick (in sweep
+      // order) and this bucket's first pickable share a
+      // length class, and a LATER candidate in the same
+      // bucket would also seat this pass at a different
+      // class, that candidate seats instead; the displaced
+      // first pickable is not consumed and can still seat on
+      // a later pass. The lookahead is side-effect-free: it
+      // applies the scan's predicates as pure reads, so a
+      // pass that finds no different-class pickable is
+      // bit-for-bit the pre-lever pass. (Fit in the lookahead
+      // is priced as the bucket's pick — the swap seats the
+      // candidate INSTEAD of the first pickable, never in
+      // addition to it.)
+      if (lastPickClass !== null && lengthClassOfSec(firstPick.durationSec) === lastPickClass) {
+        const seen = new Set<string>([firstPick.id]);
+        for (let i = firstPickIdx + 1; i < list.length; i++) {
+          const cand = list[i];
+          if (consumed.has(cand.id) || chosenIds.has(cand.id)) continue;
+          if (chosenPlaces.has(cand.placeKey) || cand.placeKey === firstPick.placeKey) continue;
+          if (Number.isFinite(budgetSec) && total >= budgetSec) continue;
+          // Priced as the bucket's pick — the swap seats the
+          // candidate INSTEAD of the first pickable, so its
+          // fit is the scan's own fitOk against the standing
+          // total, not an addition to the displaced pick.
+          if (!fitOk(cand)) continue;
+          if (gates && floorYields(cand)) continue;
+          if (gates && recencyYields(cand)) continue;
+          let eff = cand;
+          if (gates && playedRecently.has(normalizePlaceName(cand.placeName))) {
+            const runnerUp = bestAlternativeInAct(cand);
+            if (runnerUp && cand.durationSec - runnerUp.durationSec < 0.15 * cand.durationSec) {
+              eff = runnerUp;
+            }
+          }
+          if (seen.has(eff.id)) continue;
+          seen.add(eff.id);
+          if (eff.placeKey === firstPick.placeKey) continue;
+          if (lengthClassOfSec(eff.durationSec) !== lastPickClass) {
+            pick = eff;
+            break;
+          }
+        }
+      }
+      chosen.push(pick);
+      chosenIds.add(pick.id);
+      chosenPlaces.add(pick.placeKey);
+      total += pick.durationSec;
+      lastPickClass = lengthClassOfSec(pick.durationSec);
+      progressMade = true;
+      if (gates) for (const y of passedYielders) floorSubByAct[actOf(y)] = true;
     }
     return progressMade;
   };
@@ -4175,6 +4245,21 @@ export function composeRoutePlan(
       climaxMode = isDestinationArea(winner, destination) ? 'destination' : 'late';
     }
   }
+
+  // (No pre-climax guard — see the levers build report,
+  // Dec 7, 2026: a guard that swapped the unit before a
+  // sequenced climax into a different length class was
+  // built and REMOVED on route-harness evidence (fieldfix
+  // F2a/F2b/F4 + the Monte Carlo portal invariant). The
+  // composer's positional machinery — the serial doom
+  // model, window protection, portal adjacency, bridge
+  // naming — prices the post-splice order as load-bearing:
+  // moving a unit across the climax's shoulder re-pairs
+  // bridges and re-prices doom the fieldfix suites pin.
+  // The bucket preference above survives because it acts
+  // at the sweep's own decision point, where rotation
+  // rule 3 already swaps picks and everything downstream
+  // prices whatever the sweep seats.)
 
   // The playback sequence: chosen stories, then portal hops
   // spliced after their parents. (Chapter openers retired with

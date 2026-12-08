@@ -191,6 +191,13 @@ export class FakeAudio {
     // is its playing start; a seek re-bases it.
     if (this.playing) this.playing.startedAt = this.clock.now() - sec * 1000;
   }
+  setRate(rate) {
+    // Tempo (Dec 7, 2026): record every rate the Player sets,
+    // in call order — the LK-41 suites read this to prove the
+    // plumbing carries an item's stamp to the element.
+    this.rates = this.rates ?? [];
+    this.rates.push(rate);
+  }
   timeSec() {
     return this.playing ? (this.clock.now() - this.playing.startedAt) / 1000 : 0;
   }
@@ -583,7 +590,7 @@ export function check(label, cond, detail = '') {
 // the floor FAILS, whatever its pass rate. run.mjs enforces
 // the floor on the full run (scenarios + Monte Carlo);
 // partial runs (--scenarios / --mc) skip it.
-export const FRESH_VERIFY_MIN_CHECKS = 1982;
+export const FRESH_VERIFY_MIN_CHECKS = 2016;
 export function summarize(minChecks = 0) {
   const failed = results.filter(r => !r.pass);
   console.log(`\n${results.length - failed.length}/${results.length} checks passed`);

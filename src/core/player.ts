@@ -34,6 +34,16 @@ export interface AudioPort {
   seekBy(sec: number): void;
   /** Absolute seek (Slice 9.5): position the loaded media at sec — the offset-playback seam. */
   seekTo(sec: number): void;
+  /**
+   * Playback rate for the loaded media (Dec 7, 2026 — the
+   * tempo lever): the browser adapter sets the element's
+   * playbackRate with pitch preservation on, so a rate is a
+   * pace, never a pitch. The Player calls this at every item
+   * load with the item's own rate (1 for everything but a
+   * tempo-assigned shelf telling, and for those only when
+   * the tempo park is lifted — see core/tellingTags).
+   */
+  setRate(rate: number): void;
   timeSec(): number;
   setEndedHandler(cb: (() => void) | null): void;
   setErrorHandler(cb: (() => void) | null): void;
@@ -137,6 +147,19 @@ export interface AudibleItem {
    * conversion unsoundable. Every other arm still judges it.
    */
   lateConverted?: boolean;
+  /**
+   * Playback rate this item sounds at (Dec 7, 2026 — the
+   * tempo lever): stamped by the engine at construction from
+   * the telling's assigned register (core/tellingTags) for
+   * shelf tellings only; absent = natural rate. The Player
+   * applies it to the element at load (pitch preserved), and
+   * the engine's priced consumers divide the item's
+   * durationSec by it — durationSec itself always stays the
+   * file's own estimated span, so the rate is the single
+   * place tempo lives. While the tempo park stands, every
+   * stamp is exactly 1 and nothing in the app can hear it.
+   */
+  playbackRate?: number;
   storySource?: string;
   anchor?: { lat: number; lng: number } | null;
   /**
@@ -731,6 +754,9 @@ export class Player {
       try {
         if (!this.primeUrl) this.primeUrl = makePrimeUrl();
         this.audio.load(this.primeUrl);
+        // The prime is a raw sample, not a telling: it sounds
+        // at natural rate whatever a prior item left set.
+        this.audio.setRate(1);
         await this.audio.play();
         this.hooks.emit('prime_attempt', { source, result: 'resolved', ms: this.clock.now() - started });
         this.noteSoundProof(source);
@@ -1230,6 +1256,11 @@ export class Player {
       item.attempts += 1;
       const attemptStart = this.clock.now();
       this.audio.load(url);
+      // Tempo (Dec 7, 2026): the item's rate rides every load,
+      // retries included — a retried attempt is the same
+      // telling at the same pace. Items without a stamp (and
+      // every item while the tempo park stands) read 1.
+      this.audio.setRate(item.playbackRate ?? 1);
       // Offset playback (Slice 9.5): a ranged item starts at
       // its offset — the seek is issued against the freshly
       // loaded source, before play, so the element begins at
@@ -1466,6 +1497,7 @@ export class Player {
     }
     if (this.tornDown || this.current !== item || item.settled) return false;
     this.audio.load(url);
+    this.audio.setRate(item.playbackRate ?? 1);
     if (item.playRange && item.playRange.startSec > 0) {
       this.audio.seekTo(item.playRange.startSec);
     }
@@ -1525,6 +1557,11 @@ export class Player {
       };
       this.audio.setEndedHandler(finish);
       this.audio.load(url);
+      // A clip is not a telling: natural rate, whatever the
+      // item it serves is stamped with — the item's own load
+      // (which follows this clip in driveCurrent) re-sets its
+      // rate before it sounds.
+      this.audio.setRate(1);
       if (this.userPaused) {
         finish();
         return;
@@ -1554,7 +1591,12 @@ export class Player {
           this.handleElementError();
         }
       },
-      (Math.max(item.durationSec, 5) + PROGRESS_SLACK_MS / 1000) * 1000,
+      // The expected span is the SOUNDED span (Dec 7, 2026):
+      // a tempo-stamped item ends at durationSec / rate, and
+      // the watchdog's yardstick is that quotient, not the
+      // file's span — at rate 1 (every item, while the park
+      // stands) the two are the same number.
+      (Math.max(item.durationSec / (item.playbackRate ?? 1), 5) + PROGRESS_SLACK_MS / 1000) * 1000,
     );
   }
 
@@ -1772,6 +1814,21 @@ export function createBrowserAudio(): AudioPort {
     },
     play: () => el.play(),
     pause: () => el.pause(),
+    setRate(rate: number) {
+      // Pitch preservation is the whole lever: the element
+      // time-stretches and the voice holds (the audit's probe
+      // measured the preserved-pitch path transparent to ±8%;
+      // the pitch-shifting path is a back-door re-cast and is
+      // never used). preservesPitch defaults true in shipping
+      // browsers; set it explicitly, on every vendor spelling
+      // that exists, so a default flip cannot change the
+      // voice under us.
+      el.playbackRate = rate;
+      const anyEl = el as unknown as Record<string, unknown>;
+      if ('preservesPitch' in el) anyEl.preservesPitch = true;
+      if ('webkitPreservesPitch' in el) anyEl.webkitPreservesPitch = true;
+      if ('mozPreservesPitch' in el) anyEl.mozPreservesPitch = true;
+    },
     seekBy(sec: number) {
       if (Number.isFinite(el.duration) && el.duration > 0) {
         el.currentTime = Math.min(Math.max(0, el.currentTime + sec), el.duration);

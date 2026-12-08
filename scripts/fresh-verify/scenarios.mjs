@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -14598,5 +14598,376 @@ export async function runScenarios(Tour, extras) {
         e => typeof e.src === 'string' && e.src.includes('onyx-building') && e.src.includes('(short cut)'),
       ),
       JSON.stringify(slow.audio.log.map(e => e.src)));
+  }
+
+  // ---------------------------------------------------------- LK-41 — the anti-monotony levers (Dec 7, 2026)
+  // Erik's adoption ("build + test") of the levers audit's
+  // three levers: (1) TELLING TAGS — the register assignment
+  // (the persona doctrine's subject rule, derived client-side
+  // from the memorial registry and the standing tags) and the
+  // generated storyShape registry (length/shape/presence per
+  // telling, from the Dec 6 post-paste export of record);
+  // (2) the DRIVE-LEVEL ARC — unlike-length tie-breaks in
+  // route composition (bucket preference + the pre-climax
+  // guard) and in freeform serves (candidate preference +
+  // the short-cut-after-long version preference); (3) PLAYER
+  // TEMPO plumbing — playbackRate with pitch preservation,
+  // stamped per register, BEHIND THE PARK: tempoPark stands
+  // at ship, every rate reads exactly 1, and nothing in these
+  // suites may ever observe a rate other than 1 from the
+  // assignment functions (the one 1.06 below is a hand-stamped
+  // item proving the PLUMBING, not the lever).
+
+  suite('LK-41 telling tags: the register assignment follows the doctrine’s subject rule');
+  {
+    const { registerFor, baseAngleOf, tempoParked, tempoRateFor, TEMPO_RATES, lengthClassOfSec } = tellingTags;
+    check('memorial ground wears the Night Watch (the registry speaks first)',
+      registerFor('fort rosecrans national cemetery', 'landmark_origin') === 'night-watch',
+      registerFor('fort rosecrans national cemetery', 'landmark_origin'));
+    check('a somber-tagged telling wears the Night Watch (the standing somber discipline)',
+      registerFor('junipero serra museum', 'landmark_people') === 'night-watch',
+      registerFor('junipero serra museum', 'landmark_people'));
+    check('a corridor telling wears the Newspaperman',
+      registerFor('30th st east: segment 1', 'corridor') === 'newspaperman',
+      registerFor('30th st east: segment 1', 'corridor'));
+    check('a Sport-topic telling wears the Newspaperman',
+      registerFor('petco park', 'landmark_origin') === 'newspaperman',
+      registerFor('petco park', 'landmark_origin'));
+    check('a neighborhood intro wears the Long Lens',
+      registerFor('balboa park', 'neighborhood_intro') === 'long-lens',
+      registerFor('balboa park', 'neighborhood_intro'));
+    check('an ordinary landmark telling wears the Campfire — the default centre needs no evidence',
+      registerFor('junipero serra museum', 'landmark_origin') === 'campfire',
+      registerFor('junipero serra museum', 'landmark_origin'));
+    check('a short cut wears its base telling’s coat (the version family shares the assignment)',
+      registerFor('junipero serra museum', 'landmark_origin (short cut)') === 'campfire',
+      registerFor('junipero serra museum', 'landmark_origin (short cut)'));
+    check('baseAngleOf strips exactly routeMode’s suffixes',
+      baseAngleOf('landmark_origin' + routeMode.SHORT_CUT_SUFFIX) === 'landmark_origin' &&
+        baseAngleOf('landmark_origin' + routeMode.WOVEN_TWIN_SUFFIX) === 'landmark_origin' &&
+        baseAngleOf('landmark_origin') === 'landmark_origin');
+    check('the tempo park STANDS at ship — the lever is off until the ear certifies it',
+      tempoParked() === true);
+    check('while parked, every assigned rate is exactly 1 (the pre-lever arithmetic, everywhere)',
+      tempoRateFor('petco park', 'landmark_origin') === 1 &&
+        tempoRateFor('balboa park', 'neighborhood_intro') === 1 &&
+        tempoRateFor('fort rosecrans national cemetery', 'landmark_origin') === 1 &&
+        tempoRateFor('junipero serra museum', 'landmark_origin') === 1);
+    check('the parked rates are the audit’s offsets (Newspaperman +6, Long Lens −5, Night Watch −4, Campfire 0)',
+      TEMPO_RATES.newspaperman === 1.06 && TEMPO_RATES['long-lens'] === 0.95 &&
+        TEMPO_RATES['night-watch'] === 0.96 && TEMPO_RATES.campfire === 1,
+      JSON.stringify(TEMPO_RATES));
+    check('length bands: 74.9 s is short', lengthClassOfSec(74.9) === 'short');
+    check('length bands: 75 s is mid (the band’s floor is inclusive)', lengthClassOfSec(75) === 'mid');
+    check('length bands: 130 s is mid (the band’s ceiling is inclusive)', lengthClassOfSec(130) === 'mid');
+    check('length bands: 130.1 s is long', lengthClassOfSec(130.1) === 'long');
+  }
+
+  suite('LK-41 story shape registry: the generated tags read back true');
+  {
+    check('the registry holds exactly the standing shelf’s audio rows (5,014)',
+      Object.keys(STORY_SHAPE).length === 5014,
+      `entries=${Object.keys(STORY_SHAPE).length}`);
+    const petco = storyShapeFor('petco park', 'landmark_origin');
+    check('a mid plaque with no presence reads back as generated (Petco Park, origin)',
+      petco.lengthClass === 'mid' && petco.shapeClass === 'plaque' && petco.presenceBand === 'zero',
+      JSON.stringify(petco));
+    const balboa = storyShapeFor('balboa park', 'landmark_origin');
+    check('a long then-now reads back as generated (Balboa Park, origin)',
+      balboa.lengthClass === 'long' && balboa.shapeClass === 'then-now' && balboa.presenceBand === 'zero',
+      JSON.stringify(balboa));
+    const serra = storyShapeFor('junipero serra museum', 'landmark_origin');
+    check('a long plaque, thin presence reads back as generated (Serra Museum, origin)',
+      serra.lengthClass === 'long' && serra.shapeClass === 'plaque' && serra.presenceBand === 'thin',
+      JSON.stringify(serra));
+    const absent = storyShapeFor('no such place', 'landmark_origin');
+    check('an absent row defaults neutral (mid/chronicle/thin — it can neither win nor lose an arc preference on a guess)',
+      absent.lengthClass === 'mid' && absent.shapeClass === 'chronicle' && absent.presenceBand === 'thin',
+      JSON.stringify(absent));
+  }
+
+  suite('LK-41 player tempo plumbing: an item’s rate reaches the element; unstamped items set exactly 1');
+  {
+    const { Player } = extras;
+    const clock = new FakeClock();
+    let seq = 0;
+    const mkItem = kind => {
+      const id = `${kind}-${++seq}`;
+      return {
+        id, kind, label: id,
+        source: { kind: 'url', url: `https://x.test/${id}.wav` },
+        durationSec: 10, attempts: 0, settled: false,
+        onSettle: () => {},
+      };
+    };
+    const hooks = {
+      resolveUrl: async item => item.source.url,
+      stallSource: () => null,
+      emit: () => {},
+      onFirstLatch: () => {},
+      onPrimeCarrierFailed: () => {},
+      onLatchLost: () => {},
+      onLatchRestored: () => {},
+      onFailureStreak: () => {},
+      attemptCap: () => 3,
+      judgeStory: () => ({ ok: true }),
+      mayDisplace: () => false,
+      onSlotEmpty: () => {},
+      onCommit: () => {},
+      onStoryCommitted: () => {},
+      onWaiting: () => {},
+      onSoundStart: () => {},
+      onState: () => {},
+    };
+    const audio = new FakeAudio(clock, () => ({ action: 'ok', durationMs: 4000 }));
+    const player = new Player(audio, clock, hooks);
+    player.beginWithItem(mkItem('greeting'));
+    // A hand-stamped item (the plumbing proof only — the
+    // assignment path stamps 1 for everything while parked).
+    const stamped = { ...mkItem('story'), playbackRate: 1.06 };
+    player.offerStory(stamped, false);
+    await clock.advance(6_000); // greeting settles; the stamped story drives
+    check('the item’s stamped rate reached the element at its load',
+      (audio.rates ?? []).includes(1.06), JSON.stringify(audio.rates));
+    check('every unstamped load set exactly 1 (the prime and the greeting are not tellings)',
+      (audio.rates ?? []).length >= 2 && audio.rates.filter(r => r !== 1).length === 1,
+      JSON.stringify(audio.rates));
+    player.teardown();
+  }
+
+  suite('LK-41 route arc: within a bucket, an unlike-length pickable beats a same-length one');
+  {
+    const arcUnit = (placeKey, lat, durationSec) => ({
+      id: `${placeKey}|landmark_origin`, placeKey, placeName: placeKey, angle: 'landmark_origin',
+      lat, lng: -117.16, durationSec, topics: [], tone: 'warm', toneSecondary: null,
+      audioPath: `library/${placeKey}/landmark_origin.wav`, storyText: 'x'.repeat(400),
+    });
+    // A long path (32.7050 → 32.7300): every unit sits well
+    // outside the destination area (1,500 m), so no climax
+    // candidacy can reorder what the sweep seats — the arc
+    // preference is the only mover under test.
+    const path = [{ lat: 32.7050, lng: -117.16 }, { lat: 32.7300, lng: -117.16 }];
+    const dest = { lat: 32.7300, lng: -117.16 };
+    const input = { destinationText: 'North End', arrivalTimeMs: null, tone: null, topics: [], audience: 'standard' };
+    const storyIds = plan => plan.items.filter(i => i.kind === 'story').map(i => i.id);
+    // Bucket 0 holds A alone (prog 0.05); bucket 1 holds B
+    // (prog 0.15, ranked first on position) and C (prog
+    // 0.18). Two seats. With A LONG, B (long) repeats the
+    // class and C (mid) breaks it — the arc preference seats
+    // C; B is not consumed and the seat count is unchanged.
+    const aLong = composeRoutePlan(
+      [arcUnit('arc a', 32.70625, 200), arcUnit('arc b', 32.70875, 190), arcUnit('arc c', 32.7095, 100)],
+      path, dest, 'North End', input,
+      { nowMs: 0, heardKeys: new Set(), budgetSecOverride: 260, driveSec: null, maxStories: 2 },
+    );
+    check('A long, then B long vs C mid in the next bucket: the unlike-length C seats',
+      JSON.stringify(storyIds(aLong)) === JSON.stringify(['arc a|landmark_origin', 'arc c|landmark_origin']),
+      JSON.stringify(storyIds(aLong)));
+    // Control: A MID — B (long) already differs, the plain
+    // rank order stands and B seats. The preference is a
+    // tie-break on class repetition, not a reorder.
+    const aMid = composeRoutePlan(
+      [arcUnit('arc a', 32.70625, 100), arcUnit('arc b', 32.70875, 190), arcUnit('arc c', 32.7095, 100)],
+      path, dest, 'North End', input,
+      { nowMs: 0, heardKeys: new Set(), budgetSecOverride: 260, driveSec: null, maxStories: 2 },
+    );
+    check('control: A mid — B (long) differs already, so rank order stands and B seats',
+      JSON.stringify(storyIds(aMid)) === JSON.stringify(['arc a|landmark_origin', 'arc b|landmark_origin']),
+      JSON.stringify(storyIds(aMid)));
+  }
+
+  suite('LK-41 route arc: NO pre-climax guard — the composed order stands even into a same-length climax');
+  {
+    // The guard was built and REMOVED on route-harness
+    // evidence (see routeMode.ts at the climax splice and
+    // the build report): the composer's positional
+    // machinery (serial doom, window protection, portal
+    // adjacency, bridge naming) prices the post-splice
+    // order as load-bearing, and a swap at the climax's
+    // shoulder re-paired bridges and re-priced doom in the
+    // fieldfix F2 fixtures. This suite pins the removal.
+    // The fixture is shaped so the standing sound-start
+    // ordering cannot mask the answer: W and Y carry the
+    // SAME duration (200 s), so their sequence is anchor
+    // order; Y (long) stands immediately before the climax
+    // Z (long) — exactly the seat the removed guard would
+    // have swapped X (mid) into, producing [W, Y, X, Z].
+    const arcUnit = (placeKey, lat, durationSec) => ({
+      id: `${placeKey}|landmark_origin`, placeKey, placeName: placeKey, angle: 'landmark_origin',
+      lat, lng: -117.16, durationSec, topics: [], tone: 'warm', toneSecondary: null,
+      audioPath: `library/${placeKey}/landmark_origin.wav`, storyText: 'x'.repeat(400),
+    });
+    const path = [{ lat: 32.7050, lng: -117.16 }, { lat: 32.7160, lng: -117.16 }];
+    const dest = { lat: 32.7160, lng: -117.16 };
+    const input = { destinationText: 'North End', arrivalTimeMs: null, tone: null, topics: [], audience: 'standard' };
+    const storyIds = plan => plan.items.filter(i => i.kind === 'story').map(i => i.id);
+    const plan = composeRoutePlan(
+      [
+        arcUnit('arc x', 32.70555, 100), arcUnit('arc w', 32.7083, 200),
+        arcUnit('arc y', 32.7105, 200), arcUnit('arc z', 32.7149, 240),
+      ],
+      path, dest, 'North End', input,
+      { nowMs: 0, heardKeys: new Set(), driveSec: null, maxStories: 4 },
+    );
+    check('X mid, W long, Y long, Z long (climax): Y stands at the climax’s shoulder — no guard reorder',
+      JSON.stringify(storyIds(plan)) === JSON.stringify([
+        'arc x|landmark_origin', 'arc w|landmark_origin', 'arc y|landmark_origin', 'arc z|landmark_origin',
+      ]),
+      JSON.stringify(storyIds(plan)));
+  }
+
+  // The Dec 7 field shape (the diagnostics): Drive 2 opened
+  // with FOUR consecutive long tellings (Serra 185 s, an I-5
+  // telling 182.8 s among them) and the day sounded 14 units,
+  // all full-length. The freeform half of the arc lever is
+  // the tie-break that breaks that run: behind a committed
+  // long telling, the cycle prefers a candidate predicted
+  // (storyShape, off serveCandidate's own pick) to serve at
+  // a different length, and a long telling behind a long
+  // prefers its short cut when both versions fit.
+  suite('LK-41 freeform arc: behind a long telling, the cycle prefers the unlike-length candidate');
+  {
+    const runArcWorld = async shortenFirst => {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [
+          shortenFirst
+            ? makeCandidate('USS Midway Museum', { score: 300, distanceM: 100 })
+            : makeCandidate('Junipero Serra Museum', { score: 300, distanceM: 100 }),
+        ],
+        library: [
+          { name: 'Junipero Serra Museum', angles: ['landmark_origin'] },
+          { name: 'USS Midway Museum', angles: ['landmark_origin'] },
+          { name: 'Balboa Park', angles: ['landmark_origin'] },
+          { name: 'Petco Park', angles: ['landmark_origin'] },
+        ],
+      });
+      if (shortenFirst) {
+        // The control's first telling sounds MID: the same
+        // ×40 shelf text with half the repeats (~89 s by the
+        // app's own estimate, against Serra's ~191 s long).
+        const origRow = world.seams.fetchLibraryRow;
+        world.seams.fetchLibraryRow = async (key, angle) => {
+          const row = await origRow(key, angle);
+          if (!row || key !== 'uss midway museum') return row;
+          return { ...row, story_text: 'The library story of USS Midway Museum (landmark_origin). '.repeat(20) };
+        };
+      }
+      const audio = new FakeAudio(world.clock, okPolicy({ library: 120_000 }));
+      const tour = await startAt(world, audio, UTC);
+      // Wait for the first telling to be SOUNDING (its play
+      // is on the element log), then widen discovery: Balboa
+      // (predicted LONG) ahead of Petco (predicted MID).
+      for (let i = 0; i < 40 && !audio.log.some(e => e.cls === 'library'); i++) {
+        await world.clock.advance(5_000);
+      }
+      world.candidates = [
+        makeCandidate('Balboa Park', { score: 200, distanceM: 150 }),
+        makeCandidate('Petco Park', { score: 190, distanceM: 160 }),
+      ];
+      // The driver MOVES (40 m a step at a true 8 m/s):
+      // serve cycles are movement-triggered, and the cycles
+      // that matter here must run while the first telling is
+      // still committed — a parked car would only re-serve
+      // at settle, with the queue already empty and nothing
+      // for the arc to break.
+      for (let i = 0; i < 60; i++) {
+        tour.onPosition({ lat: UTC.lat - (i + 1) * 0.00036, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
+        await world.clock.advance(5_000);
+      }
+      const played = world
+        .eventsOf('story_played')
+        .filter(e => e.payload.source === 'library')
+        .map(e => e.payload.subject);
+      const preferred = world.eventsOf('arc_candidate_preferred');
+      tour.endTour();
+      return { played, preferred };
+    };
+    const main = await runArcWorld(false);
+    check('Serra (long) sounds first',
+      main.played[0] === 'junipero serra museum', JSON.stringify(main.played));
+    check('behind it, Petco (predicted mid) serves BEFORE Balboa (predicted long) — the run of longs breaks',
+      main.played.indexOf('petco park') > 0 &&
+        main.played.indexOf('balboa park') > main.played.indexOf('petco park'),
+      JSON.stringify(main.played));
+    check('the preference files its event (arc_candidate_preferred for petco park)',
+      main.preferred.some(e => e.payload.subject === 'petco park'),
+      JSON.stringify(main.preferred.map(e => e.payload)));
+    const control = await runArcWorld(true);
+    check('control: behind a MID first telling, discovery order stands — Balboa serves before Petco',
+      control.played[0] === 'uss midway museum' &&
+        control.played.indexOf('balboa park') > 0 &&
+        control.played.indexOf('petco park') > control.played.indexOf('balboa park'),
+      JSON.stringify(control.played));
+    check('control: no preference fires (no arc_candidate_preferred event)',
+      control.preferred.length === 0, JSON.stringify(control.preferred.map(e => e.payload)));
+  }
+
+  suite('LK-41 freeform arc: a long telling behind a long prefers its short cut when both versions fit');
+  {
+    const runTwinWorld = async longBlocker => {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [
+          longBlocker
+            ? makeCandidate('Junipero Serra Museum', { score: 300, distanceM: 100 })
+            : makeCandidate('USS Midway Museum', { score: 300, distanceM: 100 }),
+          makeCandidate('Twin Harbor', { score: 200, distanceM: 120 }),
+        ],
+        library: [
+          { name: 'Junipero Serra Museum', angles: ['landmark_origin'] },
+          { name: 'USS Midway Museum', angles: ['landmark_origin'] },
+          { name: 'Twin Harbor', angles: ['landmark_origin', 'landmark_origin (short cut)'] },
+        ],
+      });
+      const origRow = world.seams.fetchLibraryRow;
+      world.seams.fetchLibraryRow = async (key, angle) => {
+        const row = await origRow(key, angle);
+        if (!row) return row;
+        // Twin Harbor's cut is a true short cut (~60 s by the
+        // estimate); its full telling is the ×40 shelf text
+        // (~160 s, long).
+        if (key === 'twin harbor' && angle === 'landmark_origin (short cut)') {
+          return { ...row, story_text: 'x'.repeat(780) };
+        }
+        // The control's blocker sounds MID (~89 s).
+        if (!longBlocker && key === 'uss midway museum') {
+          return { ...row, story_text: 'The library story of USS Midway Museum (landmark_origin). '.repeat(20) };
+        }
+        return row;
+      };
+      const audio = new FakeAudio(world.clock, okPolicy({ library: 120_000 }));
+      // Slow ground (4 m/s, and moving — serve cycles are
+      // movement-triggered, and the version choice must be
+      // made while the blocker is still committed): BOTH
+      // versions of Twin Harbor land inside the fixed reach
+      // even behind the blocker's whole span — fit allows
+      // either, so the version that serves is the ARC's
+      // choice alone.
+      const tour = await startAt(world, audio, UTC, 4, 180);
+      for (let i = 0; i < 60; i++) {
+        tour.onPosition({ lat: UTC.lat - (i + 1) * 0.00018, lng: UTC.lng, speedMps: 4, headingDeg: 180 });
+        await world.clock.advance(5_000);
+      }
+      const commits = world
+        .eventsOf('story_played')
+        .filter(e => e.payload.subject === 'twin harbor');
+      const arcEvents = world.eventsOf('arc_cut_preferred');
+      tour.endTour();
+      return { commits, arcEvents };
+    };
+    const main = await runTwinWorld(true);
+    check('behind Serra (long), Twin Harbor serves as its SHORT CUT though the full telling also fits',
+      main.commits.length >= 1 && main.commits[0].payload.angle === 'landmark_origin (short cut)',
+      JSON.stringify(main.commits.map(e => e.payload.angle)));
+    check('the version choice files its event (arc_cut_preferred)',
+      main.arcEvents.some(e => e.payload.subject === 'twin harbor'),
+      JSON.stringify(main.arcEvents.map(e => e.payload)));
+    const control = await runTwinWorld(false);
+    check('control: behind a MID blocker, the FULL telling serves — ordinary composition unchanged',
+      control.commits.length >= 1 && control.commits[0].payload.angle === 'landmark_origin',
+      JSON.stringify(control.commits.map(e => e.payload.angle)));
+    check('control: no arc_cut_preferred event fires',
+      control.arcEvents.length === 0, JSON.stringify(control.arcEvents.map(e => e.payload)));
   }
 }

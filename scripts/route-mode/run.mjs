@@ -2173,6 +2173,15 @@ class RealFakeAudio {
     this.seekBase = sec;
     this.seeks.push({ src: this.src, sec });
   }
+  setRate(rate) {
+    // Tempo (Dec 7, 2026): the Player sets a rate at every
+    // item load; record it so suites can prove the plumbing.
+    // The fake's sounding span stays the policy's — at rate
+    // 1 (every stamp while the tempo park stands) the two
+    // are the same thing by definition.
+    this.rates = this.rates ?? [];
+    this.rates.push(rate);
+  }
   timeSec() {
     return this.playingSrc
       ? this.seekBase + ((Date.now() - this.startedAt) / 1000) * this.timeScale
