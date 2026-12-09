@@ -798,6 +798,17 @@ interface DayBankFillerEntry extends FillerEntry {
    * seats as bank filler (the bank-framing cure).
    */
   textCarriesDate: boolean;
+  /**
+   * The row's verbatim text and its own ground (Dec 8, 2026 —
+   * the bank heard fix): retained so a sounded bank settle can
+   * file into the cross-day heard ledger in exactly the form
+   * an ordinary story's hearing takes (the recordHeard call in
+   * the bank settle). Before this, the entry carried neither,
+   * so the settle could not have filed even if it tried.
+   */
+  storyText: string;
+  lat: number;
+  lng: number;
 }
 
 export class Tour {
@@ -1958,6 +1969,10 @@ export class Tour {
         if (telling.storyText) this.heardStoryTexts.add(telling.storyText);
       }
       this.heardLedgerHydrated = true;
+      // The bank's heard pricing can only run once the ledger
+      // stands (Dec 8, 2026 — the bank heard fix): kick it from
+      // this side of the start-of-tour race too.
+      void this.deriveBankHeardAngles();
       return;
     } catch {
       /* fall through to the legacy pair of reads below */
@@ -1979,7 +1994,10 @@ export class Tour {
     } catch {
       /* same standing: without the texts the corridor lane deals its first telling, as it always has */
     }
-    if (key === this.userKey) this.heardLedgerHydrated = true;
+    if (key === this.userKey) {
+      this.heardLedgerHydrated = true;
+      void this.deriveBankHeardAngles();
+    }
   }
 
   /**
@@ -2040,6 +2058,46 @@ export class Tour {
     if (!this.heardTopics.has(entry.place_key)) return false;
     if (!this.heardAnglesDerived.has(entry.place_key)) return true;
     return this.crossDayHeardAngles.has(`${entry.place_key}|${baseAngleOf(entry.angle)}`);
+  }
+
+  /**
+   * Derive heard angles for the day bank's places (Dec 8,
+   * 2026 — the bank heard fix): the bank seat judges its
+   * tellings against the same cross-day ledger as every other
+   * lane, so the derivation the story lane runs for its
+   * candidates runs for the bank's places too. Kicked from
+   * both ends of the start-of-tour race — the bank load and
+   * the ledger hydration — and memoized per place, so
+   * whichever lands second does the work exactly once. Only
+   * heard places derive: an unheard place has nothing to
+   * price. Before hydration the derivation defers (see
+   * deriveHeardAngles), so an early kick is harmless.
+   */
+  private async deriveBankHeardAngles(): Promise<void> {
+    const keys = new Set<string>();
+    for (const f of this.dayBankOrder) {
+      if (this.heardTopics.has(f.placeKey)) keys.add(f.placeKey);
+    }
+    await Promise.all([...keys].map(key => this.deriveHeardAngles(key)));
+  }
+
+  /**
+   * Is this bank telling heard cross-day, at ANGLE level
+   * (Dec 8, 2026 — the bank heard fix)? The same judge the
+   * story lane applies (entryHeardCrossDay), keyed on the
+   * bank entry's own place + angle — the identity the ledger
+   * keys that telling by everywhere else. A place never
+   * heard: no. A heard place whose angles are derived: the
+   * telling's own base angle decides — a heard PLACE does
+   * not block an unheard bank angle (the Dec 7 angle-level
+   * ruling). A heard place not yet derived: the place-level
+   * block stands, so an underived place is never
+   * accidentally freed.
+   */
+  private bankTellingHeardCrossDay(f: DayBankFillerEntry): boolean {
+    if (!this.heardTopics.has(f.placeKey)) return false;
+    if (!this.heardAnglesDerived.has(f.placeKey)) return true;
+    return this.crossDayHeardAngles.has(`${f.placeKey}|${baseAngleOf(f.angle)}`);
   }
 
   /**
@@ -8352,11 +8410,20 @@ export class Tour {
           // and never seats a bank telling anonymously.
           frameText: dayBankFrameText(entry.date, row.place_name),
           textCarriesDate: tellingCarriesDate(row.story_text ?? '', entry.date),
+          storyText: row.story_text ?? '',
+          lat: row.lat,
+          lng: row.lng,
         };
         this.dayBankOrder.push(f);
         await this.seams.pinBucketAudio(f.audioPath);
         if (await this.seams.audioCacheHas(f.audioPath)) this.dayBankPinned.add(f.audioPath);
       }
+      // Price the bank's places against the heard ledger
+      // (Dec 8, 2026 — the bank heard fix): if hydration has
+      // already landed, this derives now; if it hasn't, the
+      // hydration's own completion kick (in loadHeardTopics)
+      // does it when it lands. Memoized per place either way.
+      void this.deriveBankHeardAngles();
     } catch {
       /* day bank dark; the generic tiers are untouched */
     }
@@ -8567,8 +8634,9 @@ export class Tour {
         // where the hosted and legacy tiers are any-day
         // material. One bank telling per fire, in bank
         // rank order, only while cache-confirmed on-device
-        // (the hosted discipline), unspent, and unfenced —
-        // and only while no ground anniversary has served
+        // (the hosted discipline), unspent, unfenced, and
+        // unheard cross-day — and only while no ground
+        // anniversary has served
         // today: a dated telling heard at its own ground
         // IS the day's date beat, and the bank stands down
         // behind it (the precedence). An unpinned or
@@ -8577,6 +8645,20 @@ export class Tour {
         const bank = this.dayBankOrder.find(
           f =>
             !this.dayBankSpent.has(`${f.placeKey}|${f.angle}`) &&
+            // The heard check (Dec 8, 2026 — the bank heard
+            // fix): the bank judges its tellings against the
+            // cross-day ledger at angle level, exactly like
+            // the story lane — a telling already heard does
+            // not seat. The find simply falls to the day's
+            // next bank entry, and if every entry is heard
+            // the seat passes and the generic tiers serve
+            // (the bank never displaces place content). The
+            // refused entry stays unspent, exactly like an
+            // unpinned or fenced one. This judge and the
+            // framing cure below both run inside the find —
+            // before any frame composes: the frame is built
+            // only for the entry the find returns.
+            !this.bankTellingHeardCrossDay(f) &&
             this.dayBankPinned.has(f.audioPath) &&
             !rowFencedByGeoFence(f.placeKey, f.angle, verdict) &&
             // The bank's seat discipline (Dec 8, 2026 — the
@@ -8617,6 +8699,8 @@ export class Tour {
                     title: bank.title,
                     region: null,
                     matched: 'day-bank-frame',
+                    subject: bank.placeKey,
+                    angle: bank.angle,
                   });
                 }
               },
@@ -8632,7 +8716,40 @@ export class Tour {
               if (rec.sounded) this.dayBankSpent.add(`${bank.placeKey}|${bank.angle}`);
               this.counts.fillersPlayed += rec.sounded ? 1 : 0;
               if (rec.sounded) {
-                this.emit('filler_played', { title: bank.title, region: null, matched: 'day-bank' });
+                // The heard write (Dec 8, 2026 — the bank
+                // heard fix): a sounded bank telling files
+                // into the cross-day ledger in exactly the
+                // form an ordinary story's hearing takes —
+                // the display label as topic, the verbatim
+                // text, the row's own ground — so the next
+                // hydration prices it under the standing
+                // rules (angle-level block, 45-day decay,
+                // same-day exclusion) like any other hearing.
+                // The sounded bar is the one this spend and
+                // onStorySettle already use: any sounded
+                // span counts. The text also joins this
+                // tour's text set, as a story settle's does.
+                // The PLACE does not join heardTopics
+                // mid-tour: the angle-level ruling forbids
+                // the place-level overblock, and the
+                // same-tour story-after-bank guard already
+                // stands on dayBankSpent (eligibleLibraryEntry).
+                if (bank.storyText) this.heardStoryTexts.add(bank.storyText);
+                void this.seams.recordHeard(
+                  this.sessionId,
+                  this.userKey,
+                  bank.title,
+                  bank.storyText || null,
+                  bank.lat,
+                  bank.lng,
+                );
+                this.emit('filler_played', {
+                  title: bank.title,
+                  region: null,
+                  matched: 'day-bank',
+                  subject: bank.placeKey,
+                  angle: bank.angle,
+                });
               }
               this.pairOutstanding = false;
               this.silenceMs = 0; // F9: every fire re-arms the clock

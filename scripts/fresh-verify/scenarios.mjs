@@ -15474,4 +15474,149 @@ export async function runScenarios(Tour, extras) {
       JSON.stringify(playedSubjects));
     tour.endTour();
   }
+
+  // ---------------------------------------------------------- DF-9 — the bank heard fix (Dec 8, 2026)
+  // Erik's report that evening: an On This Day story repeated
+  // across drives. The audit found the bank seat bypassed the
+  // heard system at both ends — no cross-day check before
+  // seating, no ledger write at settle; its only memory was
+  // the in-tour dayBankSpent set (the field instance: Our
+  // Lady of Angels Rectory sounded in full on the morning
+  // drive, then started again on a later drive the same day).
+  // The fix wires the bank into the standing machinery: the
+  // seat judges each telling with the angle-level cross-day
+  // judge, and a sounded settle files recordHeard in the
+  // ordinary form (label topic, verbatim text, the row's
+  // ground), so the 45-day decay and the angle-level block
+  // price bank hearings like any other. The worlds below
+  // stand at Jan 1, whose bank is Wonderland Park (1915,
+  // rank 1) + Francis W Parker School (1913, rank 2) — the
+  // DF-8e shape.
+  const BANK_TEXT = (name, angle) => `The library story of ${name} (${angle}). `.repeat(40);
+  const bankWorld = () => {
+    resetLocalStorage();
+    return makeWorld(Tour, {
+      candidates: [],
+      fillers: ['San Diego Weather Patterns'],
+      library: [
+        { name: 'Wonderland Park', angles: ['landmark_origin'] },
+        { name: 'Francis W Parker School', angles: ['landmark_origin'] },
+      ],
+    });
+  };
+  const bankEvents = (world, from = 0) =>
+    world.events.slice(from).filter(e => e.type === 'filler_played' && (e.payload.matched === 'day-bank' || e.payload.matched === 'day-bank-frame'));
+
+  suite('DF-9a the field sequence: a sounded bank telling files heard, and the next tour does not reseat it');
+  {
+    const world = bankWorld();
+    const heardFilings = [];
+    world.seams.recordHeard = async (_session, _userKey, topic, text, lat, lng) => {
+      heardFilings.push({ topic, text, lat, lng });
+    };
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    await world.clock.advance(90_000); // silence: the bank fires
+    const tour1Bank = bankEvents(world).filter(e => e.payload.matched === 'day-bank');
+    check('tour 1: the bank telling sounded (Wonderland Park, the day’s rank 1, first)',
+      tour1Bank.length >= 1 && tour1Bank[0].payload.title === 'Wonderland Park',
+      JSON.stringify(bankEvents(world).map(e => e.payload)));
+    const filing = heardFilings.find(f => f.topic === 'Wonderland Park');
+    check('tour 1: the sounded settle filed recordHeard under the telling’s own identity (label, verbatim text, the row’s ground)',
+      Boolean(filing) &&
+        filing.text === BANK_TEXT('Wonderland Park', 'landmark_origin') &&
+        filing.lat === 32.853 && filing.lng === -117.18,
+      JSON.stringify(heardFilings.map(f => f.topic)));
+    check('tour 1: the bank’s filler_played carries its telemetry identity (subject + angle)',
+      tour1Bank.length >= 1 && tour1Bank[0].payload.subject === 'wonderland park' && tour1Bank[0].payload.angle === 'landmark_origin',
+      JSON.stringify(tour1Bank.map(e => e.payload)));
+    tour.endTour();
+
+    // The later drive the same day (the field shape): the
+    // ledger now holds this morning's bank hearing, dated
+    // today — the absolute same-day exclusion the standing
+    // rules carry.
+    const before = world.events.length;
+    world.seams.fetchHeardTellings = async () => [
+      { topic: 'Wonderland Park', storyText: BANK_TEXT('Wonderland Park', 'landmark_origin'), toldAt: world.clock.now() },
+    ];
+    const audio2 = new FakeAudio(world.clock, okPolicy());
+    const { tour: tour2 } = await healthyOpening(world, audio2);
+    await world.clock.advance(90_000);
+    check('tour 2 (same day): the bank does NOT reseat the telling it sounded that morning',
+      bankEvents(world, before).filter(e => e.payload.matched === 'day-bank' && e.payload.title === 'Wonderland Park').length === 0,
+      JSON.stringify(bankEvents(world, before).map(e => e.payload)));
+    tour2.endTour();
+  }
+
+  suite('DF-9b a heard first entry yields the day’s second entry');
+  {
+    const world = bankWorld();
+    world.seams.fetchHeardTellings = async () => [
+      { topic: 'Wonderland Park', storyText: BANK_TEXT('Wonderland Park', 'landmark_origin'), toldAt: null },
+    ];
+    const synthTexts = [];
+    world.synthBehavior = async text => {
+      synthTexts.push(text);
+      return new Blob([`speech:${text.length}`]);
+    };
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    await world.clock.advance(90_000);
+    const bank = bankEvents(world).filter(e => e.payload.matched === 'day-bank');
+    check('the day’s second entry sounded in the first entry’s place (Francis W Parker School)',
+      bank.length === 1 && bank[0].payload.title === 'Francis W Parker School',
+      JSON.stringify(bankEvents(world).map(e => e.payload)));
+    check('the heard first entry never sounded',
+      !bankEvents(world).some(e => e.payload.title === 'Wonderland Park'),
+      JSON.stringify(bankEvents(world).map(e => e.payload)));
+    check('no frame composed for the heard entry — the frame is built only for the entry that seats',
+      !synthTexts.some(t => t.includes('Wonderland Park')),
+      JSON.stringify(synthTexts));
+    tour.endTour();
+  }
+
+  suite('DF-9c every bank entry heard: the seat passes and the generic tiers serve');
+  {
+    const world = bankWorld();
+    world.seams.fetchHeardTellings = async () => [
+      { topic: 'Wonderland Park', storyText: BANK_TEXT('Wonderland Park', 'landmark_origin'), toldAt: null },
+      { topic: 'Francis W Parker School', storyText: BANK_TEXT('Francis W Parker School', 'landmark_origin'), toldAt: null },
+    ];
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const { tour } = await healthyOpening(world, audio);
+    await world.clock.advance(150_000);
+    check('no bank telling sounded and no bank frame sounded',
+      bankEvents(world).length === 0,
+      JSON.stringify(bankEvents(world).map(e => e.payload)));
+    check('the generic filler tiers served in the bank’s place (the bank displaced nothing)',
+      world.eventsOf('filler_played').some(e => e.payload.matched !== 'day-bank' && e.payload.matched !== 'day-bank-frame' && e.payload.matched !== 'hosted'),
+      JSON.stringify(world.eventsOf('filler_played').map(e => e.payload)));
+    tour.endTour();
+  }
+
+  suite('DF-9d the decay window prices bank hearings like any other');
+  {
+    const DAY_MS = 24 * 3600_000;
+    const runBankDecayWorld = async ageDays => {
+      const world = bankWorld();
+      world.seams.fetchHeardTellings = async () => [
+        {
+          topic: 'Wonderland Park',
+          storyText: BANK_TEXT('Wonderland Park', 'landmark_origin'),
+          toldAt: world.clock.now() - ageDays * DAY_MS,
+        },
+      ];
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const { tour } = await healthyOpening(world, audio);
+      await world.clock.advance(90_000);
+      const seated = bankEvents(world).some(e => e.payload.matched === 'day-bank' && e.payload.title === 'Wonderland Park');
+      tour.endTour();
+      return seated;
+    };
+    check('a bank hearing 46 days old excludes nothing — the telling seats again',
+      (await runBankDecayWorld(46)) === true);
+    check('a bank hearing 44 days old still blocks — the telling does not seat',
+      (await runBankDecayWorld(44)) === false);
+  }
 }
