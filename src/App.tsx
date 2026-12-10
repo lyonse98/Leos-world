@@ -43,6 +43,7 @@ import {
   WOVEN_MEMBER_CAP,
   type ComputedRouteOption,
   type LibraryUnit,
+  type PlanItem,
   type RouteAudience,
   type RouteChoiceRecord,
   type SeatContextCarry,
@@ -127,6 +128,21 @@ import {
   synthesizeSpeech,
 } from './core/gemini';
 import { applyDuoToPlan } from './core/duo';
+import {
+  addEpisodeColorPieces,
+  applyEpisodePieces,
+  createRouteEpisode,
+  enableRoutePush,
+  fetchRouteEpisode,
+  forgetEpisodeId,
+  markEpisodeDriven,
+  mergeColorPiecesIntoPlan,
+  preloadEpisode,
+  pushState,
+  rememberedEpisodeId,
+  syncRoutePush,
+  type RouteEpisode,
+} from './core/routeEpisode';
 import { LEO_QA_MODEL_ID } from './services/leoPersona';
 
 /**
@@ -963,6 +979,27 @@ function MilesApp() {
   // shown on the tour screen until the Start tour tap.
   const [routeManifest, setRouteManifest] = useState<RouteManifest | null>(null);
   const [routeActive, setRouteActive] = useState(false);
+  // Background render (Dec 10, 2026): the durable episode this
+  // device built or loaded, its render progress for the
+  // manifest/ready cards, and the push permission state.
+  const [episodeProgress, setEpisodeProgress] = useState<{
+    episodeId: string;
+    destinationName: string;
+    state: 'rendering' | 'ready' | 'failed';
+    readyPieces: number;
+    totalPieces: number;
+  } | null>(null);
+  const [episodeCard, setEpisodeCard] = useState<{
+    episode: RouteEpisode;
+    phase: 'recording' | 'preloading' | 'ready' | 'failed';
+    done: number;
+    total: number;
+  } | null>(null);
+  const [pushUi, setPushUi] = useState(() => pushState());
+  const episodeRef = useRef<RouteEpisode | null>(null);
+  const episodePollRef = useRef<number | null>(null);
+  const episodeWaitersRef = useRef(new Map<string, ((url: string | null) => void)[]>());
+
   const [owedLine, setOwedLine] = useState<string | null>(null);
   const routeRunnerRef = useRef<RoutePlanRunner | null>(null);
   const routeSessionRef = useRef('');
@@ -1435,6 +1472,337 @@ function MilesApp() {
     startTour(resume);
   };
 
+
+  // ---------------------------------------------------------- background render
+  // (Dec 10, 2026) The episode poller + piece waiter: while a
+  // server episode renders, the manifest card shows progress
+  // and the runner's queue resolves pieces as they land. The
+  // poller stops at a terminal state; locking the phone simply
+  // suspends it — the server keeps rendering and push (or the
+  // next open) carries the news.
+  const noteEpisode = (episode: RouteEpisode) => {
+    episodeRef.current = episode;
+    setEpisodeProgress({
+      episodeId: episode.id,
+      destinationName: episode.destinationName,
+      state: episode.state,
+      readyPieces: episode.pieces.filter(p => p.state === 'ready').length,
+      totalPieces: episode.pieces.length,
+    });
+    for (const [itemId, waiters] of [...episodeWaitersRef.current]) {
+      const piece = episode.pieces.find(p => p.id === itemId);
+      if (piece?.state === 'ready' && piece.path) {
+        episodeWaitersRef.current.delete(itemId);
+        for (const resolve of waiters) resolve(bucketUrl(piece.path));
+      } else if (piece?.state === 'failed' || episode.state === 'failed') {
+        episodeWaitersRef.current.delete(itemId);
+        for (const resolve of waiters) resolve(null);
+      }
+    }
+    if (episode.state !== 'rendering' && episodePollRef.current !== null) {
+      window.clearInterval(episodePollRef.current);
+      episodePollRef.current = null;
+    }
+  };
+
+  const ensureEpisodePoller = (episodeId: string) => {
+    if (episodePollRef.current !== null) return;
+    episodePollRef.current = window.setInterval(() => {
+      void fetchRouteEpisode(episodeId).then(ep => {
+        if (ep) noteEpisode(ep);
+      });
+    }, 2500);
+  };
+
+  /** Runner dep: wait (bounded) for one server piece; null = synth on device. */
+  const awaitEpisodePiece = (itemId: string): Promise<string | null> => {
+    const episode = episodeRef.current;
+    if (!episode) return Promise.resolve(null);
+    const piece = episode.pieces.find(p => p.id === itemId);
+    if (piece?.state === 'ready' && piece.path) return Promise.resolve(bucketUrl(piece.path));
+    if (piece?.state === 'failed' || episode.state === 'failed') return Promise.resolve(null);
+    if (!piece && episode.state === 'ready') return Promise.resolve(null);
+    // Pieces the server never owed (re-bridge commissions,
+    // seam fallbacks) must not wait: only color pieces can
+    // legitimately arrive after the episode was posted.
+    if (!piece && !itemId.startsWith('color:')) return Promise.resolve(null);
+    ensureEpisodePoller(episode.id);
+    return new Promise(resolve => {
+      const waiters = episodeWaitersRef.current.get(itemId) ?? [];
+      waiters.push(resolve);
+      episodeWaitersRef.current.set(itemId, waiters);
+      window.setTimeout(() => resolve(null), 240_000);
+    });
+  };
+
+  const episodeBedUrls = (): string[] => [
+    bucketUrl('ambience/ocean-rec-v1.m4a'),
+    bucketUrl('ambience/road-rec-v1.m4a'),
+    bucketUrl('ambience/city-air-rec-v1.m4a'),
+    bucketUrl('ambience/quiet-street-rec-v1.m4a'),
+    bucketUrl('ambience/canyon-wind-v1.m4a'),
+  ];
+
+  /**
+   * Stage a background-rendered episode for departure: claim
+   * the session, build the runner through the same factory as
+   * a live build, hold the plan behind its manifest card. The
+   * Start tour tap (beginStaged) is the car-start gesture.
+   */
+  const stageLoadedEpisode = async (episode: RouteEpisode) => {
+    const plan = applyEpisodePieces(episode);
+    const sessionId = `route-${Date.now()}`;
+    routeSessionRef.current = sessionId;
+    const claim = sessionAuthority.claim('route-tour', sessionId);
+    routeClaimRef.current = claim;
+    engineRef.current?.endTour();
+    latchRideMode(tourMode);
+    setAskOpen(false);
+    let captureFailureFiled = false;
+    const runner = makeRouteRunner({
+      sessionId,
+      mode: tourMode,
+      audience: (episode.meta?.audience as RouteAudience | undefined) ?? plan.audience,
+      getDestPlaceKey: () => null,
+      narration: {
+        voice: DEFAULT_NARRATION_VOICE,
+        synthesize: text => synthesizeSpeech(text),
+        generateStory: prompt => generateStoryText(prompt),
+      },
+      fileCaptureFailure: kind => {
+        if (captureFailureFiled) return;
+        captureFailureFiled = true;
+        const pos = positionRef.current;
+        void emitEvent(
+          sessionId,
+          'route_episode_capture_failed',
+          { kind },
+          { lat: pos?.lat ?? null, lng: pos?.lng ?? null, movementMode: tourMode },
+        );
+      },
+    });
+    routeRunnerRef.current = runner;
+    runner.prime();
+    noteEpisode(episode);
+    setRouteRunner(runner);
+    setRouteActive(true);
+    setRouteFormOpen(false);
+    setEpisodeCard(null);
+    const manifest = episode.manifest as unknown as RouteManifest | null;
+    setRouteManifest(
+      manifest ??
+        buildManifest(plan, new Set(), {
+          originName: plan.items.find(it => it.kind === 'story' && it.unit)?.unit?.placeName ?? 'Here',
+        }),
+    );
+    await runner.stage(plan);
+  };
+
+  /**
+   * Load an episode by id (push deep link or remembered id):
+   * show its card, pre-load when ready, and — for the push tap
+   * — go straight to the manifest once the cache is complete.
+   */
+  const loadEpisodeCard = async (episodeId: string, autoStage: boolean) => {
+    const episode = await fetchRouteEpisode(episodeId);
+    if (!episode) {
+      forgetEpisodeId();
+      return;
+    }
+    noteEpisode(episode);
+    if (episode.state === 'failed') {
+      setEpisodeCard({ episode, phase: 'failed', done: 0, total: 0 });
+      return;
+    }
+    if (episode.state === 'rendering') {
+      setEpisodeCard({ episode, phase: 'recording', done: 0, total: episode.pieces.length });
+      ensureEpisodePoller(episode.id);
+      return;
+    }
+    setEpisodeCard({ episode, phase: 'preloading', done: 0, total: 0 });
+    const result = await preloadEpisode(episode, episodeBedUrls(), (done, total) => {
+      setEpisodeCard({ episode, phase: 'preloading', done, total });
+    });
+    if (autoStage) {
+      await stageLoadedEpisode(episode);
+    } else {
+      setEpisodeCard({ episode, phase: 'ready', done: result.done, total: result.total });
+    }
+  };
+
+  // On open: a push deep link (?episode=) pre-loads and stages;
+  // a remembered episode surfaces as the Route-ready card.
+  useEffect(() => {
+    if (!ROUTE_MODE_ENABLED) return;
+    const param = new URLSearchParams(window.location.search).get('episode');
+    if (param) {
+      void loadEpisodeCard(param, true);
+      return;
+    }
+    const remembered = rememberedEpisodeId();
+    if (remembered) void loadEpisodeCard(remembered, false);
+    // Mount-only: the episode doors are read once per open.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // When a recording card's episode lands ready, pre-load it.
+  useEffect(() => {
+    if (!episodeCard || episodeCard.phase !== 'recording') return;
+    if (episodeProgress?.episodeId !== episodeCard.episode.id) return;
+    if (episodeProgress.state === 'ready') {
+      void loadEpisodeCard(episodeCard.episode.id, false);
+    } else if (episodeProgress.state === 'failed') {
+      setEpisodeCard({ ...episodeCard, phase: 'failed' });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [episodeProgress]);
+
+  // Route runner factory (Dec 10, 2026): one construction for
+  // both doors into a route episode — the live build below and
+  // a background-rendered episode loaded from its durable row.
+  // The deps are the gates, exactly as buildRoute wired them:
+  // Q&A/suggestions by declared mode, Earl by audience.
+  const makeRouteRunner = (args: {
+    sessionId: string;
+    mode: TourMode;
+    audience: RouteAudience;
+    getDestPlaceKey: () => string | null;
+    fileCaptureFailure: (kind: 'plan' | 'outcome') => void;
+    narration: NarrationDeps;
+  }): RoutePlanRunner => {
+    const { sessionId, mode, audience, getDestPlaceKey, fileCaptureFailure, narration } = args;
+    const qaAtBuild = qaGateOpen(ROUTE_MODE_ENABLED, mode);
+    const runner = new RoutePlanRunner({
+      audio: createBrowserAudio(),
+      synthUrl: async text => {
+        const blob = await narration.synthesize(text);
+        return URL.createObjectURL(blob);
+      },
+      // The wrap-up's seam (render-ahead pipeline, Nov 4,
+      // 2026): synthesis WITH the standing audio finish — the
+      // finish the wrap-up always carried when it rendered at
+      // preparation time, now applied when its queue render
+      // runs during the tour.
+      synthFinishedUrl: async text => {
+        const blob = await narration.synthesize(text);
+        return URL.createObjectURL(await finishLiveRenderBlob(blob));
+      },
+      // Background render (Dec 10, 2026): pieces the server is
+      // still rendering resolve through the episode poller;
+      // null (failed/timeout/no episode) falls through to the
+      // on-device synth seams above.
+      awaitPreRendered: itemId => awaitEpisodePiece(itemId),
+      ...(qaAtBuild
+        ? {
+            generateAnswer: (prompt: string) => generateAnswerText(prompt),
+            answerModelLabel: LEO_QA_MODEL_ID,
+          }
+        : {}),
+      // Solicited suggestions (v16.2 Slice 4): candidate supply
+      // wired ONLY when the suggestion gate is open for this
+      // ride — the dep is the runner's gate, so a Driving route
+      // runner cannot answer a suggestion ask at all. Supply is
+      // the Slice 2 layer's own discovery over the drive's
+      // anchors; the shelf-key bonus is left unwired here (the
+      // freeform Tour injects its own index on its refreshes).
+      ...(suggestionGateOpen(ROUTE_MODE_ENABLED, mode)
+        ? {
+            suggestionCandidates: async (anchors: EventAnchor[]) =>
+              discoverEventCandidates(anchors, {
+                // Events feed opt-in (Nov 18, 2026 integration):
+                // gated feed events ride the supply pool as
+                // candidates; the composer's verifiably-open-now
+                // pick can never select one in v1 (no hours).
+                eventsFeed: icalEventsFeed,
+                // Live-spend telemetry (v16.2 Slice 8): the
+                // supply's Places asks, cap-trips, and
+                // degraded serves file on the same emit path
+                // as every other runner event.
+                onSpendEvent: (type, payload) => {
+                  const pos = positionRef.current;
+                  void emitEvent(sessionId, type, payload, {
+                    lat: pos?.lat ?? null,
+                    lng: pos?.lng ?? null,
+                    movementMode: mode,
+                  });
+                },
+              }),
+            // Place-memory callbacks (v16.2 Slice 6): the
+            // drive-record supply rides the SAME gate as the
+            // candidate supply — wired together or not at all.
+            placeMemoryRecords: () => loadDriveRecords(driveRecordStore),
+          }
+        : {}),
+      // Duo (v16.2 Slice 9): Earl's synthesis seam, wired ONLY
+      // when the duo gate is open for this build (flag on +
+      // audience not Family — the duo fence is the audience,
+      // not the declared mode: Earl rides Passenger and
+      // Driving alike). The dep is the runner's gate: with no
+      // seam wired, a duo item can never sound. Synthesis is
+      // the verified Earl recipe (Algenib + brisk director's
+      // notes + the duration verification gate) — a segment
+      // that fails verification throws here and the runner
+      // drops it, per the skip-fallback doctrine.
+      ...(duoGateOpen(ROUTE_MODE_ENABLED, audience)
+        ? {
+            synthEarlUrl: async (text: string) => {
+              const blob = await synthesizeEarlSpeech(text);
+              return URL.createObjectURL(blob);
+            },
+          }
+        : {}),
+      onStoryHeard: unit => {
+        void recordHeard(sessionId, deviceKey(), unit.placeName, unit.storyText, unit.lat, unit.lng);
+      },
+      onDriveRecord: record => {
+        saveDriveRecord(driveRecordStore, { ...record, destinationPlaceKey: getDestPlaceKey() });
+      },
+      // Episode capture (Nov 4, 2026): the runner files the
+      // outcome row's payload at tour close; this wiring only
+      // persists it. Fire-and-forget — deliverEpisodeCapture
+      // never throws, and a failed insert (the table doesn't
+      // exist until Erik pastes the SQL) changes nothing.
+      episodeIds: { tourId: sessionId, buildId: BUILD_ID },
+      onEpisodeOutcome: payload => {
+        void deliverEpisodeCapture({
+          insert: captureRouteEpisode,
+          row: {
+            tourId: sessionId,
+            kind: 'outcome',
+            buildId: BUILD_ID,
+            payload: payload as unknown as Record<string, unknown>,
+          },
+          onFailure: () => fileCaptureFailure('outcome'),
+        });
+      },
+      onEvent: (type, payload) => {
+        const pos = positionRef.current;
+        void emitEvent(sessionId, type, payload, { lat: pos?.lat ?? null, lng: pos?.lng ?? null, movementMode: mode });
+      },
+      // Ambient bed (Nov 5, 2026): route tours only — this
+      // runner exists only for route mode, so freeform never
+      // gets a bed in v1. Loops live in the tts-audio bucket
+      // beside the story audio; the on/off state is the
+      // persisted kill-switch setting (default ON).
+      // v1.2 (Nov 6, 2026): ocean/road/city/street point at the
+      // CC0 field recordings Erik approved (-rec-v1 keys);
+      // canyon wind stays the procedural render. The procedural
+      // originals remain in the bucket as unreferenced fallbacks.
+      bed: {
+        assets: {
+          ocean: bucketUrl('ambience/ocean-rec-v1.m4a'),
+          road: bucketUrl('ambience/road-rec-v1.m4a'),
+          city: bucketUrl('ambience/city-air-rec-v1.m4a'),
+          street: bucketUrl('ambience/quiet-street-rec-v1.m4a'),
+          canyon: bucketUrl('ambience/canyon-wind-v1.m4a'),
+        },
+        enabled: loadAmbientEnabled(),
+        declaredMode: mode,
+      },
+    });
+    return runner;
+  };
+
   /**
    * Route build (v16.1; composer v2, Nov 3, 2026): ONE static
    * composition pass at departure. The composition's live calls
@@ -1572,7 +1940,6 @@ function MilesApp() {
     // (Dec 3, 2026) qaGateOpen is closed, so no route runner
     // is ever built with an answer generator — the runner's
     // dep-absence refusal is the parked state's second door.
-    const qaAtBuild = qaGateOpen(ROUTE_MODE_ENABLED, tourMode);
     // The narration seam (addendum 5): ONE deps object for
     // every piece of route-mode live narration in this build —
     // the runner's bridge/preview synthesis, the gap-fill
@@ -1586,128 +1953,13 @@ function MilesApp() {
       synthesize: text => synthesizeSpeech(text),
       generateStory: prompt => generateStoryText(prompt),
     };
-    const runner = new RoutePlanRunner({
-      audio: createBrowserAudio(),
-      synthUrl: async text => {
-        const blob = await narration.synthesize(text);
-        return URL.createObjectURL(blob);
-      },
-      // The wrap-up's seam (render-ahead pipeline, Nov 4,
-      // 2026): synthesis WITH the standing audio finish — the
-      // finish the wrap-up always carried when it rendered at
-      // preparation time, now applied when its queue render
-      // runs during the tour.
-      synthFinishedUrl: async text => {
-        const blob = await narration.synthesize(text);
-        return URL.createObjectURL(await finishLiveRenderBlob(blob));
-      },
-      ...(qaAtBuild
-        ? {
-            generateAnswer: (prompt: string) => generateAnswerText(prompt),
-            answerModelLabel: LEO_QA_MODEL_ID,
-          }
-        : {}),
-      // Solicited suggestions (v16.2 Slice 4): candidate supply
-      // wired ONLY when the suggestion gate is open for this
-      // ride — the dep is the runner's gate, so a Driving route
-      // runner cannot answer a suggestion ask at all. Supply is
-      // the Slice 2 layer's own discovery over the drive's
-      // anchors; the shelf-key bonus is left unwired here (the
-      // freeform Tour injects its own index on its refreshes).
-      ...(suggestionGateOpen(ROUTE_MODE_ENABLED, tourMode)
-        ? {
-            suggestionCandidates: async (anchors: EventAnchor[]) =>
-              discoverEventCandidates(anchors, {
-                // Events feed opt-in (Nov 18, 2026 integration):
-                // gated feed events ride the supply pool as
-                // candidates; the composer's verifiably-open-now
-                // pick can never select one in v1 (no hours).
-                eventsFeed: icalEventsFeed,
-                // Live-spend telemetry (v16.2 Slice 8): the
-                // supply's Places asks, cap-trips, and
-                // degraded serves file on the same emit path
-                // as every other runner event.
-                onSpendEvent: (type, payload) => {
-                  const pos = positionRef.current;
-                  void emitEvent(sessionId, type, payload, {
-                    lat: pos?.lat ?? null,
-                    lng: pos?.lng ?? null,
-                    movementMode: tourMode,
-                  });
-                },
-              }),
-            // Place-memory callbacks (v16.2 Slice 6): the
-            // drive-record supply rides the SAME gate as the
-            // candidate supply — wired together or not at all.
-            placeMemoryRecords: () => loadDriveRecords(driveRecordStore),
-          }
-        : {}),
-      // Duo (v16.2 Slice 9): Earl's synthesis seam, wired ONLY
-      // when the duo gate is open for this build (flag on +
-      // audience not Family — the duo fence is the audience,
-      // not the declared mode: Earl rides Passenger and
-      // Driving alike). The dep is the runner's gate: with no
-      // seam wired, a duo item can never sound. Synthesis is
-      // the verified Earl recipe (Algenib + brisk director's
-      // notes + the duration verification gate) — a segment
-      // that fails verification throws here and the runner
-      // drops it, per the skip-fallback doctrine.
-      ...(duoGateOpen(ROUTE_MODE_ENABLED, routeAudience)
-        ? {
-            synthEarlUrl: async (text: string) => {
-              const blob = await synthesizeEarlSpeech(text);
-              return URL.createObjectURL(blob);
-            },
-          }
-        : {}),
-      onStoryHeard: unit => {
-        void recordHeard(sessionId, deviceKey(), unit.placeName, unit.storyText, unit.lat, unit.lng);
-      },
-      onDriveRecord: record => {
-        saveDriveRecord(driveRecordStore, { ...record, destinationPlaceKey: destPlaceKey });
-      },
-      // Episode capture (Nov 4, 2026): the runner files the
-      // outcome row's payload at tour close; this wiring only
-      // persists it. Fire-and-forget — deliverEpisodeCapture
-      // never throws, and a failed insert (the table doesn't
-      // exist until Erik pastes the SQL) changes nothing.
-      episodeIds: { tourId: sessionId, buildId: BUILD_ID },
-      onEpisodeOutcome: payload => {
-        void deliverEpisodeCapture({
-          insert: captureRouteEpisode,
-          row: {
-            tourId: sessionId,
-            kind: 'outcome',
-            buildId: BUILD_ID,
-            payload: payload as unknown as Record<string, unknown>,
-          },
-          onFailure: () => fileCaptureFailure('outcome'),
-        });
-      },
-      onEvent: (type, payload) => {
-        const pos = positionRef.current;
-        void emitEvent(sessionId, type, payload, { lat: pos?.lat ?? null, lng: pos?.lng ?? null, movementMode: tourMode });
-      },
-      // Ambient bed (Nov 5, 2026): route tours only — this
-      // runner exists only for route mode, so freeform never
-      // gets a bed in v1. Loops live in the tts-audio bucket
-      // beside the story audio; the on/off state is the
-      // persisted kill-switch setting (default ON).
-      // v1.2 (Nov 6, 2026): ocean/road/city/street point at the
-      // CC0 field recordings Erik approved (-rec-v1 keys);
-      // canyon wind stays the procedural render. The procedural
-      // originals remain in the bucket as unreferenced fallbacks.
-      bed: {
-        assets: {
-          ocean: bucketUrl('ambience/ocean-rec-v1.m4a'),
-          road: bucketUrl('ambience/road-rec-v1.m4a'),
-          city: bucketUrl('ambience/city-air-rec-v1.m4a'),
-          street: bucketUrl('ambience/quiet-street-rec-v1.m4a'),
-          canyon: bucketUrl('ambience/canyon-wind-v1.m4a'),
-        },
-        enabled: loadAmbientEnabled(),
-        declaredMode: tourMode,
-      },
+    const runner = makeRouteRunner({
+      sessionId,
+      mode: tourMode,
+      audience: routeAudience,
+      getDestPlaceKey: () => destPlaceKey,
+      fileCaptureFailure,
+      narration,
     });
     routeRunnerRef.current = runner;
     runner.prime();
@@ -2785,6 +3037,76 @@ function MilesApp() {
           { lat: origin.lat, lng: origin.lng, movementMode: tourMode },
         );
       }
+      // Background render (Dec 10, 2026): the plan is fixed —
+      // post it to the route-render function so the tissue
+      // renders server-side, durably, whether or not this page
+      // survives. The manifest is built here (not at handover)
+      // so the episode row carries the same card the driver
+      // will see on the push tap. Any failure — function not
+      // deployed, tables missing, network — returns null and
+      // the build proceeds exactly as the on-device build
+      // always has. Generated Color authors in the second
+      // phase below and joins the episode when it lands; the
+      // server's color deadline finalizes readiness without it
+      // if this page dies first (garnish never blocks).
+      const episodeManifest =
+        plan.items.some(it => it.kind === 'story')
+          ? buildManifest(
+              plan,
+              new Set(units.filter(u => heardLabels.has(u.placeName)).map(u => u.placeKey)),
+              {
+                originName: originAreaName(
+                  units,
+                  origin,
+                  plan.items.find(it => it.kind === 'story' && it.unit)?.unit?.placeName ?? 'Here',
+                ),
+              },
+            )
+          : null;
+      const serverEpisode = await createRouteEpisode({
+        deviceKey: deviceKey(),
+        plan,
+        manifest: episodeManifest as unknown as Record<string, unknown> | null,
+        meta: {
+          audience: input.audience,
+          tone: input.tone,
+          topics: input.topics,
+          destinationText: input.destinationText,
+          declaredMode: tourMode,
+        },
+        colorPending: plan.audience !== 'family',
+      });
+      let serverColorPromise: Promise<{ pieces: PlanItem[] }> | null = null;
+      if (serverEpisode) {
+        noteEpisode(serverEpisode);
+        ensureEpisodePoller(serverEpisode.id);
+        void syncRoutePush(deviceKey());
+        if (plan.audience !== 'family') {
+          serverColorPromise = (async () => {
+            try {
+              const generated = await generateColorPiecesOnly(composedPlan, {
+                generateColor: prompt => narration.generateStory(prompt),
+                humorCooldownIds: humorCooldownLineIds(driveRecords),
+                skipSlotKeys: bankStaging.takenSlotKeys,
+              });
+              const merged = mergeColorPiecesIntoPlan(plan, generated.pieces);
+              const updated = await addEpisodeColorPieces(serverEpisode.id, merged, generated.pieces);
+              if (updated) noteEpisode(updated);
+              return { pieces: generated.pieces };
+            } catch {
+              // Color is garnish: settle the episode's color
+              // phase empty so readiness never waits on it.
+              const updated = await addEpisodeColorPieces(serverEpisode.id, plan, []);
+              if (updated) noteEpisode(updated);
+              return { pieces: [] };
+            }
+          })();
+        }
+      }
+      if (superseded()) {
+        discardRunner();
+        return;
+      }
       // THE HANDOVER GATE (Nov 6, 2026 — lane A): the build
       // may become a tour ONLY while its claim is still the
       // device's newest intent. A superseded build discards
@@ -2831,15 +3153,7 @@ function MilesApp() {
         setRouteManifest(null);
         await runner.start(plan);
       } else {
-        const heardPlaceKeys = new Set(
-          units.filter(u => heardLabels.has(u.placeName)).map(u => u.placeKey),
-        );
-        const firstStory = plan.items.find(it => it.kind === 'story' && it.unit);
-        setRouteManifest(
-          buildManifest(plan, heardPlaceKeys, {
-            originName: originAreaName(units, origin, firstStory?.unit?.placeName ?? 'Here'),
-          }),
-        );
+        setRouteManifest(episodeManifest);
         await runner.stage(plan);
       }
       // Episode capture (Nov 4, 2026; schema 2 under the
@@ -2950,11 +3264,17 @@ function MilesApp() {
             return;
           }
           const colorT0 = Date.now();
-          const generated = await generateColorPiecesOnly(composedPlan, {
-            generateColor: prompt => narration.generateStory(prompt),
-            humorCooldownIds: humorCooldownLineIds(driveRecords),
-            skipSlotKeys: bankStaging.takenSlotKeys,
-          });
+          // Background render: color already authored for the
+          // server episode — adopt those same pieces here (the
+          // runner's queue resolves their audio server-side via
+          // the episode waiter) instead of generating twice.
+          const generated = serverColorPromise
+            ? await serverColorPromise
+            : await generateColorPiecesOnly(composedPlan, {
+                generateColor: prompt => narration.generateStory(prompt),
+                humorCooldownIds: humorCooldownLineIds(driveRecords),
+                skipSlotKeys: bankStaging.takenSlotKeys,
+              });
           colorMs = Date.now() - colorT0;
           generatedPieces = generated.pieces.length;
           if (generatedPieces > 0) {
@@ -3832,6 +4152,61 @@ function MilesApp() {
             </div>
           )}
 
+          {episodeCard && (
+            <div className="mt-6 w-full rounded-[2rem] bg-white/80 p-5 text-center shadow-xl shadow-ink/15">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-sagedeep">
+                {episodeCard.phase === 'failed'
+                  ? 'Route recording'
+                  : episodeCard.phase === 'recording'
+                    ? 'Recording your route'
+                    : 'Your route is ready'}
+              </p>
+              <h2 className="mt-1 text-xl font-black leading-tight">
+                To {episodeCard.episode.destinationName}
+              </h2>
+              <p className="mt-2 text-sm font-semibold text-ink/70">
+                {episodeCard.phase === 'recording' &&
+                  `Rendering in the background (${episodeProgress?.readyPieces ?? 0} of ${episodeCard.episode.pieces.length} pieces). You can lock your phone — Miles will tell you when it’s ready.`}
+                {episodeCard.phase === 'preloading' &&
+                  `Pre-loading ${episodeCard.done} of ${episodeCard.total} pieces onto this phone…`}
+                {episodeCard.phase === 'ready' &&
+                  'Pre-loaded. Get in the car and start the tour — no network needed on the drive.'}
+                {episodeCard.phase === 'failed' &&
+                  'The recording didn’t finish. Build the route the usual way and Miles will record it on the phone.'}
+              </p>
+              {episodeCard.phase === 'ready' && (
+                <button
+                  type="button"
+                  onClick={() => void stageLoadedEpisode(episodeCard.episode)}
+                  className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3.5 text-base font-bold text-cream shadow-md shadow-ink/20 transition hover:bg-sagedeep active:scale-[0.99]"
+                >
+                  <Play className="h-5 w-5" /> Start tour
+                </button>
+              )}
+              {episodeCard.phase === 'recording' && pushUi === 'default' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    void enableRoutePush(deviceKey()).then(() => setPushUi(pushState()));
+                  }}
+                  className="mt-4 w-full rounded-full bg-ink px-5 py-3 text-sm font-bold text-cream transition hover:bg-sagedeep"
+                >
+                  Notify me when it’s ready
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  forgetEpisodeId();
+                  setEpisodeCard(null);
+                }}
+                className="mt-2 w-full py-1 text-center text-sm font-bold text-ink/50 transition hover:text-ink"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           {owedLine && (
             <p className="mt-6 w-full rounded-[2rem] bg-white/70 p-4 text-center text-sm font-bold text-ink shadow-lg shadow-ink/10">
               {owedLine}
@@ -4060,9 +4435,44 @@ function MilesApp() {
                 {routeManifest.closingStoryName && (
                   <p className="text-sm font-semibold text-ink/70">Ends with {routeManifest.closingStoryName}</p>
                 )}
+                {episodeProgress && episodeProgress.state === 'rendering' && (
+                  <p className="mt-2 text-sm font-semibold text-sagedeep">
+                    Recording your route in the background ({episodeProgress.readyPieces} of{' '}
+                    {episodeProgress.totalPieces} pieces) — you can lock your phone. Miles will tell
+                    you when it’s ready to pre-load.
+                  </p>
+                )}
+                {episodeProgress && episodeProgress.state === 'ready' && (
+                  <p className="mt-2 text-sm font-semibold text-sagedeep">
+                    Recorded and ready — every piece is rendered.
+                  </p>
+                )}
+                {episodeProgress && pushUi === 'default' && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void enableRoutePush(deviceKey()).then(ok => {
+                        setPushUi(pushState());
+                        if (ok) setRouteStatus('');
+                      });
+                    }}
+                    className="mt-3 w-full rounded-full bg-cream2 px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-sage/25"
+                  >
+                    Notify me when my route is ready
+                  </button>
+                )}
+                {episodeProgress && pushUi === 'needs-install' && (
+                  <p className="mt-2 text-xs font-semibold text-inksoft">
+                    To get the ready notification, add Miles to your Home Screen and open it from
+                    there — Apple only allows notifications for the installed app.
+                  </p>
+                )}
                 <button
                   type="button"
-                  onClick={() => routeRunner.beginStaged()}
+                  onClick={() => {
+                    if (episodeRef.current) void markEpisodeDriven(episodeRef.current.id);
+                    routeRunner.beginStaged();
+                  }}
                   disabled={startBtn.disabled}
                   aria-label={startBtn.label}
                   className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3.5 text-base font-bold text-cream shadow-md shadow-ink/20 transition hover:bg-sagedeep active:scale-[0.99] disabled:opacity-60"

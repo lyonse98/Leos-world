@@ -1840,6 +1840,23 @@ export interface PlanItem {
   /** False when its plan-time render failed → skip-fallback drops it. */
   ready: boolean;
   /**
+   * Background render (Dec 10, 2026): this tissue piece was
+   * rendered server-side before departure (route-render Edge
+   * Function) and its audio lives at this bucket URL. The
+   * runner's toAudibleItem resolves it ahead of synthesis —
+   * the third audible source beside shelf URL and live synth.
+   * Absent on every piece the server never rendered.
+   */
+  preRenderedUrl?: string;
+  /**
+   * Background render: the server marked this piece failed
+   * after its attempt cap. The runner drops it exactly as a
+   * failed on-device render drops (skip-fallback) — it does
+   * NOT re-synthesize on device, so a server verdict is final
+   * for the episode. Bridge seam fallback still applies.
+   */
+  preRenderFailed?: boolean;
+  /**
    * Planned silence only (Nov 11, 2026): the named seam the
    * composer seated this beat at ('post-climax', 'post-memorial',
    * 'corridor'). The runner files it on the planned_silence

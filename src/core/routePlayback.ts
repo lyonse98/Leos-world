@@ -676,6 +676,18 @@ export interface RouteRunnerDeps {
    */
   synthEarlUrl?: (text: string) => Promise<string>;
   /**
+   * Background render (Dec 10, 2026): when the episode is
+   * rendering server-side and the driver starts before every
+   * piece has landed, the queue asks this dep for a piece's
+   * server URL before synthesizing on device. Resolves the
+   * bucket URL when the piece lands, null on server failure
+   * or timeout — null falls through to the standing synth
+   * seams, so the impatient path is never worse than the
+   * on-device build. Absent dep = no server episode; the
+   * queue behaves exactly as before.
+   */
+  awaitPreRendered?: (itemId: string) => Promise<string | null>;
+  /**
    * Phase-2 Q&A answer generation — the SAME generation path the
    * freeform engine uses (gemini.generateAnswerText), wired by the
    * App ONLY when the declared-mode gate is open. Absent = Q&A is
@@ -1626,6 +1638,10 @@ export class RoutePlanRunner {
     const seamText = neutralSeamTextFor(it.id);
     const seamItem: PlanItem = {
       ...it,
+      // The seam renders fresh on device; the bridge's own
+      // server verdict must not kill its replacement.
+      preRenderedUrl: undefined,
+      preRenderFailed: undefined,
       text: seamText,
       durationSec: spokenSecEstimate(seamText),
       seamFallback: 'seam',
@@ -1646,6 +1662,8 @@ export class RoutePlanRunner {
     }
     const silenceItem: PlanItem = {
       ...it,
+      preRenderedUrl: undefined,
+      preRenderFailed: undefined,
       kind: 'silence',
       text: undefined,
       seam: 'render-fallback',
@@ -1683,8 +1701,15 @@ export class RoutePlanRunner {
     let ok = false;
     if (text) {
       try {
-        const synth = this.deps.synthFinishedUrl ?? this.deps.synthUrl;
-        this.wrapUpAudioUrl = await synth(text);
+        const serverUrl = this.deps.awaitPreRendered
+          ? await this.deps.awaitPreRendered('__wrapup').catch(() => null)
+          : null;
+        if (serverUrl) {
+          this.wrapUpAudioUrl = serverUrl;
+        } else {
+          const synth = this.deps.synthFinishedUrl ?? this.deps.synthUrl;
+          this.wrapUpAudioUrl = await synth(text);
+        }
         ok = true;
       } catch {
         ok = false;
@@ -3580,11 +3605,33 @@ export class RoutePlanRunner {
       // ever composed from a read of the shelf file, so this
       // is a defensive fence, not an expected path.)
       if (it.duoPart?.part === 2) return null;
+      // Background render: a story with no shelf audio whose
+      // text the server rendered ahead of departure.
+      if (it.preRenderedUrl) {
+        return {
+          id,
+          kind: 'story',
+          label: it.label,
+          source: { kind: 'url', url: it.preRenderedUrl },
+          durationSec: it.durationSec,
+          attempts: 0,
+          settled: false,
+          onSettle,
+          subject: unit.placeName,
+          angleOf: unit.angle,
+          anchor: { lat: unit.lat, lng: unit.lng },
+          text: unit.storyText,
+        };
+      }
+      if (it.preRenderFailed) return null;
       // No bucket audio (should not happen for library rows):
       // fall back to synthesising the stored text, if any.
       if (!unit.storyText) return null;
       try {
-        const synth = await this.deps.synthUrl(unit.storyText);
+        const serverUrl = this.deps.awaitPreRendered
+          ? await this.deps.awaitPreRendered(it.id).catch(() => null)
+          : null;
+        const synth = serverUrl ?? (await this.deps.synthUrl(unit.storyText));
         return {
           id,
           kind: 'story',
@@ -3608,6 +3655,27 @@ export class RoutePlanRunner {
     // Duo items (Slice 9) take the Earl seam instead — and with
     // no Earl seam wired they drop: Earl never sounds in Miles'
     // voice, and Miles never reads Earl's lines (§Q.6 fence).
+    // Background render (Dec 10, 2026): the piece arrived
+    // rendered from the server — resolve it directly, no
+    // synthesis, whatever chair speaks it. A server-failed
+    // piece drops here (the bridge seam fallback in
+    // runEntryTask still rescues bridges).
+    if (it.preRenderedUrl) {
+      return {
+        id,
+        kind: it.kind === 'bridge' ? 'bridge' : 'commentary',
+        label: it.label,
+        source: { kind: 'url', url: it.preRenderedUrl },
+        durationSec: it.durationSec,
+        attempts: 0,
+        settled: false,
+        onSettle,
+      };
+    }
+    if (it.preRenderFailed) {
+      if (it.duo) this.duoRenderErrorById.set(it.id, 'server render failed (attempt cap)');
+      return null;
+    }
     if (!it.text) {
       // A duo line with no text fails as surely as a rejected
       // render — record why (Nov 24, 2026: every failure path
@@ -3617,6 +3685,23 @@ export class RoutePlanRunner {
       return null;
     }
     try {
+      // Impatient path: the server may still land this piece
+      // before the queue would finish synthesizing it here.
+      const serverUrl = this.deps.awaitPreRendered
+        ? await this.deps.awaitPreRendered(it.id).catch(() => null)
+        : null;
+      if (serverUrl) {
+        return {
+          id,
+          kind: it.kind === 'bridge' ? 'bridge' : 'commentary',
+          label: it.label,
+          source: { kind: 'url', url: serverUrl },
+          durationSec: it.durationSec,
+          attempts: 0,
+          settled: false,
+          onSettle,
+        };
+      }
       const synthFn = it.duo ? this.deps.synthEarlUrl : this.deps.synthUrl;
       if (!synthFn) {
         if (it.duo) {
