@@ -418,6 +418,18 @@ const REGISTRY_NAMES: ReadonlySet<string> = new Set(
   (registryData as { name: string }[]).map(r => normalizeRegistryName(r.name)),
 );
 
+/**
+ * Short-cut suffix (Nov 12, 2026) — declared HERE, above every
+ * top-level initializer that can reach it: STRONGER_TAGGED_KEYS
+ * below runs at module load and calls baseAngleOf(), which reads
+ * this const. When the declaration sat further down the file
+ * (beside isShortCutAngle), that first call hit the const's
+ * temporal dead zone and threw during module evaluation —
+ * React never mounted and the Dec 9, 2026 publish white-screened
+ * for every opener. Function declarations hoist; consts do not.
+ */
+const SHORT_CUT_SUFFIX = ' (short cut)';
+
 /** The stronger angle classes (Dec 8, 2026): a subject carrying one is never register-class. */
 const STRONGER_ANGLES: ReadonlySet<string> = new Set([
   'landmark_people',
@@ -514,9 +526,9 @@ function isWovenTwinAngle(angle: string): boolean {
  * sets the cut") — but a twin row is never picked AS an
  * angle by the rotation (the two lengths are one story, so
  * the rotation deals them together; see onStorySettle).
+ * (SHORT_CUT_SUFFIX itself is declared above STRONGER_ANGLES —
+ * see the TDZ note there.)
  */
-const SHORT_CUT_SUFFIX = ' (short cut)';
-
 function isShortCutAngle(angle: string): boolean {
   return angle.endsWith(SHORT_CUT_SUFFIX);
 }
