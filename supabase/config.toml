@@ -1,0 +1,4 @@
+# Server functions for the shared Leo/Miles Supabase project.
+# route-render authenticates by app access code + anon key, not user JWT.
+[functions.route-render]
+verify_jwt = false
