@@ -16,16 +16,14 @@
 
 ## Decisions, constraints & rationale
 
-- `route-render` must be deployed exactly as written — its code is treated as immutable; a byte-for-byte backup verification habit was established for it.
-- JWT verification for `route-render` is intentionally **disabled**; configured via a newly created `supabase/config.toml` with a `route-render` entry (JWT off).
-- `supabase/config.toml` did not exist before this turn; it was created by us. A placeholder project id was present in an earlier config attempt and was reduced to a minimal config with just the function entry — unknown whether that affected deploy behavior.
-- Bolt deploy tool bug encountered: it returned "No Edge Functions changed since the last deploy" while listing showed zero deployed functions and the live endpoint returned "Requested function was not found." Attempts were blocked after five tries per message; the limit resets each message.
-- Bolt's documented workaround for this failure: add a short comment at the top of the function file to force re-detection. This was **not** applied because the user forbade modifying the function code — awaiting user approval for that trade-off.
-- Deploy state verification pattern: check listing via tool, then probe the live function endpoint (not-found response confirms non-deployment).
+- `route-render` is now **deployed and live** (status ACTIVE, JWT verification off). It was deployed as written, with a single approved marker comment line added at the top to force the deploy tool's re-detection.
+- JWT verification intentionally disabled via `supabase/config.toml` entry (created by us; earlier placeholder project id was removed and reduced to a minimal function-only config).
+- Bolt deploy tool bug (documented): it reported "No Edge Functions changed since the last deploy" despite zero deployed functions; the top-of-file comment workaround resolved it.
+- Deploy state verification pattern: check function listing via tool, then probe the live endpoint ("Unknown action" response to a blank call confirms the function itself is handling requests).
+- The function reads a `GEMINI_API_KEY` secret for rendering, configured via the database panel's Secrets page.
 
 ## Open questions & assumptions
 
-- Unresolved: `route-render` is still **not deployed**. User must follow up with either a plain retry ("Deploy the server functions") or approval for Bolt's comment-marker workaround.
-- Assumption: the deploy tool's "nothing changed" response is a state-tracking bug (docs corroborate), not a genuine deployment.
-- Unknown: whether the placeholder project id in `supabase/config.toml` (now removed/simplified) was contributing to the deploy tool's confusion.
-- Verification method after a successful deploy: database panel → Server Functions → `route-render` with deployment count ≥ 1.
+- `GEMINI_API_KEY` secret not yet set — needed before testing real rendering.
+- Unknown (now moot for deploys): whether the earlier placeholder project id in `supabase/config.toml` contributed to the tool bug.
+- Deploy-time state-tracking bug in Bolt's tool is assumed fixed by the comment workaround; if it recurs, re-apply a comment-marker change and retry.

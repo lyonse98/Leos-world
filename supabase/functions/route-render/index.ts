@@ -1,3 +1,4 @@
+// Deploy marker: 2026-12-11 (JWT verification off)
 /* route-render — Miles route mode background render (Dec 10, 2026).
  *
  * Erik's ask: route mode renders in the background and never
