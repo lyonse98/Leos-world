@@ -440,28 +440,40 @@ export function makeWorld(Tour, opts = {}) {
     libraryRows.set(`${row.place_key}|${row.angle}`, row);
   }
 
-  const fillerRows = (opts.fillers ?? []).map(title => ({
-    place_key: placeKeyOf(title),
-    place_name: title,
-    angle: 'filler',
-    story_text: '',
-    audio_path: `fillers/audio/${placeKeyOf(title).replace(/[^a-z0-9]+/g, '-')}.wav`,
-    lat: 0,
-    lng: 0,
-  }));
+  // An entry may be { title, text } to set the row's body
+  // (Dec 10, 2026 — the filler length cap judges sounded
+  // seconds from the text, so a fixture must be able to
+  // give a segment its field length).
+  const fillerRows = (opts.fillers ?? []).map(entry => {
+    const title = typeof entry === 'string' ? entry : entry.title;
+    return {
+      place_key: placeKeyOf(title),
+      place_name: title,
+      angle: 'filler',
+      story_text: (typeof entry === 'string' ? undefined : entry.text) ?? '',
+      audio_path: `fillers/audio/${placeKeyOf(title).replace(/[^a-z0-9]+/g, '-')}.wav`,
+      lat: 0,
+      lng: 0,
+    };
+  });
 
   // Hosted tier fixtures (Nov 2): filler_hosted rows, ~270 words
   // of text each (the real batch's median) so the lane's duration
   // estimate lands in the ~2-minute band.
-  const hostedRows = (opts.hostedFillers ?? []).map(title => ({
-    place_key: placeKeyOf(title),
-    place_name: title,
-    angle: 'filler_hosted',
-    story_text: `The hosted segment about ${title}, told as one flowing piece. `.repeat(24),
-    audio_path: `fillers/hosted/${placeKeyOf(title).replace(/[^a-z0-9]+/g, '-')}.wav`,
-    lat: 0,
-    lng: 0,
-  }));
+  const hostedRows = (opts.hostedFillers ?? []).map(entry => {
+    const title = typeof entry === 'string' ? entry : entry.title;
+    return {
+      place_key: placeKeyOf(title),
+      place_name: title,
+      angle: 'filler_hosted',
+      story_text:
+        (typeof entry === 'string' ? undefined : entry.text) ??
+        `The hosted segment about ${title}, told as one flowing piece. `.repeat(24),
+      audio_path: `fillers/hosted/${placeKeyOf(title).replace(/[^a-z0-9]+/g, '-')}.wav`,
+      lat: 0,
+      lng: 0,
+    };
+  });
 
   const seams = {
     fetchLibraryIndex: async () => libraryIndex,
@@ -551,7 +563,17 @@ export function makeWorld(Tour, opts = {}) {
       world.eventCandidateCalls.push({ anchors, opts });
       return world.eventCandidates;
     },
-    reverseArea: async () => world.area,
+    // opts.areaSequence (Dec 10, 2026): successive resolutions
+    // in order, the last repeating — the city-grain first fix
+    // that sharpens into a neighbourhood on retry.
+    reverseArea: async () => {
+      if (opts.areaSequence?.length) {
+        const next = opts.areaSequence[Math.min(world.areaCalls ?? 0, opts.areaSequence.length - 1)];
+        world.areaCalls = (world.areaCalls ?? 0) + 1;
+        return next;
+      }
+      return world.area;
+    },
     buildFactPack: async (candidate, area) => ({
       name: candidate.name,
       lat: candidate.lat,

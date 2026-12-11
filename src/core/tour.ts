@@ -58,7 +58,7 @@ import {
 } from './taleLockout';
 import { memorialFor } from '../data/routeMemorial';
 import { dateFor } from '../data/storyDates';
-import { dayBankFor, dayBankFrameText, monthDayOf, tellingCarriesDate } from './onThisDay';
+import { dayBankFor, dayBankFrameText, monthDayOf } from './onThisDay';
 import { daypartWordForHour, microHelloText } from './microHello';
 import registryData from '../data/sd-historic-registry.json';
 import { partnerApprovedAngleFor } from '../data/partners';
@@ -621,6 +621,33 @@ const PARENT_DWELL_MS = 75_000;
 const HOSTED_PIN_TARGET = 14;
 const HOSTED_TOPUP_BELOW = 6;
 /**
+ * Filler length cap (Dec 10, 2026 — Erik's ruling from that
+ * evening's drive): a silence-filler seat may not take more
+ * than ~3 minutes of sounded audio. That night one day-bank
+ * telling sounded 352 s — four-fifths of a 14-minute hop —
+ * while corridor and landmark lanes never sounded at all.
+ * Erik: over five minutes felt long; three minutes is where
+ * it starts to feel long and roadside material gets missed.
+ * The cap binds the filler seats only (day bank, hosted,
+ * legacy); welcome, corridor, and landmark seats are
+ * untouched. A bank entry over the cap yields to the day's
+ * next entry, and if nothing fits the seat passes to the
+ * generic tiers — the entry stays unspent, exactly like an
+ * unpinned or fenced one. The measure is estimated SOUNDED
+ * seconds from the row's text at the shelf voice's measured
+ * rate (the Dec 10 telling: 5,842 chars in 352.4 s ≈ 16.5
+ * chars/s), not estimateSpeechDurationS — that estimate is
+ * deliberately conservative (13 chars/s, capped at 300) and
+ * still prices queue wait exactly as before; the cap is a
+ * felt-length rule, so it reads felt length.
+ */
+export const FILLER_CAP_S = 180;
+const FILLER_SOUNDED_CHARS_PER_S = 16.5;
+/** Estimated sounded seconds for a filler row's text (the cap's measure). */
+export function fillerSoundedSec(text: string): number {
+  return text.length / FILLER_SOUNDED_CHARS_PER_S;
+}
+/**
  * Fit check (Nov 1): the duration estimate for a story that does
  * not exist yet. Live tellings run in the 2–3 minute band (the
  * interim length ceilings), so the floor is the band's short
@@ -688,6 +715,68 @@ export const WELCOME_REACH_CEILING_M = 1500;
  * Erik's Nov 20 law is untouched there.
  */
 const WELCOME_FOOTPRINT_RADIUS_M = 1200;
+/**
+ * Shelf-anchored area resolution (Dec 10, 2026 — Erik's
+ * evening drive): the opening resolved to "San Diego" at
+ * city grain from his University City apartment, so no UC
+ * welcome fitted and only the micro-hello fired. Root
+ * cause, verified against the geocoder: reverseArea's
+ * neighbourhood comes from Nominatim's address fields, and
+ * whether suburb/neighbourhood is present depends on the
+ * nearest mapped OSM feature — points inside University
+ * City itself (Genesee Ave, 32.845,-117.200) return road +
+ * city only, while a few hundred metres away the same
+ * query returns suburb "University City". Prior drives
+ * resolved UC because the first fix landed on a
+ * suburb-tagged feature; tonight it did not. Two cures,
+ * in order: (1) a city-grain opening resolution re-resolves
+ * as fixes sharpen (bounded retries inside the opener's
+ * span) before the floor is handed a city name; (2) if the
+ * geocoder stays silent, the shelf's own neighbourhood
+ * intro pins answer — the nearest intro place inside the
+ * footprint radius, and only when it is unambiguously
+ * nearest (the next intro pin at least
+ * SHELF_AREA_MARGIN_M farther), so a boundary start is
+ * never welcomed into the wrong neighbourhood on pin
+ * arithmetic. The margin is what keeps southern University
+ * City (Clairemont's pin 1.17 km, UC's 1.76 km) honest:
+ * ambiguous ground keeps the city hello rather than
+ * guessing. The same fallback answers mid-tour when the
+ * geocoder goes silent inside a shelf neighbourhood.
+ */
+const SHELF_AREA_RADIUS_M = WELCOME_FOOTPRINT_RADIUS_M;
+const SHELF_AREA_MARGIN_M = 600;
+const OPENING_AREA_RETRIES = 4;
+const OPENING_AREA_RETRY_MS = 4_000;
+
+/**
+ * The shelf neighbourhood this point stands in, by intro
+ * pins alone — or null when no intro pin is inside the
+ * footprint radius or the nearest is not unambiguously
+ * nearest (see SHELF_AREA_RADIUS_M's note). Pure over the
+ * library index so the bench can pin the geometry.
+ */
+export function shelfNeighborhoodNear(
+  index: readonly backend.LibraryIndexEntry[],
+  lat: number,
+  lng: number,
+): string | null {
+  const nearestByPlace = new Map<string, { name: string; distM: number }>();
+  for (const e of index) {
+    if (!INTRO_ANGLES.has(e.angle)) continue;
+    const distM = calculateDistance(lat, lng, e.lat, e.lng);
+    const held = nearestByPlace.get(e.place_key);
+    if (!held || distM < held.distM) {
+      nearestByPlace.set(e.place_key, { name: e.place_name, distM });
+    }
+  }
+  const ranked = [...nearestByPlace.values()].sort((a, b) => a.distM - b.distM);
+  const best = ranked[0];
+  if (!best || best.distM > SHELF_AREA_RADIUS_M) return null;
+  const second = ranked[1];
+  if (second && second.distM - best.distM < SHELF_AREA_MARGIN_M) return null;
+  return best.name;
+}
 /**
  * Welcome judge speed floor for a tour whose first welcome
  * has not yet sounded (Nov 28, 2026): the reach test prices a
@@ -790,6 +879,15 @@ interface FillerEntry {
   audioPath: string;
   /** Hosted segments only: duration estimated from the row's text. */
   durationSec?: number;
+  /**
+   * Estimated sounded seconds (fillerSoundedSec over the
+   * row's text) — the FILLER_CAP_S measure, judged at load.
+   * Absent only when the row carried no text; the seat then
+   * reads the entry as fitting (no evidence of length is
+   * not evidence of excess — the pools' rows all carry text
+   * in production).
+   */
+  capSec?: number;
 }
 
 /** A day-bank filler entry (Dec 6, 2026): a FillerEntry with its telling's angle — the bank's spent discipline is per telling, not per place. */
@@ -797,19 +895,14 @@ interface DayBankFillerEntry extends FillerEntry {
   angle: string;
   /**
    * The composed On This Day frame for this telling (Dec 8,
-   * 2026): one sentence from registry data, spoken ahead of
-   * the telling when it seats — or null when no honest frame
-   * exists. Computed at load (dayBankFrameText).
+   * 2026; form ruled Dec 10, 2026): registry data only,
+   * spoken ahead of the telling when it seats, always
+   * opening by naming the beat and the subjects ("On this
+   * day in {year} — the story of {place}."). Computed at
+   * load (dayBankFrameText); never null, so a bank serve is
+   * never anonymous (the bank-framing cure).
    */
-  frameText: string | null;
-  /**
-   * True when the telling's own text speaks its date
-   * (tellingCarriesDate): such a telling delivers itself as
-   * the date beat and may seat without a composed frame. A
-   * telling with neither a frame nor its own date NEVER
-   * seats as bank filler (the bank-framing cure).
-   */
-  textCarriesDate: boolean;
+  frameText: string;
   /**
    * The row's verbatim text and its own ground (Dec 8, 2026 —
    * the bank heard fix): retained so a sounded bank settle can
@@ -2691,9 +2784,33 @@ export class Tour {
     // The entry fix (Nov 7): the start area is resolved AT this
     // position — the welcome's telemetry pairs it (entry_lat /
     // entry_lng) with the generation-time anchor.
-    const entryFix = this.position;
-    const area = await this.seams.reverseArea(entryFix.lat, entryFix.lng);
+    let entryFix = this.position;
+    let area = await this.seams.reverseArea(entryFix.lat, entryFix.lng);
     if (this.phase !== 'active') return;
+    // City-grain re-resolution (Dec 10, 2026): a first fix
+    // whose nearest mapped feature carries no suburb tag
+    // resolves to the city alone, and the floor is handed a
+    // name with no shelf behind it (the Dec 10 UC opening).
+    // Before accepting city grain, re-resolve as fixes
+    // sharpen — bounded retries inside the opener's span,
+    // each at the latest position — then let the shelf's
+    // own intro pins answer (shelfNeighborhoodNear). Only a
+    // start that stays city-grain through both keeps the
+    // city name.
+    for (let retry = 0; !area.neighborhood && retry < OPENING_AREA_RETRIES; retry++) {
+      await new Promise<void>(resolve => {
+        this.clock.setTimeout(resolve, OPENING_AREA_RETRY_MS);
+      });
+      if (this.phase !== 'active') return;
+      if (!this.position) break;
+      entryFix = this.position;
+      area = await this.seams.reverseArea(entryFix.lat, entryFix.lng);
+      if (this.phase !== 'active') return;
+    }
+    if (!area.neighborhood) {
+      const shelfName = shelfNeighborhoodNear(this.libraryIndex, entryFix.lat, entryFix.lng);
+      if (shelfName) area = { ...area, neighborhood: shelfName };
+    }
     this.area = area;
     const name = area.neighborhood ?? area.city ?? 'this neighborhood';
     this.welcomeState = 'warming';
@@ -3540,7 +3657,15 @@ export class Tour {
       return;
     }
     this.areaResolvedAt = pos;
-    const area = await this.seams.reverseArea(pos.lat, pos.lng);
+    let area = await this.seams.reverseArea(pos.lat, pos.lng);
+    // Shelf-anchored fallback (Dec 10, 2026): the geocoder
+    // silent at neighbourhood grain inside a shelf
+    // neighbourhood — its intro pins answer, under the same
+    // strict geometry as the opening's (shelfNeighborhoodNear).
+    if (!area.neighborhood) {
+      const shelfName = shelfNeighborhoodNear(this.libraryIndex, pos.lat, pos.lng);
+      if (shelfName) area = { ...area, neighborhood: shelfName };
+    }
     const previous = this.area.neighborhood;
     this.area = area;
     const name = area.neighborhood;
@@ -8350,6 +8475,7 @@ export class Tour {
       placeKey: r.place_key,
       title: r.place_name,
       audioPath: r.audio_path,
+      capSec: r.story_text ? fillerSoundedSec(r.story_text) : undefined,
     }));
     // Pin the whole pool + bridges into the on-device cache (F4).
     await Promise.all([
@@ -8379,6 +8505,7 @@ export class Tour {
         title: r.place_name,
         audioPath: r.audio_path,
         durationSec: r.story_text ? estimateSpeechDurationS(r.story_text) : 120,
+        capSec: r.story_text ? fillerSoundedSec(r.story_text) : undefined,
       }));
       for (let i = order.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -8415,13 +8542,13 @@ export class Tour {
           title: row.place_name,
           audioPath: row.audio_path,
           durationSec: row.story_text ? estimateSpeechDurationS(row.story_text) : 120,
-          // The bank's voice (Dec 8, 2026): the composed
-          // frame and the telling's own date-carrying, both
-          // judged at load from registry data + the row's
-          // text — the seat (fireFillerPair) reads the pair
-          // and never seats a bank telling anonymously.
+          capSec: row.story_text ? fillerSoundedSec(row.story_text) : undefined,
+          // The bank's voice (Dec 8, 2026; form ruled Dec 10,
+          // 2026): the composed frame, judged at load from
+          // registry data — the seat (fireFillerPair) sounds
+          // it ahead of the telling and never seats a bank
+          // telling anonymously.
           frameText: dayBankFrameText(entry.date, row.place_name),
-          textCarriesDate: tellingCarriesDate(row.story_text ?? '', entry.date),
           storyText: row.story_text ?? '',
           lat: row.lat,
           lng: row.lng,
@@ -8452,9 +8579,12 @@ export class Tour {
     if (this.hostedPinning) return;
     this.hostedPinning = true;
     try {
-      const want = this.hostedOrder.filter(
-        f => !this.fillerSpent.has(f.placeKey) && !this.hostedPinned.has(f.audioPath),
-      );
+      // Within-cap segments pin first (Dec 10, 2026): the
+      // working set must not fill with segments the cap will
+      // refuse at the seat while fittable ones sit unpinned.
+      const want = this.hostedOrder
+        .filter(f => !this.fillerSpent.has(f.placeKey) && !this.hostedPinned.has(f.audioPath))
+        .sort((a, b) => Number((b.capSec ?? 0) <= FILLER_CAP_S) - Number((a.capSec ?? 0) <= FILLER_CAP_S));
       const batch = want.slice(0, Math.max(0, HOSTED_PIN_TARGET - this.readyHosted().length));
       await Promise.all(
         batch.map(async f => {
@@ -8676,30 +8806,31 @@ export class Tour {
             // The bank's seat discipline (Dec 8, 2026 — the
             // drive-fixes build): the seat is ARMED only after
             // the opening welcome / local opener has sounded
-            // (bankSeatArmed), and a bank telling seats only
-            // when it will be DELIVERED as the date beat —
-            // framed by the composed registry frame, or by
-            // its own text carrying the date. A telling with
-            // neither does not seat as silent filler (the
-            // bank-framing cure): it simply falls through to
-            // the generic tiers and stays armed for a fire
-            // where it can be framed (frames are load-time
-            // facts, so in practice it stands down for the
-            // day — the honest outcome the ruling names).
+            // (bankSeatArmed), and the telling is always
+            // DELIVERED as the date beat — the composed frame
+            // sounds ahead of it (Dec 10, 2026 form), so no
+            // bank serve is anonymous. The length cap (Dec
+            // 10, 2026) binds here too: an entry over
+            // FILLER_CAP_S yields to the day's next entry,
+            // and if nothing fits the seat passes to the
+            // generic tiers, the entry unspent.
             this.bankSeatArmed &&
-            (f.frameText !== null || f.textCarriesDate),
+            (f.capSec ?? 0) <= FILLER_CAP_S,
         );
         if (bank && !this.groundDateServedToday) {
-          // The composed frame sounds FIRST (Dec 8, 2026): a
-          // one-sentence synth line from registry data, ahead
-          // of the telling, so the serve is delivered as the
-          // On This Day beat it is. A telling whose own text
-          // carries its date needs no frame — its words are
-          // the delivery. The frame's settle is its own
-          // record only; the pair's bookkeeping (spend,
-          // re-arm) stays on the telling's settle, exactly
-          // as a frameless fire.
-          if (bank.frameText) {
+          // The composed frame sounds FIRST (Dec 8, 2026;
+          // form ruled Dec 10, 2026): a synth line from
+          // registry data opening "On this day in {year} —
+          // the story of {place}.", ahead of the telling, so
+          // the serve is contextualized as the On This Day
+          // beat before a word of the telling sounds —
+          // whether or not the telling's own text carries
+          // its date (buried mid-text, it identifies nothing
+          // in the opening minute: the Dec 10 field case).
+          // The frame's settle is its own record only; the
+          // pair's bookkeeping (spend, re-arm) stays on the
+          // telling's settle.
+          {
             const frameItem = this.makeItem({
               kind: 'filler',
               label: `${bank.title} — on this day`,
@@ -8774,7 +8905,11 @@ export class Tour {
           return;
         }
         const hosted = this.readyHosted().find(
-          f => !rowFencedByGeoFence(f.placeKey, 'filler_hosted', verdict),
+          f =>
+            !rowFencedByGeoFence(f.placeKey, 'filler_hosted', verdict) &&
+            // The length cap (Dec 10, 2026) binds every
+            // filler tier alike.
+            (f.capSec ?? 0) <= FILLER_CAP_S,
         );
         if (hosted) {
           const hostedItem = this.makeItem({
@@ -8821,7 +8956,13 @@ export class Tour {
       const region: FillerRegion | null = this.position
         ? resolveFillerRegion(this.position.lat, this.position.lng)
         : null;
-      const ordered = orderFillersForRegion(servableUnspent, region, f =>
+      // The length cap (Dec 10, 2026): over-cap legacy
+      // segments do not seat; if nothing fits, the seat
+      // passes and the lane stays armed (not exhaustion —
+      // the entries remain unspent).
+      const fittable = servableUnspent.filter(f => (f.capSec ?? 0) <= FILLER_CAP_S);
+      if (fittable.length === 0) return;
+      const ordered = orderFillersForRegion(fittable, region, f =>
         fillerTagsForTitle(f.title),
       );
       const filler = ordered[0];

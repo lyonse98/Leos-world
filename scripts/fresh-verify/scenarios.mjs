@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -15065,16 +15065,23 @@ export async function runScenarios(Tour, extras) {
       onThisDay.dayBankFrameText(ourLady.date, 'Our Lady of Angels Rectory') ===
         'On this day in 1907 — the story of Our Lady of Angels Rectory.',
       onThisDay.dayBankFrameText(ourLady.date, 'Our Lady of Angels Rectory'));
-    check('the short clean label serves verbatim as the frame',
-      onThisDay.dayBankFrameText(hatfield.date, 'Charles Hatfield') === hatfield.date.label,
+    // Dec 10, 2026 amendment (Erik's ruling that evening):
+    // the label-verbatim frame failed in the field — a
+    // pronoun-led label led the serve with no "on this day"
+    // and no names. The frame now always opens naming the
+    // beat and the subjects; a clean label follows.
+    check('the short clean label follows the named lead (Dec 10 form)',
+      onThisDay.dayBankFrameText(hatfield.date, 'Charles Hatfield') ===
+        'On this day in 1915 — the story of Charles Hatfield. The council received Hatfield\'s letter.',
       onThisDay.dayBankFrameText(hatfield.date, 'Charles Hatfield'));
     check('a label carrying desk apparatus never speaks as the frame',
       onThisDay.dayBankFrameText(
         { month: 5, day: 10, year: 2026, label: 'This article is partly an obituary: on May 10, 2026, after thirty-eight years, it closed.' },
         'Adalbertos',
       ) === 'On this day in 2026 — the story of Adalbertos.');
-    check('no year in the registry → no frame can be composed (the cure’s skip case)',
-      onThisDay.dayBankFrameText({ month: 1, day: 1, year: 0, label: 'Something happened once.' }, 'Nowhere') === null);
+    check('no year in the registry → the lead stands without it, never anonymous (Dec 10 form)',
+      onThisDay.dayBankFrameText({ month: 1, day: 1, year: 0, label: 'Something happened once.' }, 'Nowhere') ===
+        'On this day — the story of Nowhere.');
   }
 
   suite('DF-8f0 forward bearing: opposition is judged over a span, not a leg');
@@ -15618,5 +15625,217 @@ export async function runScenarios(Tour, extras) {
       (await runBankDecayWorld(46)) === true);
     check('a bank hearing 44 days old still blocks — the telling does not seat',
       (await runBankDecayWorld(44)) === false);
+  }
+
+  // ---------------------------------------------------------- DF-10 — Dec 10, 2026 evening drive fixes
+  // Erik's rulings from that night's diagnostic: (a) the On
+  // This Day frame contextualizes FIRST — "On this day in
+  // {year} — the story of {place}." — naming its subjects
+  // before the telling (the field frame was the bare label
+  // "Their divorce was finalised on December 10, 1927.");
+  // (b) a filler seat caps at ~180 sounded seconds (the
+  // field bank telling sounded 352 s, four-fifths of the
+  // drive); (c) a city-grain opening resolution re-resolves
+  // as fixes sharpen, then the shelf's intro pins answer —
+  // the UC apartment opening resolved to "San Diego" and
+  // only the micro-hello fired.
+
+  suite('DF-10a the frame names the beat and the subjects first');
+  {
+    const dec10 = dayBankOn(12, 10);
+    check('the Dec 10 bank is the field entry (Earl Spencer and Wallis, sole entry)',
+      dec10.length === 1 && dec10[0].id === 'earl spencer and wallis|landmark_people',
+      JSON.stringify(dec10.map(e => e.id)));
+    check('the field frame now opens with the beat and the names, label following on its antecedent',
+      onThisDay.dayBankFrameText(dec10[0].date, 'Earl Spencer and Wallis') ===
+        'On this day in 1927 — the story of Earl Spencer and Wallis. Their divorce was finalised on December 10, 1927.',
+      onThisDay.dayBankFrameText(dec10[0].date, 'Earl Spencer and Wallis'));
+    const jan4 = dayBankOn(1, 4)[0];
+    check('a pronoun-led label ("He died…") stands on the named lead, never alone',
+      onThisDay.dayBankFrameText(jan4.date, 'Richard Alf').startsWith(
+        'On this day in 2012 — the story of Richard Alf. He died'),
+      onThisDay.dayBankFrameText(jan4.date, 'Richard Alf'));
+    let swept = 0;
+    let malformed = 0;
+    for (const entries of Object.values(DAY_BANK)) {
+      for (const e of entries) {
+        swept += 1;
+        const frame = onThisDay.dayBankFrameText(e.date, 'The Place');
+        if (!frame.startsWith('On this day') || !frame.includes(' — the story of The Place.')) {
+          malformed += 1;
+        }
+      }
+    }
+    check('every bank entry in the registry frames in the named form (whole-bank sweep)',
+      swept === 464 && malformed === 0, `swept=${swept} malformed=${malformed}`);
+  }
+
+  suite('DF-10b the filler cap: ~180 sounded seconds, seat passes rather than seating long');
+  {
+    check('the cap stands at Erik’s three minutes', FILLER_CAP_S === 180);
+    check('the field telling (5,842 chars) measures far over the cap',
+      fillerSoundedSec('x'.repeat(5842)) > 300, String(fillerSoundedSec('x'.repeat(5842))));
+    check('the measure is sounded seconds at the shelf voice’s rate (2,970 chars = 180 s)',
+      Math.abs(fillerSoundedSec('x'.repeat(2970)) - 180) < 0.01);
+    const LONG_TEXT = 'A very long telling that runs and runs past three minutes of road. '.repeat(60); // ≈4,080 chars ≈247 s sounded
+    const capWorld = (wonderlandText, parkerText, extra = {}) => {
+      resetLocalStorage();
+      return makeWorld(Tour, {
+        candidates: [],
+        fillers: ['San Diego Weather Patterns'],
+        library: [
+          { name: 'Wonderland Park', angles: ['landmark_origin'], text: wonderlandText },
+          { name: 'Francis W Parker School', angles: ['landmark_origin'], text: parkerText },
+        ],
+        ...extra,
+      });
+    };
+    // Rank 1 over the cap → the day's second entry seats.
+    {
+      const world = capWorld(LONG_TEXT, undefined);
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const { tour } = await healthyOpening(world, audio);
+      await world.clock.advance(90_000);
+      const bank = bankEvents(world).filter(e => e.payload.matched === 'day-bank');
+      check('an over-cap first bank entry yields to the day’s second entry',
+        bank.length === 1 && bank[0].payload.title === 'Francis W Parker School',
+        JSON.stringify(bankEvents(world).map(e => e.payload)));
+      tour.endTour();
+    }
+    // Both bank entries over the cap → the seat passes to
+    // the generic tiers; an over-cap hosted segment is
+    // refused the same way and the legacy pair serves.
+    {
+      const world = capWorld(LONG_TEXT, LONG_TEXT, {
+        hostedFillers: [{ title: 'Endless Hosted Segment', text: LONG_TEXT }],
+      });
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const { tour } = await healthyOpening(world, audio);
+      await world.clock.advance(150_000);
+      check('both bank entries over the cap: no bank telling seats',
+        bankEvents(world).length === 0,
+        JSON.stringify(bankEvents(world).map(e => e.payload)));
+      check('an over-cap hosted segment does not seat either',
+        !world.eventsOf('filler_played').some(e => e.payload.matched === 'hosted'),
+        JSON.stringify(world.eventsOf('filler_played').map(e => e.payload)));
+      check('the legacy pair serves in their place (the seat passed, silence did not win)',
+        world.eventsOf('filler_played').some(e => e.payload.title === 'San Diego Weather Patterns'),
+        JSON.stringify(world.eventsOf('filler_played').map(e => e.payload)));
+      tour.endTour();
+    }
+    // Legacy over the cap, nothing else fittable: the seat
+    // passes and the lane stays armed — no long filler.
+    {
+      const world = capWorld(LONG_TEXT, LONG_TEXT, {
+        fillers: [{ title: 'Endless Legacy Filler', text: LONG_TEXT }],
+      });
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const { tour } = await healthyOpening(world, audio);
+      await world.clock.advance(150_000);
+      check('an over-cap legacy filler does not seat (no filler sounds at all)',
+        world.eventsOf('filler_played').length === 0,
+        JSON.stringify(world.eventsOf('filler_played').map(e => e.payload)));
+      tour.endTour();
+    }
+  }
+
+  suite('DF-10c opening resolution: city grain re-resolves, then the shelf pins answer');
+  {
+    // The geometry, pure: real pins (UC / Clairemont / Bay Ho).
+    const pin = (name, lat, lng) => ({
+      place_key: name.toLowerCase(), place_name: name, angle: 'neighborhood_intro', lat, lng,
+    });
+    const pins = [
+      pin('University City', 32.855, -117.215),
+      pin('Clairemont', 32.835, -117.205),
+      pin('Bay Ho', 32.8236, -117.214),
+    ];
+    check('standing at the UC pin resolves University City',
+      shelfNeighborhoodNear(pins, 32.855, -117.215) === 'University City');
+    check('the suburb-less Genesee point (32.845,-117.200) is ambiguous ground — no guess',
+      shelfNeighborhoodNear(pins, 32.845, -117.200) === null,
+      String(shelfNeighborhoodNear(pins, 32.845, -117.200)));
+    check('far from every intro pin resolves nothing',
+      shelfNeighborhoodNear(pins, 32.72, -117.16) === null);
+
+    const liveWelcomeDown = prompt => {
+      if (prompt.includes('NEIGHBORHOOD WELCOME')) throw new Error('live welcome down');
+      return 'A generated story about the road ahead, told with care and local color. '.repeat(3);
+    };
+    const welcomeSounded = (world, subject) =>
+      world.eventsOf('story_playback').some(e => e.payload.subject === subject && e.payload.sounded === true);
+
+    // Re-resolution: first fix city-grain, retry lands UC.
+    {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [],
+        intros: ['University City'],
+        areaSequence: [
+          { neighborhood: null, city: 'San Diego' },
+          { neighborhood: 'University City', city: 'San Diego' },
+        ],
+        genStoryBehavior: liveWelcomeDown,
+      });
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = await startAt(world, audio, UTC, 8);
+      for (let i = 0; i < 30 && !welcomeSounded(world, 'welcome:university city'); i++) {
+        await world.clock.advance(3_000);
+      }
+      check('a city-grain first fix re-resolves — the UC welcome sounds, not the city hello',
+        welcomeSounded(world, 'welcome:university city'),
+        JSON.stringify(world.eventsOf('story_playback').map(e => e.payload)));
+      check('no micro-hello fired for the city name',
+        !world.eventsOf('welcome_floor_served').some(e => e.payload.subject === 'welcome:san diego'),
+        JSON.stringify(world.eventsOf('welcome_floor_served').map(e => e.payload)));
+      tour.endTour();
+    }
+
+    // Shelf fallback: geocoder stays city-grain, the UC
+    // intro pin stands at the start — the shelf names it.
+    {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [],
+        intros: ['University City'],
+        area: { neighborhood: null, city: 'San Diego' },
+        library: [
+          { name: 'University City', angles: ['neighborhood_intro'], lat: UTC.lat, lng: UTC.lng },
+        ],
+        genStoryBehavior: liveWelcomeDown,
+      });
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = await startAt(world, audio, UTC, 8);
+      for (let i = 0; i < 40 && !welcomeSounded(world, 'welcome:university city'); i++) {
+        await world.clock.advance(3_000);
+      }
+      check('geocoder silent at neighbourhood grain: the shelf pin names UC and its welcome sounds',
+        welcomeSounded(world, 'welcome:university city'),
+        JSON.stringify(world.eventsOf('story_playback').map(e => e.payload)));
+      tour.endTour();
+    }
+
+    // Control: city grain, no shelf pin near — the honest
+    // city hello still stands (the Dec 8 floor, unchanged).
+    {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [],
+        area: { neighborhood: null, city: 'San Diego' },
+        genStoryBehavior: liveWelcomeDown,
+      });
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = await startAt(world, audio, UTC, 8);
+      for (let i = 0; i < 40 && !welcomeSounded(world, 'welcome:san diego'); i++) {
+        await world.clock.advance(3_000);
+      }
+      check('control: ambiguous/silent ground keeps the city micro-hello',
+        welcomeSounded(world, 'welcome:san diego') &&
+          world.eventsOf('welcome_floor_served').some(
+            e => e.payload.subject === 'welcome:san diego' && e.payload.form === 'hello',
+          ),
+        JSON.stringify(world.eventsOf('welcome_floor_served').map(e => e.payload)));
+      tour.endTour();
+    }
   }
 }

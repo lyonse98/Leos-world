@@ -428,14 +428,14 @@ export async function fetchHostedFillerRows(): Promise<
   );
 }
 
-/** The filler pool: story_library rows with angle = 'filler' (§8A). */
+/** The filler pool: story_library rows with angle = 'filler' (§8A). story_text rides along so the lane can judge each segment against the filler length cap (Dec 10, 2026), as the hosted pool already does. */
 export async function fetchFillerRows(): Promise<
-  { place_key: string; place_name: string; audio_path: string }[]
+  { place_key: string; place_name: string; audio_path: string; story_text: string }[]
 > {
   if (!BACKEND_CONFIGURED) return [];
   const { data, error } = await db
     .from('story_library')
-    .select('place_key, place_name, audio_path')
+    .select('place_key, place_name, audio_path, story_text')
     .eq('angle', 'filler')
     .not('audio_path', 'is', null)
     .neq('audio_path', '')
@@ -443,9 +443,9 @@ export async function fetchFillerRows(): Promise<
   if (error || !data) return [];
   // STATE FILTER (§13): as the hosted pool above — played
   // lanes fetch audio-state rows only.
-  return (data as { place_key: string; place_name: string; audio_path: string }[]).filter(r =>
-    isAudioPath(r.audio_path),
-  );
+  return (
+    data as { place_key: string; place_name: string; audio_path: string; story_text: string }[]
+  ).filter(r => isAudioPath(r.audio_path));
 }
 
 // ------------------------------------------------------------ shared story cache (tour_stories)

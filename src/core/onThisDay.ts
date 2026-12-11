@@ -240,18 +240,25 @@ export function isDayBankId(id: string, month: number, day: number): boolean {
 //   year)? A telling that does delivers itself as the date
 //   beat and may seat framed by its own words.
 //
-//   dayBankFrameText — the composed frame for a telling
-//   that does not: one sentence, built ONLY from registry
-//   data (the date's year and label, the place's name) —
-//   nothing is invented. The label serves verbatim when it
-//   is itself one clean sentence carrying the year and free
-//   of desk apparatus; otherwise the frame is the year and
-//   the place: "On this day in 1907 — the story of Our Lady
-//   of Angels Rectory." Null when the registry holds no
-//   usable year: no frame can be honestly composed, and the
-//   seat's rule (tour.ts) is that such a telling does not
-//   seat as silent filler either — the cure and the frame
-//   are one law: a bank serve is never anonymous.
+//   dayBankFrameText — the composed frame, built ONLY from
+//   registry data (the date's year and label, the place's
+//   name) — nothing is invented. Erik's Dec 10, 2026 ruling,
+//   from that evening's drive: the frame must contextualize
+//   FIRST that it is an On This Day story, naming its
+//   subjects, before the telling. The Dec 8 label-verbatim
+//   rule failed exactly there — Dec 10's label, "Their
+//   divorce was finalised on December 10, 1927.", led with a
+//   pronoun pointing at nobody and never said "on this
+//   day". The audit behind the ruling: of the bank's 464
+//   entries, 140 labels pass the cleanliness tests and 22 of
+//   those are pronoun-led. So the frame now ALWAYS opens
+//   "On this day in {year} — the story of {place}." and a
+//   clean label follows as the second sentence, its
+//   pronouns now standing on a named antecedent; an unclean
+//   label leaves the lead standing alone. A year-less entry
+//   leads "On this day — the story of {place}." The frame
+//   is therefore never null and a bank serve is never
+//   anonymous — the cure and the frame are one law.
 
 const MONTH_NAMES = [
   'january', 'february', 'march', 'april', 'may', 'june',
@@ -271,23 +278,33 @@ export function tellingCarriesDate(text: string, date: StoryDate): boolean {
 
 const FRAME_APPARATUS = /this article|this telling|the register|registry|designation/i;
 const FRAME_MAX_WORDS = 28;
+/** A label's own leading date stamp ("On January 1, 1915, …") — the lead sentence already spoke the date beat, so the stamp comes off before the label follows it. */
+const FRAME_LABEL_DATE_STAMP =
+  /^on (?:january|february|march|april|may|june|july|august|september|october|november|december) \d{1,2}, \d{4},?\s+/i;
 
 /**
- * The composed one-sentence frame for a bank serve, from
- * registry data only — or null when no honest frame exists.
+ * The composed frame for a bank serve, from registry data
+ * only (Dec 10, 2026 — Erik's ruling): it always opens by
+ * naming the beat and the subjects — "On this day in
+ * {year} — the story of {place}." — and a clean registry
+ * label follows as the second sentence. Never null: a
+ * year-less entry leads without the year rather than
+ * seating anonymously.
  */
-export function dayBankFrameText(date: StoryDate, placeName: string): string | null {
+export function dayBankFrameText(date: StoryDate, placeName: string): string {
+  const lead = date.year
+    ? `On this day in ${date.year} — the story of ${placeName}.`
+    : `On this day — the story of ${placeName}.`;
   const label = (date.label ?? '').trim();
   const sentences = label.split(/(?<=[.!?])\s+/).filter(s => s.length > 0);
-  if (
+  const clean =
     sentences.length === 1 &&
     label.split(/\s+/).length <= FRAME_MAX_WORDS &&
     !!date.year &&
     label.includes(String(date.year)) &&
-    !FRAME_APPARATUS.test(label)
-  ) {
-    return label;
-  }
-  if (date.year) return `On this day in ${date.year} — the story of ${placeName}.`;
-  return null;
+    !FRAME_APPARATUS.test(label);
+  if (!clean) return lead;
+  const rest = label.replace(FRAME_LABEL_DATE_STAMP, '');
+  const second = rest.charAt(0).toUpperCase() + rest.slice(1);
+  return `${lead} ${second}`;
 }

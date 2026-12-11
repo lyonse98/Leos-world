@@ -2,7 +2,7 @@
 // Bundled with esbuild (platform=node) by run.mjs; never shipped.
 export { Tour } from '../../src/core/tour';
 export { collectLibraryIndexPages, LIBRARY_INDEX_PAGE_SIZE, isAudioPath, isAudioStateRow } from '../../src/core/backend';
-export { WELCOME_REACH_CEILING_M, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey } from '../../src/core/tour';
+export { WELCOME_REACH_CEILING_M, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear } from '../../src/core/tour';
 export * as microHello from '../../src/core/microHello';
 export { Player, makePrimeUrl } from '../../src/core/player';
 export {
