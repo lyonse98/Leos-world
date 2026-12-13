@@ -289,6 +289,13 @@ export interface PreviewContext {
    * no protected member: the thread is named, never sold.
    */
   threadSell?: { count: number; firstSubject: string; lastSubject: string };
+  /**
+   * Rider acknowledgment (Dec 13, 2026, ◆7): one spoken line
+   * naming who's in the car, preview only, never per-story.
+   * Authored by riderPresets.riderAckLine; absent/null = the
+   * parity car (solo) — Miles does not announce an empty seat.
+   */
+  riderAck?: string | null;
 }
 
 /**
@@ -437,6 +444,9 @@ export function previewTextFor(ctx: PreviewContext): string {
   } else if (ctx.previouslyHeardSubject) {
     text += ` Last time we came this way, you heard about ${ctx.previouslyHeardSubject} — today, new ground.`;
   }
+  // Rider acknowledgment (◆7): the alliance beat — one line,
+  // last in the preview, naming the car Miles composed for.
+  if (ctx.riderAck) text += ` ${ctx.riderAck}`;
   return spokenFormText(text);
 }
 

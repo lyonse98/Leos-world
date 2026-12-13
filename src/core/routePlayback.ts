@@ -731,6 +731,12 @@ export interface RouteRunnerDeps {
    * future non-localStorage binding has exactly one seam.
    */
   profileStore?: ProfileStore;
+  /**
+   * Rider-preset inference scale (Dec 13, 2026, ◆5): a guest/
+   * kids/family drive teaches the owner's profile at reduced
+   * weight with provenance. Absent = full weight (parity).
+   */
+  inferenceScale?: { scale: number; provenanceSuffix: string };
   /** Best-effort heard recording for a sounded story (App wires backend.recordHeard). */
   onStoryHeard?: (unit: LibraryUnit) => void;
   /**
@@ -3915,6 +3921,8 @@ export class RoutePlanRunner {
               completed: storyOutcome.completed,
               soundedMs: storyOutcome.soundedMs,
               provenance: ROUTE_OUTCOME_PROVENANCE,
+              weightScale: this.deps.inferenceScale?.scale ?? 1,
+              provenanceSuffix: this.deps.inferenceScale?.provenanceSuffix ?? '',
             },
             this.deps.profileStore,
           );

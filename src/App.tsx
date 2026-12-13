@@ -3,7 +3,18 @@ import { Play, Pause, Square, Send, MapPin, MessageCircle, Volume2, Waves, Bookm
 import { Tour, type TourView } from './core/tour';
 import { createBrowserAudio } from './core/player';
 import { isTesterUnlocked, tryTesterUnlock } from './core/accessGate';
-import { matchInputs, observeThreadPick, setSeedState, shouldOfferSeed } from './core/profile';
+import { getProfile, matchInputs, observeThreadPick, setSeedState, shouldOfferSeed } from './core/profile';
+import {
+  defaultRiderPreset,
+  inferenceScaleFor,
+  loadRiderPresets,
+  mergePresetTopics,
+  riderAckLine,
+  riderPresetClass,
+  type RiderPreset,
+  type RiderPresetState,
+} from './core/riderPresets';
+import { RiderChips, RiderPresetEditor } from './riderPresetUi';
 import { SeedCard, YourMilesScreen } from './profileUi';
 import { LookupSeat } from './lookupUi';
 import { usePosition, useWakeLock } from './hooks';
@@ -955,6 +966,23 @@ function MilesApp() {
   // control is the only source — the parse never reads a
   // rating out of prose. Default stays Standard.
   const [routeAudience, setRouteAudience] = useState<RouteAudience>('standard');
+  // Rider presets (Dec 13, 2026, W0+W1): who's in the car for
+  // THIS route build. Chips pre-select from the stored default;
+  // tapping a chip drives the audience select (◆1 — the select
+  // stays visible as the override). Per-build like the audience:
+  // the snapshot at Build tap is what composes.
+  const [riderState, setRiderState] = useState<RiderPresetState>(() => loadRiderPresets());
+  const [riderPresetId, setRiderPresetId] = useState<string>(
+    () => defaultRiderPreset(loadRiderPresets()).id,
+  );
+  const [riderEditorOpen, setRiderEditorOpen] = useState(false);
+  const riderPreset: RiderPreset =
+    riderState.presets.find(p => p.id === riderPresetId) ?? defaultRiderPreset(riderState);
+  const profilePaused = getProfile().paused;
+  const selectRiderPreset = (preset: RiderPreset) => {
+    setRiderPresetId(preset.id);
+    setRouteAudience(preset.audience);
+  };
   const [routeStatus, setRouteStatus] = useState('');
   const [routeBuilding, setRouteBuilding] = useState(false);
   // Change destination (Nov 23, 2026): the destination the
@@ -1859,8 +1887,11 @@ function MilesApp() {
     getDestPlaceKey: () => string | null;
     fileCaptureFailure: (kind: 'plan' | 'outcome') => void;
     narration: NarrationDeps;
+    /** Rider preset snapshot for this build (◆5 inference, stop appetite). */
+    rider?: RiderPreset | null;
   }): RoutePlanRunner => {
     const { sessionId, mode, audience, getDestPlaceKey, fileCaptureFailure, narration } = args;
+    const rider = args.rider ?? null;
     const qaAtBuild = qaGateOpen(ROUTE_MODE_ENABLED, mode);
     const runner = new RoutePlanRunner({
       audio: createBrowserAudio(),
@@ -1895,7 +1926,9 @@ function MilesApp() {
       // the Slice 2 layer's own discovery over the drive's
       // anchors; the shelf-key bonus is left unwired here (the
       // freeform Tour injects its own index on its refreshes).
-      ...(suggestionGateOpen(ROUTE_MODE_ENABLED, mode)
+      // Stop appetite (W0): a 'none' preset surfaces no stop
+      // proposals this build — the supply dep is the gate.
+      ...(suggestionGateOpen(ROUTE_MODE_ENABLED, mode) && rider?.stopAppetite !== 'none'
         ? {
             suggestionCandidates: async (anchors: EventAnchor[]) =>
               discoverEventCandidates(anchors, {
@@ -1941,6 +1974,7 @@ function MilesApp() {
             },
           }
         : {}),
+      inferenceScale: inferenceScaleFor(rider),
       onStoryHeard: unit => {
         void recordHeard(sessionId, deviceKey(), unit.placeName, unit.storyText, unit.lat, unit.lng);
       },
@@ -2056,6 +2090,18 @@ function MilesApp() {
     // under the same id the tour itself would have used.
     const sessionId = `route-${Date.now()}`;
     routeSessionRef.current = sessionId;
+    // Rider preset snapshot (Dec 13, 2026): the chip state at the
+    // Build tap composes this drive; later chip taps belong to
+    // the next build. Paused profile ⇒ presets inert (spec §7).
+    const rider: RiderPreset | null = profilePaused ? null : riderPreset;
+    // Telemetry (◆6): anonymous preset class only — never the
+    // label, never field values.
+    void emitEvent(
+      sessionId,
+      'route_preset_class',
+      { preset_class: riderPresetClass(rider) },
+      { lat: origin.lat, lng: origin.lng, movementMode: tourMode },
+    );
     // Session arbitration (Nov 6, 2026 — lane A): this build
     // takes the session NOW. Any earlier build is superseded
     // from this instant — build-vs-build rivalry ends at
@@ -2155,6 +2201,7 @@ function MilesApp() {
       getDestPlaceKey: () => destPlaceKey,
       fileCaptureFailure,
       narration,
+      rider,
     });
     routeRunnerRef.current = runner;
     runner.prime();
@@ -2189,7 +2236,7 @@ function MilesApp() {
       let input = {
         ...parsed,
         arrivalTimeMs: null,
-        tone: parsed.tone,
+        tone: parsed.tone ?? rider?.toneLean ?? null,
         // Thread menu (Nov 5, 2026 — the re-anchor amendment):
         // topics travel EMPTY from the intake. The blind picks
         // the chips provided are gone — the only place a theme
@@ -2395,7 +2442,10 @@ function MilesApp() {
       // rides the manifest card from here (its runtime line).
       setRouteBuildStage(s => advanceRouteBuildStage(s, 'compose'));
       setRouteStatus(ROUTE_BUILD_STAGE_LABELS.compose);
-      const budget = budgetSecFor(route.durationSec);
+      const budget = Math.min(
+        budgetSecFor(route.durationSec),
+        rider?.timeBudgetMin ? rider.timeBudgetMin * 60 : Number.POSITIVE_INFINITY,
+      );
       const index = await fetchLibraryIndex();
       const [heardLabelList, heardTextList] = await Promise.all([
         fetchHeardTopics(deviceKey()),
@@ -2737,7 +2787,14 @@ function MilesApp() {
           // profile. A detected default the listener simply kept
           // is NOT counted — only a real pick teaches.
           if (pick.thread.menu.source === 'menu-pick' && pick.thread.candidate?.topic) {
-            observeThreadPick(pick.thread.candidate.topic);
+            const inf = inferenceScaleFor(rider);
+            observeThreadPick(
+              pick.thread.candidate.topic,
+              undefined,
+              Date.now(),
+              inf.scale,
+              inf.provenanceSuffix,
+            );
           }
           void emitEvent(
             sessionId,
@@ -2781,7 +2838,10 @@ function MilesApp() {
         // compose and the coverage guarantee below. Empty when
         // the profile is empty or paused — composition is then
         // exactly the pre-slice composition.
-        profileTopics: matchInputs().topics,
+        profileTopics: mergePresetTopics(matchInputs().topics, rider),
+        riderFamiliarity: rider?.familiarity,
+        riderLength: rider?.lengthAppetite,
+        riderAck: riderAckLine(rider),
         ...(threadChoice ? { threadChoice } : {}),
         toneMenu,
       };
@@ -3261,20 +3321,28 @@ function MilesApp() {
       // phase below and joins the episode when it lands; the
       // server's color deadline finalizes readiness without it
       // if this page dies first (garnish never blocks).
-      const episodeManifest =
-        plan.items.some(it => it.kind === 'story')
-          ? buildManifest(
-              plan,
-              new Set(units.filter(u => heardLabels.has(u.placeName)).map(u => u.placeKey)),
-              {
-                originName: originAreaName(
-                  units,
-                  origin,
-                  plan.items.find(it => it.kind === 'story' && it.unit)?.unit?.placeName ?? 'Here',
-                ),
-              },
-            )
-          : null;
+      const manifestHeardKeys = new Set(
+        units.filter(u => heardLabels.has(u.placeName)).map(u => u.placeKey),
+      );
+      const manifestOrigin = originAreaName(
+        units,
+        origin,
+        plan.items.find(it => it.kind === 'story' && it.unit)?.unit?.placeName ?? 'Here',
+      );
+      // ◆3: the manifest that rides the server episode row is
+      // preset-blind — no rider label, no why-lines. The local
+      // card below is built separately with the rider facts.
+      const episodeManifest = plan.items.some(it => it.kind === 'story')
+        ? buildManifest(plan, manifestHeardKeys, { originName: manifestOrigin })
+        : null;
+      const localManifest = plan.items.some(it => it.kind === 'story')
+        ? buildManifest(plan, manifestHeardKeys, {
+            originName: manifestOrigin,
+            rider: rider
+              ? { label: rider.label, interests: rider.interests, familiarity: rider.familiarity }
+              : null,
+          })
+        : null;
       const serverEpisode = await createRouteEpisode({
         deviceKey: deviceKey(),
         plan,
@@ -3394,7 +3462,7 @@ function MilesApp() {
         setRouteManifest(null);
         await runner.start(plan);
       } else {
-        setRouteManifest(episodeManifest);
+        setRouteManifest(localManifest);
         await runner.stage(plan);
       }
       // Episode capture (Nov 4, 2026; schema 2 under the
@@ -4386,6 +4454,13 @@ function MilesApp() {
                   choice, defaulting to Standard, deliberately
                   separate from the Driving / Passenger mode
                   box. */}
+              <RiderChips
+                state={riderState}
+                selectedId={riderPreset.id}
+                disabled={profilePaused}
+                onSelect={selectRiderPreset}
+                onCustom={() => setRiderEditorOpen(true)}
+              />
               <label className="mt-3 block text-sm font-bold text-ink" htmlFor="route-audience-step">
                 Audience (optional)
               </label>
@@ -4443,6 +4518,18 @@ function MilesApp() {
           </button>
         </main>
         {profilePanel === 'seed' && <SeedCard onDone={() => setProfilePanel('none')} />}
+        {riderEditorOpen && (
+          <RiderPresetEditor
+            state={riderState}
+            onState={next => {
+              setRiderState(next);
+              if (!next.presets.some(p => p.id === riderPresetId)) {
+                selectRiderPreset(defaultRiderPreset(next));
+              }
+            }}
+            onClose={() => setRiderEditorOpen(false)}
+          />
+        )}
         {profilePanel === 'miles' && (
           <YourMilesScreen
             onClose={() => setProfilePanel('none')}
@@ -4743,6 +4830,13 @@ function MilesApp() {
                   {/* Audience coloring (Nov 5, 2026): the same
                       rating selector as the stepped form —
                       per-build, default Standard. */}
+                  <RiderChips
+                    state={riderState}
+                    selectedId={riderPreset.id}
+                    disabled={profilePaused}
+                    onSelect={selectRiderPreset}
+                    onCustom={() => setRiderEditorOpen(true)}
+                  />
                   <label className="mt-4 block text-sm font-bold text-ink" htmlFor="route-audience">
                     Audience (optional)
                   </label>
@@ -4814,6 +4908,18 @@ function MilesApp() {
           </button>
         </main>
         {profilePanel === 'seed' && <SeedCard onDone={() => setProfilePanel('none')} />}
+        {riderEditorOpen && (
+          <RiderPresetEditor
+            state={riderState}
+            onState={next => {
+              setRiderState(next);
+              if (!next.presets.some(p => p.id === riderPresetId)) {
+                selectRiderPreset(defaultRiderPreset(next));
+              }
+            }}
+            onClose={() => setRiderEditorOpen(false)}
+          />
+        )}
         {profilePanel === 'miles' && (
           <YourMilesScreen
             onClose={() => setProfilePanel('none')}
@@ -4897,6 +5003,18 @@ function MilesApp() {
                 )}
                 {routeManifest.closingStoryName && (
                   <p className="text-sm font-semibold text-ink/70">Ends with {routeManifest.closingStoryName}</p>
+                )}
+                {routeManifest.riderLine && (
+                  <p className="text-sm font-semibold text-sagedeep">{routeManifest.riderLine}</p>
+                )}
+                {(routeManifest.whyLines?.length ?? 0) > 0 && (
+                  <div className="mt-1 max-h-28 overflow-y-auto">
+                    {routeManifest.whyLines.map((w, i) => (
+                      <p key={i} className="text-xs font-semibold text-ink/60">
+                        {w.storyName} — {w.why}
+                      </p>
+                    ))}
+                  </div>
                 )}
                 {episodeProgress && episodeProgress.state === 'rendering' && (
                   <p className="mt-2 text-sm font-semibold text-sagedeep">

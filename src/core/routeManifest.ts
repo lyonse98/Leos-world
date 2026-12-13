@@ -71,6 +71,23 @@ export interface RouteManifest {
   closingStoryName: string | null;
   /** The thread line for the card, when the plan has a thread. */
   threadLine: string | null;
+  /** Rider preset label ("For: Kids in back"), when a preset composed the plan. */
+  riderLine: string | null;
+  /**
+   * Per-story why-lines (Dec 13, 2026, W1): read off the plan's
+   * actual units — a line exists only when a preset term
+   * verifiably matches that story (interest topic carried,
+   * visitor landmark seated, short cut served). Honesty rule:
+   * never claim a match that didn't happen; no match, no line.
+   */
+  whyLines: { storyName: string; why: string }[];
+}
+
+/** The preset facts the manifest may read (client-side only, ◆3). */
+export interface ManifestRider {
+  label: string;
+  interests: readonly string[];
+  familiarity: string;
 }
 
 /** The ride estimate in plain words, minus rideEstimateLine's tail clause (the card carries its own lines). */
@@ -87,7 +104,7 @@ export function driveTimeLine(durationSec: number): string {
 export function buildManifest(
   plan: RoutePlan,
   heardPlaceKeys: Set<string>,
-  opts: { originName: string },
+  opts: { originName: string; rider?: ManifestRider | null },
 ): RouteManifest {
   const stories = plan.items.filter(it => it.kind === 'story' && it.unit);
   const newCount = stories.filter(it => !heardPlaceKeys.has((it.unit as LibraryUnit).placeKey)).length;
@@ -112,7 +129,30 @@ export function buildManifest(
         ? `The road's quiet today — this drive follows one thread: ${threadDisplayName(thread)}`
         : `One thread all the way — ${threadDisplayName(thread)}`
       : null,
+    riderLine: opts.rider ? `For: ${opts.rider.label}` : null,
+    whyLines: opts.rider ? whyLinesFor(plan, opts.rider) : [],
   };
+}
+
+function whyLinesFor(
+  plan: RoutePlan,
+  rider: ManifestRider,
+): { storyName: string; why: string }[] {
+  const lines: { storyName: string; why: string }[] = [];
+  const visitor = rider.familiarity === 'visitor' || rider.familiarity === 'mixed';
+  for (const it of plan.items) {
+    if (it.kind !== 'story' || !it.unit) continue;
+    const unit = it.unit;
+    const interest = rider.interests.find(t => unit.topics.includes(t));
+    if (interest) {
+      lines.push({ storyName: unit.placeName, why: `For ${rider.label} — ${threadTitle(interest)}` });
+    } else if (visitor && !unit.memorial && unit.angle.startsWith('landmark')) {
+      lines.push({ storyName: unit.placeName, why: 'A name your guests will know' });
+    } else if (it.shortCut) {
+      lines.push({ storyName: unit.placeName, why: 'Short version — keeping it moving' });
+    }
+  }
+  return lines;
 }
 
 /**

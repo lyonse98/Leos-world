@@ -764,6 +764,14 @@ export function observeStoryOutcome(
     soundedMs: number;
     /** Which engine observed the outcome — provenance bookkeeping only; the weights never vary by engine. */
     provenance?: StoryOutcomeProvenance;
+    /**
+     * Rider-preset inference scale (Dec 13, 2026, ◆5): a drive
+     * under a guest/kids/family preset teaches at reduced weight,
+     * with the provenance suffix marking the source. Absent = 1
+     * (the owner's own car; every pre-preset caller).
+     */
+    weightScale?: number;
+    provenanceSuffix?: string;
   },
   store: ProfileStore = localProfileStore,
   now: number = Date.now(),
@@ -773,10 +781,13 @@ export function observeStoryOutcome(
   const provenance = args.provenance ?? DEFAULT_OUTCOME_PROVENANCE;
   mutate(p => {
     if (p.paused) return;
+    const scale = Math.min(1, Math.max(0, args.weightScale ?? 1));
+    const suffix = args.provenanceSuffix ?? '';
+    if (scale <= 0) return;
     if (args.completed) {
-      for (const t of topics) bumpTopic(p, t, COMPLETION_DELTA, provenance.completion, now);
+      for (const t of topics) bumpTopic(p, t, COMPLETION_DELTA * scale, provenance.completion + suffix, now);
     } else if (args.soundedMs >= CUTOFF_MIN_SOUNDED_MS) {
-      for (const t of topics) bumpTopic(p, t, CUTOFF_DELTA, provenance.cutoff, now);
+      for (const t of topics) bumpTopic(p, t, CUTOFF_DELTA * scale, provenance.cutoff + suffix, now);
     }
   }, store, now);
 }
@@ -786,11 +797,15 @@ export function observeThreadPick(
   topic: string,
   store: ProfileStore = localProfileStore,
   now: number = Date.now(),
+  weightScale = 1,
+  provenanceSuffix = '',
 ): void {
   if (!STORY_TOPICS.includes(topic)) return;
+  const scale = Math.min(1, Math.max(0, weightScale));
+  if (scale <= 0) return;
   mutate(p => {
     if (p.paused) return;
-    bumpTopic(p, topic, THREAD_PICK_DELTA, 'thread-pick', now);
+    bumpTopic(p, topic, THREAD_PICK_DELTA * scale, 'thread-pick' + provenanceSuffix, now);
   }, store, now);
 }
 

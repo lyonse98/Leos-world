@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn, imagability, housePortal, savedRoutes, routeEpisode, gemini } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, riderPresets, routeManifest, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn, imagability, housePortal, savedRoutes, routeEpisode, gemini } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -15837,6 +15837,161 @@ export async function runScenarios(Tour, extras) {
         JSON.stringify(world.eventsOf('welcome_floor_served').map(e => e.payload)));
       tour.endTour();
     }
+
+  // ---------------------------------------------------------- RP — rider presets W0+W1 (Dec 13, 2026)
+  suite('RP-1 rider preset store: built-ins, cap, delete floor, forbidden keys, no ages (◆2)');
+  {
+    const mem = () => {
+      let raw = null;
+      return { load: () => raw, save: v => { raw = v; }, clear: () => { raw = null; } };
+    };
+    const store = mem();
+    const state = riderPresets.loadRiderPresets(store);
+    check('built-ins ship: Just me / Family / Showing friends / Kids in back, Just me default',
+      state.presets.length === 4 && state.defaultPresetId === 'just-me' &&
+      riderPresets.defaultRiderPreset(state).label === 'Just me',
+      JSON.stringify(state.presets.map(p => p.id)));
+    check('chip drives audience (◆1): kids/family → family, solo/guests → standard, never unfiltered',
+      riderPresets.audienceForOccupants('kids') === 'family' &&
+      riderPresets.audienceForOccupants('family') === 'family' &&
+      riderPresets.audienceForOccupants('solo') === 'standard' &&
+      riderPresets.audienceForOccupants('guests') === 'standard' &&
+      state.presets.every(p => p.audience !== 'unfiltered'));
+    check('a stored unfiltered audience normalizes back to the derived fence',
+      riderPresets.sanitizeRiderPreset({ ...state.presets[0], audience: 'unfiltered' }).audience === 'standard');
+    check('a preset carrying an age key is rejected whole (◆2, Nov 12 guard)',
+      riderPresets.sanitizeRiderPreset({ ...state.presets[3], kidsAge: 7 }) === null &&
+      riderPresets.sanitizeRiderPreset({ ...state.presets[3], age: 7 }) === null);
+    check('interests filter to the canonical topic vocabulary',
+      JSON.stringify(riderPresets.sanitizeRiderPreset({
+        ...state.presets[0], interests: ['Sport', 'trolley,ucsd', 'Nope'],
+      }).interests) === JSON.stringify(['Sport']));
+    let st = state;
+    for (let i = 0; i < 4; i++) {
+      st = riderPresets.upsertRiderPreset(
+        { ...state.presets[0], id: `custom-${i}`, label: `Custom ${i}` }, store);
+    }
+    check('the cap holds at 6 presets', st.presets.length === riderPresets.RIDER_PRESET_CAP,
+      String(st.presets.length));
+    st = riderPresets.setDefaultRiderPreset('kids-in-back', store);
+    check('default preset persists', riderPresets.loadRiderPresets(store).defaultPresetId === 'kids-in-back');
+    for (const p of [...st.presets]) st = riderPresets.deleteRiderPreset(p.id, store);
+    check('the last remaining preset cannot be deleted', st.presets.length === 1);
+    riderPresets.wipeRiderPresets(store);
+    check('wipe returns to built-ins', riderPresets.loadRiderPresets(store).presets.length === 4);
+  }
+
+  suite('RP-2 interest merge + parity: preset shadows inferred, empty preset is exact parity');
+  {
+    const kids = { ...riderPresets.BUILTIN_RIDER_PRESETS[3], interests: ['Sport'] };
+    const merged = riderPresets.mergePresetTopics(
+      [{ topic: 'Sport', weight: 0.4 }, { topic: 'Film', weight: 0.9 }], kids);
+    check('preset interest enters at declared strength and shadows the inferred twin',
+      merged.find(t => t.topic === 'Sport').weight === 1 &&
+      merged.filter(t => t.topic === 'Sport').length === 1 &&
+      merged.find(t => t.topic === 'Film').weight === 0.9,
+      JSON.stringify(merged));
+    const base = [{ topic: 'Film', weight: 0.9 }];
+    check('empty-interest preset merges to the input unchanged (parity)',
+      JSON.stringify(riderPresets.mergePresetTopics(base, riderPresets.BUILTIN_RIDER_PRESETS[0])) ===
+        JSON.stringify(base));
+    check('no preset merges to the input unchanged (parity)',
+      JSON.stringify(riderPresets.mergePresetTopics(base, null)) === JSON.stringify(base));
+  }
+
+  suite('RP-3 inference under guest/kids presets: reduced weight with provenance (◆5)');
+  {
+    check('solo learns at full weight, no suffix',
+      riderPresets.inferenceScaleFor(riderPresets.BUILTIN_RIDER_PRESETS[0]).scale === 1);
+    const kidsScale = riderPresets.inferenceScaleFor(riderPresets.BUILTIN_RIDER_PRESETS[3]);
+    check('kids drive learns reduced, provenance-marked',
+      kidsScale.scale === riderPresets.RIDER_INFERENCE_REDUCED_SCALE &&
+      kidsScale.provenanceSuffix === '-rider-kids');
+    let raw = null;
+    const pstore = { read: () => raw, write: v => { raw = v; }, clear: () => { raw = null; } };
+    profile.observeStoryOutcome(
+      { topics: ['Sport'], completed: true, soundedMs: 60000,
+        weightScale: kidsScale.scale, provenanceSuffix: kidsScale.provenanceSuffix },
+      pstore, 1000);
+    const written = JSON.parse(raw).inferredTopics.Sport;
+    check('a kids-drive completion writes 0.25 × scale with rider provenance',
+      written && Math.abs(written.confidence - 0.25 * kidsScale.scale) < 1e-9 &&
+      written.provenance.includes('-rider-kids'),
+      JSON.stringify(written));
+  }
+
+  suite('RP-4 familiarity + length in the composer; why-lines never claim a false match');
+  {
+    const SITE = { lat: 32.7106, lng: -117.160751 };
+    const unit = (id, placeKey, placeName, topics, over = {}) => ({
+      id, placeKey, placeName, angle: 'landmark_origin', lat: SITE.lat, lng: SITE.lng,
+      durationSec: 150, topics, tone: 'warm', toneSecondary: null,
+      audioPath: `library/${placeKey}/landmark_origin.wav`, storyText: 'x'.repeat(400), ...over,
+    });
+    const path = [{ lat: 32.7050, lng: SITE.lng }, { lat: 32.7160, lng: SITE.lng }];
+    const dest = { lat: 32.7160, lng: SITE.lng };
+    const input = { destinationText: 'North End', arrivalTimeMs: null, tone: null, topics: [], audience: 'standard' };
+    const seat = (opts, units) =>
+      composeRoutePlan(units, path, dest, 'North End', input, {
+        nowMs: 0, heardKeys: new Set(), budgetSecOverride: 170, driveSec: null, ...opts,
+      }).items.filter(i => i.kind === 'story').map(i => i.id);
+    const house = () => unit('alpha house|landmark_origin', 'alpha house', 'Alpha House', ['Architecture']);
+    const landmark = () => unit('mango museum|landmark_origin', 'mango museum', 'Mango Museum', ['Sport']);
+    check('visitor familiarity seats the name-recognition landmark over the house',
+      JSON.stringify(seat({ riderFamiliarity: 'visitor' }, [house(), landmark()])) ===
+        JSON.stringify(['mango museum|landmark_origin']),
+      JSON.stringify(seat({ riderFamiliarity: 'visitor' }, [house(), landmark()])));
+    const memorial = () => unit('alpha memorial|landmark_origin', 'alpha memorial', 'Alpha Memorial', ['Film'], { memorial: true });
+    const plain = () => unit('mango museum|landmark_origin', 'mango museum', 'Mango Museum', ['trolley']);
+    check('memorial ground is never boosted by the visitor term',
+      JSON.stringify(seat({ riderFamiliarity: 'visitor' }, [memorial(), plain()])) ===
+        JSON.stringify(['mango museum|landmark_origin']),
+      JSON.stringify(seat({ riderFamiliarity: 'visitor' }, [memorial(), plain()])));
+    // Length appetite: short takes the twin, deep keeps full.
+    const base = () => unit('mango museum|landmark_origin', 'mango museum', 'Mango Museum', ['Sport']);
+    const twin = () => unit('mango museum|landmark_origin (short cut)', 'mango museum', 'Mango Museum', ['Sport'],
+      { angle: 'landmark_origin (short cut)', durationSec: 60 });
+    const farPath = [{ lat: 32.7050, lng: SITE.lng }, { lat: 32.7360, lng: SITE.lng }];
+    const farDest = { lat: 32.7360, lng: SITE.lng };
+    const planItems = opts => composeRoutePlan([base(), twin()], farPath, farDest, 'North End', input, {
+      nowMs: 0, heardKeys: new Set(), budgetSecOverride: 400, driveSec: null, ...opts,
+    }).items.filter(i => i.kind === 'story');
+    check("length 'short' serves the short cut at a non-keystone seat",
+      planItems({ riderLength: 'short' }).some(i => i.shortCut === true),
+      JSON.stringify(planItems({ riderLength: 'short' }).map(i => [i.id, i.shortCut])));
+    check("length 'deep' keeps the full telling",
+      planItems({ riderLength: 'deep' }).every(i => i.shortCut !== true));
+    // Why-lines honesty on a fabricated final plan.
+    const plan = {
+      destinationName: 'North End', driveSec: 600, budgetSec: 600, thread: null, threadCarried: null,
+      items: [
+        { kind: 'story', unit: unit('a|landmark_origin', 'a', 'Alpha Museum', ['Film']) },
+        { kind: 'story', unit: unit('b|landmark_origin', 'b', 'Mango Museum', ['Sport']) },
+        { kind: 'story', unit: unit('c|landmark_origin', 'c', 'Memorial Arch', ['Film'], { memorial: true }) },
+      ],
+    };
+    const card = routeManifest.buildManifest(plan, new Set(), {
+      originName: 'Here',
+      rider: { label: 'Kids in back', interests: ['Sport'], familiarity: 'visitor' },
+    });
+    check('manifest carries the rider line and only honest why-lines',
+      card.riderLine === 'For: Kids in back' &&
+      card.whyLines.length === 2 &&
+      card.whyLines[0].storyName === 'Alpha Museum' &&
+      card.whyLines[1].why.includes('Sport') &&
+      !card.whyLines.some(w => w.storyName === 'Memorial Arch'),
+      JSON.stringify(card.whyLines));
+    const bare = routeManifest.buildManifest(plan, new Set(), { originName: 'Here' });
+    check('no rider: no rider line, no why-lines (parity card)',
+      bare.riderLine === null && bare.whyLines.length === 0);
+    check('ack line: kids named once, solo silent (◆7)',
+      riderPresets.riderAckLine(riderPresets.BUILTIN_RIDER_PRESETS[3]).includes('kids in back') &&
+      riderPresets.riderAckLine(riderPresets.BUILTIN_RIDER_PRESETS[0]) === null);
+    check('telemetry class is occupants only (◆6)',
+      riderPresets.riderPresetClass(riderPresets.BUILTIN_RIDER_PRESETS[3]) === 'kids' &&
+      riderPresets.riderPresetClass(null) === 'none');
+  }
+
   }
 
   // ---------------------------------------------------------- DF-13 — Dec 13, 2026 Point Loma fixes

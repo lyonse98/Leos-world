@@ -26,6 +26,7 @@ import { houseRank, houseRankForPlaceKey, isHouseStory } from './houseClass';
 import { isPortalTarget } from './housePortal';
 import { activePartners, partnerForUnit, PARTNERS, type Partner } from '../data/partners';
 import { profileRankOf, profileWeightMap } from './profileRank';
+import type { RiderFamiliarity, RiderLengthAppetite } from './riderPresets';
 import {
   anniversaryOn,
   DATE_FILLER_CAP,
@@ -3244,6 +3245,21 @@ export interface ComposeOptions {
    */
   profileTopics?: readonly { topic: string; weight: number }[];
   /**
+   * Rider preset familiarity (Dec 13, 2026, W1): 'visitor'/'mixed'
+   * adds the imagability term — name-recognition ground preferred,
+   * house/register classes de-preferred, memorial never boosted.
+   * Absent/'local' = neutral everywhere (parity).
+   */
+  riderFamiliarity?: RiderFamiliarity;
+  /**
+   * Rider preset length appetite (W0/W1): 'short' prefers short-cut
+   * versions at non-keystone seats, 'deep' prefers full tellings.
+   * Absent/'standard' = the density verdict stands (parity).
+   */
+  riderLength?: RiderLengthAppetite;
+  /** Spoken rider acknowledgment for the preview (◆7), one line. */
+  riderAck?: string | null;
+  /**
    * Prior route drives (addendum 2), newest first, with each
    * record's owed subjects ALREADY filtered against the current
    * heard ledger by the caller (routeHistory.stillOwedSubjects)
@@ -3755,6 +3771,27 @@ export function composeRoutePlan(
   // and the chains are arithmetically today's.
   const profileWeights = profileWeightMap(opts.profileTopics);
   const profileRank = (u: LibraryUnit): number => profileRankOf(u.topics, profileWeights);
+  // Rider familiarity (Dec 13, 2026, W1 — the imagability
+  // principle as a serving weight, visitors in the car only):
+  // landmark / neighborhood-intro angles and canonical-topic
+  // tellings read 0 (a name guests will know), house/register
+  // classes read 2, everything else the neutral 1. Memorial
+  // ground is NEVER boosted (spec §10) — it reads neutral, so a
+  // visitor term can never promote a memorial as a landmark.
+  // Sits directly under profileRank: structural terms still win.
+  // Local/absent reads 1 for every unit — arithmetically parity.
+  const riderVisitor = opts.riderFamiliarity === 'visitor' || opts.riderFamiliarity === 'mixed';
+  const familiarityRank = (u: LibraryUnit): number => {
+    if (!riderVisitor || u.memorial) return 1;
+    if (isHouseStory(u) || u.topics.includes('Architecture')) return 2;
+    if (
+      u.angle.startsWith('landmark') ||
+      u.angle === 'neighborhood_intro' ||
+      u.topics.some(t => (ROUTE_TOPICS as readonly string[]).includes(t))
+    )
+      return 0;
+    return 1;
+  };
   const threadRank = (u: LibraryUnit): number => (threadMemberIds.has(u.id) ? 0 : 1);
   // On This Day (Dec 5, 2026): the GPS-triggered shape as a
   // rank term — at its own ground on its own date, the
@@ -3780,6 +3817,7 @@ export function composeRoutePlan(
     houseRank(a) - houseRank(b) ||
     toneRank(a) - toneRank(b) ||
     profileRank(a) - profileRank(b) ||
+    familiarityRank(a) - familiarityRank(b) ||
     threadRank(a) - threadRank(b) ||
     angleClassRank(a.angle) - angleClassRank(b.angle) ||
     dateRank(a) - dateRank(b) ||
@@ -4131,6 +4169,7 @@ export function composeRoutePlan(
         houseRank(a) - houseRank(b) ||
         toneRank(a) - toneRank(b) ||
         profileRank(a) - profileRank(b) ||
+        familiarityRank(a) - familiarityRank(b) ||
         threadRank(a) - threadRank(b) ||
         // The date argues for the close (Dec 5, 2026): inside
         // the head chain, below the thread rung — an argument
@@ -4965,11 +5004,22 @@ export function composeRoutePlan(
       shortVerdictByBaseId.set(e.unit.id, false);
       continue;
     }
-    const short = shortCutVerdict({
-      keystone: isKeystoneSeat(e),
-      forwardSupply: decileSupply[progressBucket(prog(e.unit))],
-      forwardGapSec: forwardGapSecFor(e),
-    });
+    // Rider length appetite (Dec 13, 2026): 'short' takes the
+    // short cut at every non-keystone seat that has one (the
+    // car asked for shorter stories — density no longer gates);
+    // 'deep' keeps full tellings. Keystones always full, and a
+    // genuinely large forward gap still vetoes the cut (silence
+    // is not a length appetite). Standard/absent: density rules.
+    const short =
+      opts.riderLength === 'deep'
+        ? false
+        : opts.riderLength === 'short'
+          ? !isKeystoneSeat(e) && forwardGapSecFor(e) < SHORT_CUT_SPARSE_GAP_SEC
+          : shortCutVerdict({
+              keystone: isKeystoneSeat(e),
+              forwardSupply: decileSupply[progressBucket(prog(e.unit))],
+              forwardGapSec: forwardGapSecFor(e),
+            });
     shortVerdictByBaseId.set(e.unit.id, short);
     if (short) {
       e.baseUnitId = e.unit.id;
@@ -5123,6 +5173,7 @@ export function composeRoutePlan(
           owedUnnamed,
           threadSell,
           audience,
+          riderAck: opts.riderAck ?? null,
         })
       : null;
   const previewText = previewCtx ? previewTextFor(previewCtx) : null;
@@ -6700,6 +6751,7 @@ export function seatWovenMembers(
         threadSell: rebuildSell,
         threadCarried: true,
         audience: plan.audience,
+        riderAck: previewContext?.riderAck ?? null,
       });
       const text = ctx ? previewTextFor(ctx) : null;
       if (ctx && text !== null) {
@@ -6947,6 +6999,8 @@ export function buildPreviewContext(args: {
    * tissue, and the gist rule closes it for gray stories.
    */
   audience?: RouteAudience;
+  /** Spoken rider acknowledgment (◆7): one line, preview only. */
+  riderAck?: string | null;
 }): PreviewContext | null {
   const { thread, destinationName, storyCount, closing, climax, mid, previouslyHeardSubject, priorDrive } = args;
   if (!closing) return null;
@@ -6975,6 +7029,7 @@ export function buildPreviewContext(args: {
     if (gist && gist.length <= 110) ctx.midGist = gist;
   }
   if (previouslyHeardSubject) ctx.previouslyHeardSubject = previouslyHeardSubject;
+  if (args.riderAck) ctx.riderAck = args.riderAck;
   if (priorDrive && (priorDrive.threadTopic !== null || priorDrive.stillOwedSubjects.length > 0)) {
     ctx.priorDrive = priorDrive;
   }

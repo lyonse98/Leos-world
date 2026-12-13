@@ -133,6 +133,8 @@ const extras = {
   duoPersona: engine.duoPersona,
   audioFinish: engine.audioFinish,
   profile: engine.profile,
+  riderPresets: engine.riderPresets,
+  routeManifest: engine.routeManifest,
   historyReset: engine.historyReset,
   profileUi: {
     ProfileEditor: engine.ProfileEditor,

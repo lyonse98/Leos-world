@@ -62,6 +62,8 @@ export { regionForStory, STORY_REGIONS, HOME_REGION } from '../../src/data/story
 export { COMMENTARY_CLIPS, isSdFlavoredClip } from '../../src/content/commentary';
 export { isTesterUnlocked, tryTesterUnlock, TESTER_ACCESS_CODE } from '../../src/core/accessGate';
 export * as profile from '../../src/core/profile';
+export * as riderPresets from '../../src/core/riderPresets';
+export * as routeManifest from '../../src/core/routeManifest';
 export * as historyReset from '../../src/core/historyReset';
 export { ProfileEditor, formFromProfile, saveDeclaredForm } from '../../src/profileUi';
 export {

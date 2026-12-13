@@ -9,6 +9,7 @@
 import { useRef, useState } from 'react';
 import { Download, History, MessagesSquare, Trash2, Upload, X } from 'lucide-react';
 import { clearListeningHistory } from './core/historyReset';
+import { wipeRiderPresets } from './core/riderPresets';
 import {
   clearLookupHistory,
   loadLookupHistory,
@@ -661,6 +662,7 @@ export function YourMilesScreen({
               return;
             }
             wipeProfile();
+            wipeRiderPresets();
             onClose();
           }}
           className="flex items-center gap-2 text-sm font-bold text-red-800"
