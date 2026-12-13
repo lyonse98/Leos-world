@@ -66,12 +66,49 @@
 // the only candidate on its ground, so the gate costs a
 // story-shaped silence, filled by the ordinary lanes,
 // almost nowhere.
+//
+// STRENGTH BAR (Dec 13, 2026 — the Point Loma church run):
+// that 98% pass rate was the failure, not the reassurance.
+// Five registry houses committed in one short drive, each
+// licensed by a payload that existed within a kilometre —
+// Famosa Slough (twice), Liberty Station, Point Loma High
+// School, the Portuguese fishing community — and the one
+// house that sounded had its payload displaced before it
+// could play. Proximity was doing all the work; "portal
+// into a STRONGER story" was never tested. A payload must
+// now also clear the imagability strength bar
+// (imagability.ts recognitionScore >= 4, subject link +2):
+// tier standing, a people/event/cultural angle, canonical
+// topic richness, shelf breadth, presence class and name
+// footprint class price the payload; a slough with a junk
+// tag (3.0) and a high school by distance (2.5) fail, while
+// Liberty Station (5.0+), the Portuguese fishing community
+// (4.0) and a subject-linked person story (Irving Gill,
+// 4.0 + 2 link) pass. The linkage rules above are unchanged
+// — strength is an additional bar on the target, never a
+// substitute link. Callers enrich PortalStoryRef with the
+// shelf signals they hold (shelfAngles, presence, tier);
+// unenriched refs judge on name/angle/topics alone, which
+// is the route composer's shape and still separates a
+// people telling from a designation-led origin row.
 
 import { isHouseStory } from './houseClass';
+import {
+  isPortalStrengthPayload,
+  portalPayloadStrength,
+  type ImagabilityRef,
+} from './imagability';
 import { calculateDistance } from '../utils/geo';
 
-/** The minimal shape a story reference needs for portal judgment. */
-export interface PortalStoryRef {
+export { PORTAL_PAYLOAD_STRENGTH_BAR, PORTAL_SUBJECT_LINK_BONUS } from './imagability';
+
+/**
+ * The minimal shape a story reference needs for portal
+ * judgment. The optional fields are the strength signals
+ * (imagability.ts): callers that hold shelf data pass them,
+ * callers that do not still judge on name/angle/topics.
+ */
+export interface PortalStoryRef extends ImagabilityRef {
   placeKey: string;
   placeName: string;
   angle: string;
@@ -155,7 +192,15 @@ export function houseSubjectLink(houseName: string, targetName: string): boolean
 
 export type PortalLinkKind = 'subject' | 'neighborhood';
 
-/** The link between a house and a candidate payload, or null when the candidate is no portal target. */
+/**
+ * The link between a house and a candidate payload, or null
+ * when the candidate is no portal target. A link alone no
+ * longer licenses the house (Dec 13, 2026): the payload must
+ * also clear the strength bar for that link — a subject link
+ * transfers recognition (+2), a neighborhood link transfers
+ * nothing, so a weak story within a kilometre is not a
+ * portal, it is a neighbour.
+ */
 export function portalLinkKind(
   house: PortalStoryRef,
   target: PortalStoryRef,
@@ -163,9 +208,19 @@ export function portalLinkKind(
 ): PortalLinkKind | null {
   if (target.placeKey === house.placeKey) return null;
   if (isHouseStory(target)) return null;
-  if (houseSubjectLink(house.placeName, target.placeName)) return 'subject';
-  if (distanceM <= PORTAL_NEIGHBORHOOD_RADIUS_M) return 'neighborhood';
-  return null;
+  const kind: PortalLinkKind | null = houseSubjectLink(house.placeName, target.placeName)
+    ? 'subject'
+    : distanceM <= PORTAL_NEIGHBORHOOD_RADIUS_M
+      ? 'neighborhood'
+      : null;
+  if (!kind) return null;
+  if (!isPortalStrengthPayload(target, kind)) return null;
+  return kind;
+}
+
+/** The payload's strength score for a link kind (imagability.ts), for ranking and diagnostics. */
+export function portalTargetStrength(target: PortalStoryRef, kind: PortalLinkKind): number {
+  return portalPayloadStrength(target, kind).score;
 }
 
 /** True when `target` may serve as `house`'s portal payload (distance computed from the anchors). */
@@ -179,35 +234,44 @@ export function isPortalTarget(house: PortalStoryRef, target: PortalStoryRef): b
 /**
  * The strongest portal target for a house in a candidate pool:
  * subject links outrank neighborhood links (Erik's preference
- * order); within a kind, landmark-class angles first, then
- * nearest ground. The pool is the caller's to filter (unheard,
- * in serve range, story angles only) — this ranks what it is
- * given and returns null when nothing in it links.
+ * order); within a kind, the stronger payload first (Dec 13,
+ * 2026 — strength is the point of the portal, so it outranks
+ * mere nearness), then landmark-class angles, then nearest
+ * ground. Only payloads clearing the strength bar are in the
+ * running at all (portalLinkKind). The pool is the caller's
+ * to filter (unheard, in serve range, story angles only) —
+ * this ranks what it is given and returns null when nothing
+ * in it links at strength.
  */
 export function findPortalTarget<T extends PortalStoryRef>(
   house: PortalStoryRef,
   pool: readonly T[],
-): { target: T; kind: PortalLinkKind } | null {
-  let best: { target: T; kind: PortalLinkKind; dist: number } | null = null;
+): { target: T; kind: PortalLinkKind; strength: number } | null {
+  let best: { target: T; kind: PortalLinkKind; dist: number; strength: number } | null = null;
   for (const cand of pool) {
     const dist = calculateDistance(house.lat, house.lng, cand.lat, cand.lng);
     const kind = portalLinkKind(house, cand, dist);
     if (!kind) continue;
+    const strength = portalTargetStrength(cand, kind);
     if (!best) {
-      best = { target: cand, kind, dist };
+      best = { target: cand, kind, dist, strength };
       continue;
     }
     if (kind !== best.kind) {
-      if (kind === 'subject') best = { target: cand, kind, dist };
+      if (kind === 'subject') best = { target: cand, kind, dist, strength };
+      continue;
+    }
+    if (strength !== best.strength) {
+      if (strength > best.strength) best = { target: cand, kind, dist, strength };
       continue;
     }
     const candLm = cand.angle.startsWith('landmark') ? 0 : 1;
     const bestLm = best.target.angle.startsWith('landmark') ? 0 : 1;
     if (candLm !== bestLm) {
-      if (candLm < bestLm) best = { target: cand, kind, dist };
+      if (candLm < bestLm) best = { target: cand, kind, dist, strength };
       continue;
     }
-    if (dist < best.dist) best = { target: cand, kind, dist };
+    if (dist < best.dist) best = { target: cand, kind, dist, strength };
   }
-  return best ? { target: best.target, kind: best.kind } : null;
+  return best ? { target: best.target, kind: best.kind, strength: best.strength } : null;
 }

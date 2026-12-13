@@ -71,3 +71,9 @@ export {
   AMBIENT_FULL_LEVEL,
   AMBIENT_DUCK_LEVEL,
 } from '../../src/core/ambience';
+
+export * as imagability from '../../src/core/imagability';
+export * as housePortal from '../../src/core/housePortal';
+export * as savedRoutes from '../../src/core/savedRoutes';
+export * as routeEpisode from '../../src/core/routeEpisode';
+export * as gemini from '../../src/core/gemini';

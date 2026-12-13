@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn, imagability, housePortal, savedRoutes, routeEpisode, gemini } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -15838,4 +15838,148 @@ export async function runScenarios(Tour, extras) {
       tour.endTour();
     }
   }
+
+  // ---------------------------------------------------------- DF-13 — Dec 13, 2026 Point Loma fixes
+  // Erik approved all four diagnostic fixes + saved routes:
+  // (a) episode pointer forgets only on definitive 404/410;
+  // (b) welcome resilience — leaked-key classification, key
+  // walk, micro-hello clip floor, opening welcome boundary
+  // law; (c) house discipline + portal payload strength;
+  // (d) imagability screen; (e) saved destinations.
+
+  suite('DF-13a episode pointer: only a definitive gone retires it');
+  {
+    const c = routeEpisode.classifyEpisodeFetchFailure;
+    check('404 is definitive', c({ kind: 'http', status: 404 }) === 'definitive');
+    check('410 (expired) is definitive', c({ kind: 'http', status: 410 }) === 'definitive');
+    check('500 keeps the pointer', c({ kind: 'http', status: 500 }) === 'transient');
+    check('429 keeps the pointer', c({ kind: 'http', status: 429 }) === 'transient');
+    check('401 keeps the pointer', c({ kind: 'http', status: 401 }) === 'transient');
+    check('timeout keeps the pointer', c({ kind: 'timeout' }) === 'transient');
+    check('network keeps the pointer', c({ kind: 'network' }) === 'transient');
+    check('bad_json keeps the pointer', c({ kind: 'bad_json' }) === 'transient');
+    check('unconfigured keeps the pointer', c({ kind: 'unconfigured' }) === 'transient');
+  }
+
+  suite('DF-13b welcome resilience: leaked key named, key walk, clip floor, boundary law');
+  {
+    check('the Dec 13 field body classifies as key_leaked',
+      gemini.classifyGeminiHttpError(403, 'Your API key was reported as leaked. Please use another API key.') === 'key_leaked');
+    check('service-blocked classifies as key_service_blocked',
+      gemini.classifyGeminiHttpError(403, 'API_KEY_SERVICE_BLOCKED ACCESS_DENIED generativelanguage.googleapis.com') === 'key_service_blocked');
+    check('quota is not a key-class error (no key walk on quota)',
+      gemini.classifyGeminiHttpError(429, 'RESOURCE_EXHAUSTED quota') === 'quota' &&
+      !gemini.isKeyClassError('quota'));
+    check('leaked is a key-class error (walk advances)',
+      gemini.isKeyClassError('key_leaked') && gemini.isKeyClassError('key_service_blocked'));
+    const plan = gemini.planKeyAttempts(3, new Map([[0, 10_000]]), 0, 5_000);
+    check('resting dead key is skipped, others attempted in order',
+      JSON.stringify(plan) === JSON.stringify([1, 2]), JSON.stringify(plan));
+    const plan2 = gemini.planKeyAttempts(3, new Map([[0, 1_000]]), 2, 5_000);
+    check('preferred known-good key leads once rests expire',
+      JSON.stringify(plan2) === JSON.stringify([2, 0, 1]), JSON.stringify(plan2));
+    check('micro-hello takes the clip rung when synthesis is dead',
+      microHello.microHelloVoice({ cachedSynthesisOnDevice: false, synthesisLaneDead: true }) === 'clip');
+    check('cached synthesis outranks the clip (it names the place)',
+      microHello.microHelloVoice({ cachedSynthesisOnDevice: true, synthesisLaneDead: true }) === 'cached-synth');
+    check('live synth while the lane stands',
+      microHello.microHelloVoice({ cachedSynthesisOnDevice: false, synthesisLaneDead: false }) === 'synth');
+    // Dec 13 geometry: fitted Midway greet, 1,756 m centroid,
+    // ~1,200 m footprint, boundary ~556 m — sounds.
+    check('Dec 13 opening welcome geometry sounds (boundary law)',
+      microHello.shelfWelcomeStale({
+        isOpeningWelcome: true, isEntryVariant: false, crossingInProgress: false,
+        distM: 1756, footprintRadiusM: 1200, reachM: 1500, cappedReachM: 1500,
+      }) === false);
+    // Dec 8 geometry: held behind corridor, 7,605 m out — rescue.
+    check('Dec 8 held-welcome geometry still stale-drops into the rescue',
+      microHello.shelfWelcomeStale({
+        isOpeningWelcome: true, isEntryVariant: false, crossingInProgress: false,
+        distM: 7605, footprintRadiusM: 1200, reachM: 1500, cappedReachM: 1500,
+      }) === true);
+    check('mid-tour exited law unchanged (centroid vs capped reach)',
+      microHello.shelfWelcomeStale({
+        isOpeningWelcome: false, isEntryVariant: false, crossingInProgress: false,
+        distM: 1756, footprintRadiusM: 1200, reachM: 1500, cappedReachM: 1500,
+      }) === true);
+  }
+
+  suite('DF-13c imagability + portal strength: the Dec 13 houses do not seat as they did');
+  {
+    const house = (placeName, topics = []) => ({
+      placeName, angle: 'landmark_origin', topics,
+      shelfAngles: ['landmark_origin'], registryDesignated: true,
+    });
+    const five = [
+      house('Ada and Paul Hunt House'),
+      house('Colonel Howard Tatum/Richard Requa House'),
+      house('Alice Clark House', ['Navy Century']),
+      house('Edward and Mabel Rohde House'),
+      house('Edward and Iris Bascomb/Sim Bruce Richards House'),
+    ];
+    for (const h of five) {
+      check(`${h.placeName}: needs portal while driving`,
+        imagability.needsPortalWhileDriving(h) === true,
+        JSON.stringify(imagability.recognitionScore(h)));
+      check(`${h.placeName}: passes walking (eyes can see it)`,
+        imagability.imagabilityVerdict(h, 'walking').imaginable === true);
+    }
+    const famos = { placeName: 'Famosa Slough', angle: 'landmark_place', topics: [], shelfAngles: ['landmark_place'] };
+    check('Ada→Famosa Slough no longer licenses (payload by distance, not strength)',
+      imagability.isPortalStrengthPayload(famos, 'neighborhood') === false,
+      JSON.stringify(imagability.portalPayloadStrength(famos, 'neighborhood')));
+    const liberty = {
+      placeName: 'Liberty Station', angle: 'landmark_place',
+      topics: ['Navy Century', 'World War II'], shelfAngles: ['landmark_origin', 'landmark_people', 'landmark_place'],
+    };
+    check('Alice→Liberty Station licenses (strong payload)',
+      imagability.isPortalStrengthPayload(liberty, 'neighborhood') === true,
+      JSON.stringify(imagability.portalPayloadStrength(liberty, 'neighborhood')));
+    const cabrillo = {
+      placeName: 'Cabrillo National Monument', angle: 'landmark_people',
+      topics: ['Spanish Exploration', 'World War II'], shelfAngles: ['landmark_origin', 'landmark_people', 'landmark_event'],
+      tier1: true,
+    };
+    check('famous landmark is imaginable while driving, no portal needed',
+      imagability.needsPortalWhileDriving(cabrillo) === false,
+      JSON.stringify(imagability.recognitionScore(cabrillo)));
+    const naval = { placeName: 'Naval Base San Diego', angle: 'landmark_origin', topics: [], shelfAngles: ['landmark_origin'] };
+    check('a naval base needs no seeing (Erik’s control case)',
+      imagability.needsPortalWhileDriving(naval) === false,
+      JSON.stringify(imagability.recognitionScore(naval)));
+    check('registry designation earns no recognition points',
+      imagability.recognitionScore(house('Ada and Paul Hunt House')).score ===
+      imagability.recognitionScore({ ...house('Ada and Paul Hunt House'), registryDesignated: false }).score);
+  }
+
+  suite('DF-13d saved destinations: dedupe, rename, cap, parse tolerance');
+  {
+    const stAgnes = { name: 'St Agnes Catholic Church', lat: 32.726, lng: -117.249 };
+    let r = savedRoutes.addDestination([], stAgnes, 1000, () => 'a');
+    check('first save creates', r.created === true && r.list.length === 1);
+    r = savedRoutes.addDestination(r.list, { name: 'St. Agnes', lat: 32.7261, lng: -117.2491 }, 2000, () => 'b');
+    check('proximity duplicate refreshes instead of piling up',
+      r.created === false && r.list.length === 1 && r.entry.id === 'a');
+    let list = savedRoutes.renameDestination(r.list, 'a', 'Church');
+    r = savedRoutes.addDestination(list, { name: 'St Agnes Catholic Church', lat: 32.72605, lng: -117.24905 }, 3000, () => 'c');
+    check('proximity dedupe keeps Erik’s renamed label', r.entry.name === 'Church');
+    list = savedRoutes.addDestination(r.list, { name: 'Home', lat: 32.853, lng: -117.18 }, 4000, () => 'd').list;
+    check('distinct destination saves alongside', list.length === 2);
+    list = savedRoutes.removeDestination(list, 'd');
+    check('delete removes', list.length === 1);
+    check('malformed storage parses to empty, never throws',
+      savedRoutes.parseSavedDestinations('{nope').length === 0 &&
+      savedRoutes.parseSavedDestinations(null).length === 0);
+    const roundTrip = savedRoutes.parseSavedDestinations(savedRoutes.serializeSavedDestinations(list));
+    check('serialize/parse round-trips', roundTrip.length === 1 && roundTrip[0].name === 'Church');
+    let capped = [];
+    for (let i = 0; i < 15; i++) {
+      capped = savedRoutes.addDestination(capped,
+        { name: `Place ${i}`, lat: 32.7 + i * 0.05, lng: -117.2 }, 10_000 + i, () => `id-${i}`).list;
+    }
+    check('list caps at MAX_SAVED_DESTINATIONS, least-recently-used dropped',
+      capped.length === savedRoutes.MAX_SAVED_DESTINATIONS &&
+      !capped.some(e => e.name === 'Place 0'));
+  }
+
 }

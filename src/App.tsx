@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Square, Send, MapPin, MessageCircle, Volume2, Waves } from 'lucide-react';
+import { Play, Pause, Square, Send, MapPin, MessageCircle, Volume2, Waves, Bookmark, Pencil, X, Check } from 'lucide-react';
 import { Tour, type TourView } from './core/tour';
 import { createBrowserAudio } from './core/player';
 import { isTesterUnlocked, tryTesterUnlock } from './core/accessGate';
@@ -42,6 +42,7 @@ import {
   wovenIndexSupportByTopic,
   WOVEN_MEMBER_CAP,
   type ComputedRouteOption,
+  type GeocodedDestination,
   type LibraryUnit,
   type PlanItem,
   type RouteAudience,
@@ -131,18 +132,35 @@ import { applyDuoToPlan } from './core/duo';
 import {
   addEpisodeColorPieces,
   applyEpisodePieces,
+  classifyEpisodeFetchFailure,
   createRouteEpisode,
   enableRoutePush,
+  failureLabel,
   fetchRouteEpisode,
+  fetchRouteEpisodeDetailed,
   forgetEpisodeId,
+  latestEpisodeForDevice,
   markEpisodeDriven,
   mergeColorPiecesIntoPlan,
   preloadEpisode,
   pushState,
+  rememberEpisodeId,
+  rememberedEpisodeDestination,
   rememberedEpisodeId,
   syncRoutePush,
   type RouteEpisode,
 } from './core/routeEpisode';
+import {
+  addDestination,
+  findDuplicate,
+  loadSavedDestinations,
+  removeDestination,
+  renameDestination,
+  storeSavedDestinations,
+  touchDestination,
+  type SavedDestination,
+  type SavedDestinationInput,
+} from './core/savedRoutes';
 import { LEO_QA_MODEL_ID } from './services/leoPersona';
 
 /**
@@ -991,10 +1009,28 @@ function MilesApp() {
   } | null>(null);
   const [episodeCard, setEpisodeCard] = useState<{
     episode: RouteEpisode;
-    phase: 'recording' | 'preloading' | 'ready' | 'failed';
+    // 'awaiting-preload' (Dec 13, 2026): the ready card stands
+    // BEFORE any pre-load; the ~12MB burst rides a tap, never
+    // an open. 'ready' now means pre-loaded onto this phone.
+    phase: 'recording' | 'awaiting-preload' | 'preloading' | 'ready' | 'failed';
     done: number;
     total: number;
   } | null>(null);
+  // Transient episode-fetch failure (Dec 13, 2026): the pointer
+  // is KEPT and this retry card stands in for the episode card
+  // until a fetch lands. Only a definitive 404/410 forgets.
+  const [episodeRetry, setEpisodeRetry] = useState<{
+    episodeId: string;
+    destinationName: string | null;
+  } | null>(null);
+  // Saved destinations (Dec 13, 2026): name + coordinates,
+  // one tap composes. lastResolvedDest is the most recent
+  // destination a build actually resolved — the save offer's
+  // source (typed text alone has no coordinates to save).
+  const [savedDests, setSavedDests] = useState<SavedDestination[]>(() => loadSavedDestinations());
+  const [editingSavedId, setEditingSavedId] = useState<string | null>(null);
+  const [editingSavedName, setEditingSavedName] = useState('');
+  const [lastResolvedDest, setLastResolvedDest] = useState<SavedDestinationInput | null>(null);
   const [pushUi, setPushUi] = useState(() => pushState());
   const episodeRef = useRef<RouteEpisode | null>(null);
   const episodePollRef = useRef<number | null>(null);
@@ -1480,6 +1516,41 @@ function MilesApp() {
   // poller stops at a terminal state; locking the phone simply
   // suspends it — the server keeps rendering and push (or the
   // next open) carries the news.
+  //
+  // Episode-path telemetry (Dec 13, 2026): the Dec 13 field
+  // failure was unreconstructable because this whole path
+  // filed nothing. Every door now files: create, notify tap,
+  // subscribe outcome, load attempt/outcome (transient vs
+  // definitive), pre-load start/finish, forget with reason,
+  // recovery lookup outcome. Payload keys episode_id /
+  // outcome / source / state / pieces / done / failed /
+  // total need
+  // adding to the analytics_recent_events view allowlist
+  // (supabase/migrations) to be visible there; the events
+  // land in analytics_events regardless.
+  const emitEpisodeEvent = (type: string, payload: Record<string, unknown>) => {
+    const pos = positionRef.current;
+    void emitEvent(routeSessionRef.current || 'route-episode', type, payload, {
+      lat: pos?.lat ?? null,
+      lng: pos?.lng ?? null,
+      movementMode: tourMode,
+    });
+  };
+
+  /** Notify tap, either door: file the tap, then the subscribe verdict. */
+  const requestRoutePush = (source: 'episode-card' | 'manifest') => {
+    emitEpisodeEvent('route_episode_notify_tap', { source });
+    void enableRoutePush(deviceKey()).then(outcome => {
+      setPushUi(pushState());
+      emitEpisodeEvent('route_episode_subscribe', {
+        source,
+        outcome: outcome.ok ? 'subscribed' : 'failed',
+        reason: outcome.stage,
+      });
+      if (outcome.ok) setRouteStatus('');
+    });
+  };
+
   const noteEpisode = (episode: RouteEpisode) => {
     episodeRef.current = episode;
     setEpisodeProgress({
@@ -1599,17 +1670,16 @@ function MilesApp() {
   };
 
   /**
-   * Load an episode by id (push deep link or remembered id):
-   * show its card, pre-load when ready, and — for the push tap
-   * — go straight to the manifest once the cache is complete.
+   * Surface a fetched episode as its card. A ready episode
+   * stands at 'awaiting-preload' — the card renders BEFORE
+   * any pre-load, and the ~12MB burst rides the driver's
+   * tap (Dec 13, 2026: pre-load-on-open was a plausible half
+   * of that day's "app failed", and a push tap is consent to
+   * look, not to download).
    */
-  const loadEpisodeCard = async (episodeId: string, autoStage: boolean) => {
-    const episode = await fetchRouteEpisode(episodeId);
-    if (!episode) {
-      forgetEpisodeId();
-      return;
-    }
+  const surfaceEpisodeCard = (episode: RouteEpisode) => {
     noteEpisode(episode);
+    setEpisodeRetry(null);
     if (episode.state === 'failed') {
       setEpisodeCard({ episode, phase: 'failed', done: 0, total: 0 });
       return;
@@ -1619,38 +1689,158 @@ function MilesApp() {
       ensureEpisodePoller(episode.id);
       return;
     }
-    setEpisodeCard({ episode, phase: 'preloading', done: 0, total: 0 });
-    const result = await preloadEpisode(episode, episodeBedUrls(), (done, total) => {
-      setEpisodeCard({ episode, phase: 'preloading', done, total });
+    setEpisodeCard({ episode, phase: 'awaiting-preload', done: 0, total: 0 });
+  };
+
+  /**
+   * The recovery door (Dec 13, 2026): ask the server for this
+   * device's newest live episode. Silent when the deployed
+   * function predates the action ('unsupported') — Erik
+   * deploys function changes separately, so the client must
+   * be safe before that deploy lands.
+   */
+  const recoverEpisodeForDevice = async (): Promise<boolean> => {
+    const { episode, outcome, failure } = await latestEpisodeForDevice(deviceKey());
+    emitEpisodeEvent('route_episode_recovery', {
+      outcome,
+      ...(episode ? { episode_id: episode.id, topic: episode.destinationName } : {}),
+      ...(failure ? { reason: failureLabel(failure) } : {}),
     });
-    if (autoStage) {
-      await stageLoadedEpisode(episode);
-    } else {
-      setEpisodeCard({ episode, phase: 'ready', done: result.done, total: result.total });
+    if (!episode) return false;
+    rememberEpisodeId(episode.id, episode.destinationName);
+    surfaceEpisodeCard(episode);
+    return true;
+  };
+
+  /**
+   * Load an episode by id (push deep link, remembered id,
+   * retry tap, recording landed). The pointer retires ONLY
+   * on a definitive answer (404/410 — gone or expired); a
+   * transient failure (timeout, network, 5xx, offline) keeps
+   * the pointer, stands the retry card, and tries the
+   * recovery door in case the server holds a newer episode.
+   * Dec 13, 2026: the old forget-on-any-failure erased the
+   * only pointer to a perfectly rendered episode.
+   */
+  const loadEpisodeCard = async (
+    episodeId: string,
+    source: 'deeplink' | 'remembered' | 'retry' | 'recording-ready',
+  ) => {
+    emitEpisodeEvent('route_episode_load', { episode_id: episodeId, source, outcome: 'attempt' });
+    const result = await fetchRouteEpisodeDetailed(episodeId);
+    if (result.episode) {
+      emitEpisodeEvent('route_episode_load', {
+        episode_id: episodeId,
+        source,
+        outcome: 'loaded',
+        state: result.episode.state,
+        topic: result.episode.destinationName,
+      });
+      rememberEpisodeId(result.episode.id, result.episode.destinationName);
+      surfaceEpisodeCard(result.episode);
+      return;
+    }
+    const verdict = classifyEpisodeFetchFailure(result.failure);
+    emitEpisodeEvent('route_episode_load', {
+      episode_id: episodeId,
+      source,
+      outcome: verdict === 'definitive' ? 'gone' : 'transient-failure',
+      reason: failureLabel(result.failure),
+    });
+    if (verdict === 'definitive') {
+      forgetEpisodeId();
+      emitEpisodeEvent('route_episode_forget', {
+        episode_id: episodeId,
+        source,
+        reason: failureLabel(result.failure),
+      });
+      setEpisodeCard(null);
+      setEpisodeRetry(null);
+      // The pointer's episode is gone; the device may still
+      // hold a newer one worth surfacing.
+      await recoverEpisodeForDevice();
+      return;
+    }
+    // Transient: pointer KEPT. Retry card up, then the
+    // recovery door — it may answer where the direct fetch
+    // could not, or hold a newer episode entirely.
+    setEpisodeRetry({
+      episodeId,
+      destinationName: rememberedEpisodeDestination(),
+    });
+    await recoverEpisodeForDevice();
+  };
+
+  /**
+   * Pre-load on tap (Dec 13, 2026): the only door into the
+   * cache burst. thenStage continues straight to the manifest
+   * card; otherwise the card settles at 'ready' (pre-loaded)
+   * for the car-start tap later.
+   */
+  const preloadEpisodeCard = async (episode: RouteEpisode, thenStage: boolean) => {
+    emitEpisodeEvent('route_episode_preload', {
+      episode_id: episode.id,
+      outcome: 'start',
+      pieces: episode.pieces.length,
+      topic: episode.destinationName,
+    });
+    setEpisodeCard({ episode, phase: 'preloading', done: 0, total: 0 });
+    try {
+      const result = await preloadEpisode(episode, episodeBedUrls(), (done, total) => {
+        setEpisodeCard({ episode, phase: 'preloading', done, total });
+      });
+      emitEpisodeEvent('route_episode_preload', {
+        episode_id: episode.id,
+        outcome: result.failed > 0 ? 'finished-with-failures' : 'finished',
+        done: result.done,
+        total: result.total,
+        failed: result.failed,
+      });
+      if (thenStage) {
+        await stageLoadedEpisode(episode);
+      } else {
+        setEpisodeCard({ episode, phase: 'ready', done: result.done, total: result.total });
+      }
+    } catch {
+      emitEpisodeEvent('route_episode_preload', {
+        episode_id: episode.id,
+        outcome: 'failed',
+      });
+      // Pre-load is an optimization, never a toll booth: the
+      // card returns to awaiting-preload and Start still
+      // streams exactly as a live build does.
+      setEpisodeCard({ episode, phase: 'awaiting-preload', done: 0, total: 0 });
     }
   };
 
-  // On open: a push deep link (?episode=) pre-loads and stages;
-  // a remembered episode surfaces as the Route-ready card.
+  // On open: a push deep link (?episode=) or a remembered id
+  // surfaces the card (pre-load on tap, deep link included —
+  // see surfaceEpisodeCard); with no pointer at all, the
+  // recovery door asks the server what this device holds.
   useEffect(() => {
     if (!ROUTE_MODE_ENABLED) return;
     const param = new URLSearchParams(window.location.search).get('episode');
     if (param) {
-      void loadEpisodeCard(param, true);
+      void loadEpisodeCard(param, 'deeplink');
       return;
     }
     const remembered = rememberedEpisodeId();
-    if (remembered) void loadEpisodeCard(remembered, false);
+    if (remembered) {
+      void loadEpisodeCard(remembered, 'remembered');
+      return;
+    }
+    void recoverEpisodeForDevice();
     // Mount-only: the episode doors are read once per open.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // When a recording card's episode lands ready, pre-load it.
+  // When a recording card's episode lands ready, re-surface it
+  // at awaiting-preload (card first; pre-load still rides a tap).
   useEffect(() => {
     if (!episodeCard || episodeCard.phase !== 'recording') return;
     if (episodeProgress?.episodeId !== episodeCard.episode.id) return;
     if (episodeProgress.state === 'ready') {
-      void loadEpisodeCard(episodeCard.episode.id, false);
+      void loadEpisodeCard(episodeCard.episode.id, 'recording-ready');
     } else if (episodeProgress.state === 'failed') {
       setEpisodeCard({ ...episodeCard, phase: 'failed' });
     }
@@ -1831,7 +2021,7 @@ function MilesApp() {
    * are still read for the subject-level consumers that speak
    * them (owed discharge, the manifest's new-to-you count).
    */
-  const buildRoute = async () => {
+  const buildRoute = async (saved?: SavedDestination) => {
     // Episode capture (Nov 4, 2026): the build's clock starts
     // at the tap — the stage marks below are the boundaries
     // the plan row files as its latency record.
@@ -1841,7 +2031,12 @@ function MilesApp() {
       setRouteStatus('Miles needs your location first — give it a moment, then try again.');
       return;
     }
-    if (routeDest.trim().length === 0) {
+    // Saved destination (Dec 13, 2026): one tap composes
+    // immediately — the saved name is the destination text and
+    // its coordinates ride as the resolveDestination selection,
+    // so no geocode stands between the tap and the compose.
+    const destText = saved ? saved.name : routeDest;
+    if (destText.trim().length === 0) {
       setRouteStatus('Tell Miles where you’re headed.');
       return;
     }
@@ -1852,7 +2047,7 @@ function MilesApp() {
     routePickResolveRef.current = null;
     setRoutePicker(null);
     setRouteBuilding(true);
-    setRouteBuildingDest(routeDest.trim());
+    setRouteBuildingDest(destText.trim());
     setRouteFailure(null);
     setRouteBuildStage('route');
     setRouteStatus(ROUTE_BUILD_STAGE_LABELS.route);
@@ -1972,7 +2167,7 @@ function MilesApp() {
     try {
       const nowMs = Date.now();
       const parsed = await parseRouteInput(
-        routeDest,
+        destText,
         nowMs,
         import.meta.env.VITE_GEMINI_API_KEY as string | undefined,
       );
@@ -2024,14 +2219,22 @@ function MilesApp() {
       // Destination resolution (Nov 4, 2026): a destination
       // that arrived WITH coordinates (a Places selection)
       // would resolve locally inside resolveDestination — no
-      // geocode, immune to key restrictions. The shipped
-      // intake is text-only, so no selection exists today and
-      // free text geocodes, with the key rotation AND the one
-      // retry pass behind it (tap 1 of Erik's first stationary
-      // test died on the single-pass merged failure — see
-      // routeMode.geocodeDestination).
+      // geocode, immune to key restrictions. Free text still
+      // geocodes, with the key rotation AND the one retry pass
+      // behind it (tap 1 of Erik's first stationary test died
+      // on the single-pass merged failure — see
+      // routeMode.geocodeDestination). A saved destination
+      // (Dec 13, 2026) is the selection this seam always
+      // anticipated: its coordinates resolve locally.
+      const savedSelection: GeocodedDestination | null = saved
+        ? {
+            name: saved.name,
+            address: saved.address,
+            location: { lat: saved.lat, lng: saved.lng },
+          }
+        : null;
       const geocodeStartMs = Date.now();
-      const geo = await resolveDestination(input.destinationText, googleKeys, null);
+      const geo = await resolveDestination(input.destinationText, googleKeys, savedSelection);
       const geocodeEndMs = Date.now();
       if (superseded()) {
         discardRunner();
@@ -2057,6 +2260,15 @@ function MilesApp() {
         return;
       }
       const geocoded = geo.destination;
+      // Saved destinations (Dec 13, 2026): the resolved place
+      // is saveable from here on — name + coordinates, the
+      // offer renders on the route forms and the episode card.
+      setLastResolvedDest({
+        name: geocoded.name,
+        lat: geocoded.location.lat,
+        lng: geocoded.location.lng,
+        address: geocoded.address,
+      });
       const routed = await computeRoute(origin, geocoded.location, googleKeys);
       const routeEndMs = Date.now();
       if (superseded()) {
@@ -3076,11 +3288,40 @@ function MilesApp() {
         },
         colorPending: plan.audience !== 'family',
       });
+      // Episode-path telemetry (Dec 13, 2026): create outcome
+      // either way — a silent null here is the on-device
+      // fallback, and the record must say so.
+      void emitEvent(
+        sessionId,
+        'route_episode_create',
+        serverEpisode
+          ? {
+              outcome: 'created',
+              episode_id: serverEpisode.id,
+              pieces: serverEpisode.pieces.length,
+              topic: serverEpisode.destinationName,
+            }
+          : { outcome: 'failed', topic: plan.destinationName },
+        { lat: origin.lat, lng: origin.lng, movementMode: tourMode },
+      );
       let serverColorPromise: Promise<{ pieces: PlanItem[] }> | null = null;
       if (serverEpisode) {
         noteEpisode(serverEpisode);
         ensureEpisodePoller(serverEpisode.id);
-        void syncRoutePush(deviceKey());
+        void syncRoutePush(deviceKey()).then(outcome => {
+          if (!outcome) return;
+          void emitEvent(
+            sessionId,
+            'route_episode_subscribe',
+            {
+              source: 'sync',
+              outcome: outcome.ok ? 'subscribed' : 'failed',
+              reason: outcome.stage,
+              episode_id: serverEpisode.id,
+            },
+            { lat: origin.lat, lng: origin.lng, movementMode: tourMode },
+          );
+        });
         if (plan.audience !== 'family') {
           serverColorPromise = (async () => {
             try {
@@ -3356,6 +3597,131 @@ function MilesApp() {
     // already set; ending from the bar is a plain user end.
     stopRouteTour();
   };
+
+  // ---------------------------------------------------------- saved destinations
+  // (Dec 13, 2026) Erik's ask: saved DESTINATIONS, not
+  // episodes, to cut selection time on repeat drives. One tap
+  // composes immediately through buildRoute with the saved
+  // coordinates as the selection. Save offers ride the last
+  // resolved destination (route forms) and the episode card;
+  // rename/delete live inline on the list. One screen, both
+  // route forms share this block.
+  const persistSavedDests = (list: SavedDestination[]) => {
+    setSavedDests(list);
+    storeSavedDestinations(list);
+  };
+
+  const saveDestination = (input: SavedDestinationInput, source: 'route-form' | 'episode-card') => {
+    const { list, entry, created } = addDestination(savedDests, input, Date.now());
+    persistSavedDests(list);
+    emitEpisodeEvent('route_saved_destination', {
+      outcome: created ? 'saved' : 'already-saved',
+      source,
+      topic: entry.name,
+    });
+  };
+
+  const useSavedDestination = (entry: SavedDestination) => {
+    persistSavedDests(touchDestination(savedDests, entry.id, Date.now()));
+    setRouteDest(entry.name);
+    setRouteFailure(null);
+    emitEpisodeEvent('route_saved_destination', { outcome: 'used', topic: entry.name });
+    void buildRoute(entry);
+  };
+
+  const savedDestinationsBlock = savedDests.length > 0 && (
+    <div className="mt-3">
+      <p className="text-xs font-bold uppercase tracking-[0.14em] text-sagedeep">Saved places</p>
+      <div className="mt-2 flex flex-col gap-2">
+        {savedDests.map(entry =>
+          editingSavedId === entry.id ? (
+            <div key={entry.id} className="flex items-center gap-2">
+              <input
+                value={editingSavedName}
+                onChange={e => setEditingSavedName(e.target.value)}
+                aria-label={`Rename ${entry.name}`}
+                className="min-w-0 flex-1 rounded-full border-2 border-sage/30 bg-white px-4 py-2.5 text-sm font-bold text-ink focus:border-sagedeep focus:outline-none"
+              />
+              <button
+                type="button"
+                aria-label="Save name"
+                onClick={() => {
+                  persistSavedDests(renameDestination(savedDests, entry.id, editingSavedName));
+                  setEditingSavedId(null);
+                  emitEpisodeEvent('route_saved_destination', {
+                    outcome: 'renamed',
+                    topic: editingSavedName.trim() || entry.name,
+                  });
+                }}
+                className="rounded-full bg-ink p-2.5 text-cream transition hover:bg-sagedeep"
+              >
+                <Check className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label="Cancel rename"
+                onClick={() => setEditingSavedId(null)}
+                className="rounded-full bg-cream2 p-2.5 text-ink transition hover:bg-sage/25"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ) : (
+            <div key={entry.id} className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => useSavedDestination(entry)}
+                disabled={routeBuilding && !routePicker && !seamPicker}
+                className="flex min-w-0 flex-1 items-center gap-2 rounded-full bg-cream2 px-4 py-2.5 text-left text-sm font-bold text-ink transition hover:bg-sage/25 disabled:opacity-50"
+              >
+                <MapPin className="h-4 w-4 shrink-0 text-sagedeep" />
+                <span className="truncate">{entry.name}</span>
+              </button>
+              <button
+                type="button"
+                aria-label={`Rename ${entry.name}`}
+                onClick={() => {
+                  setEditingSavedId(entry.id);
+                  setEditingSavedName(entry.name);
+                }}
+                className="rounded-full bg-cream2 p-2.5 text-ink/60 transition hover:bg-sage/25 hover:text-ink"
+              >
+                <Pencil className="h-4 w-4" />
+              </button>
+              <button
+                type="button"
+                aria-label={`Delete ${entry.name}`}
+                onClick={() => {
+                  persistSavedDests(removeDestination(savedDests, entry.id));
+                  emitEpisodeEvent('route_saved_destination', {
+                    outcome: 'deleted',
+                    topic: entry.name,
+                  });
+                }}
+                className="rounded-full bg-cream2 p-2.5 text-ink/60 transition hover:bg-sage/25 hover:text-ink"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          ),
+        )}
+      </div>
+    </div>
+  );
+
+  // The save offer for the last resolved destination, hidden
+  // once that place is already saved (dedupe-aware).
+  const saveDestinationOffer =
+    lastResolvedDest && !findDuplicate(savedDests, lastResolvedDest) ? (
+      <button
+        type="button"
+        onClick={() => saveDestination(lastResolvedDest, 'route-form')}
+        className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-cream2 px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-sage/25"
+      >
+        <Bookmark className="h-4 w-4 text-sagedeep" />
+        Save {lastResolvedDest.name} for next time
+      </button>
+    ) : null;
 
   /**
    * Change destination (Nov 23, 2026 — field fix). Erik set a
@@ -4009,6 +4375,8 @@ function MilesApp() {
                 placeholder="e.g. Balboa Park"
                 className="mt-2 w-full rounded-full border-2 border-sage/30 bg-white px-5 py-3 text-base text-ink placeholder:text-inksoft/50 focus:border-sagedeep focus:outline-none"
               />
+              {savedDestinationsBlock}
+              {saveDestinationOffer}
               {/* Tone suggestion (Nov 7, 2026): the Mood
                   select is GONE from this form — tone is
                   suggested at the seam menu after the cast is
@@ -4167,6 +4535,8 @@ function MilesApp() {
               <p className="mt-2 text-sm font-semibold text-ink/70">
                 {episodeCard.phase === 'recording' &&
                   `Rendering in the background (${episodeProgress?.readyPieces ?? 0} of ${episodeCard.episode.pieces.length} pieces). You can lock your phone — Miles will tell you when it’s ready.`}
+                {episodeCard.phase === 'awaiting-preload' &&
+                  'Recorded and ready. Pre-load it onto this phone, then start — no network needed on the drive.'}
                 {episodeCard.phase === 'preloading' &&
                   `Pre-loading ${episodeCard.done} of ${episodeCard.total} pieces onto this phone…`}
                 {episodeCard.phase === 'ready' &&
@@ -4174,6 +4544,31 @@ function MilesApp() {
                 {episodeCard.phase === 'failed' &&
                   'The recording didn’t finish. Build the route the usual way and Miles will record it on the phone.'}
               </p>
+              {episodeCard.phase === 'awaiting-preload' && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => void preloadEpisodeCard(episodeCard.episode, true)}
+                    className="mt-4 flex w-full items-center justify-center gap-2 rounded-full bg-ink px-5 py-3.5 text-base font-bold text-cream shadow-md shadow-ink/20 transition hover:bg-sagedeep active:scale-[0.99]"
+                  >
+                    <Play className="h-5 w-5" /> Pre-load &amp; start tour
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void preloadEpisodeCard(episodeCard.episode, false)}
+                    className="mt-2 w-full rounded-full bg-cream2 px-5 py-2.5 text-sm font-bold text-ink transition hover:bg-sage/25"
+                  >
+                    Just pre-load for later
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => void stageLoadedEpisode(episodeCard.episode)}
+                    className="mt-1 w-full py-1 text-center text-sm font-bold text-ink/50 transition hover:text-ink"
+                  >
+                    Start without pre-loading
+                  </button>
+                </>
+              )}
               {episodeCard.phase === 'ready' && (
                 <button
                   type="button"
@@ -4186,19 +4581,85 @@ function MilesApp() {
               {episodeCard.phase === 'recording' && pushUi === 'default' && (
                 <button
                   type="button"
-                  onClick={() => {
-                    void enableRoutePush(deviceKey()).then(() => setPushUi(pushState()));
-                  }}
+                  onClick={() => requestRoutePush('episode-card')}
                   className="mt-4 w-full rounded-full bg-ink px-5 py-3 text-sm font-bold text-cream transition hover:bg-sagedeep"
                 >
                   Notify me when it’s ready
                 </button>
               )}
+              {episodeCard.phase !== 'failed' &&
+                !findDuplicate(savedDests, {
+                  name: episodeCard.episode.destinationName,
+                  lat: episodeCard.episode.plan.destination.lat,
+                  lng: episodeCard.episode.plan.destination.lng,
+                }) && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      saveDestination(
+                        {
+                          name: episodeCard.episode.destinationName,
+                          lat: episodeCard.episode.plan.destination.lat,
+                          lng: episodeCard.episode.plan.destination.lng,
+                        },
+                        'episode-card',
+                      )
+                    }
+                    className="mt-3 flex w-full items-center justify-center gap-2 rounded-full bg-cream2 px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-sage/25"
+                  >
+                    <Bookmark className="h-4 w-4 text-sagedeep" />
+                    Save {episodeCard.episode.destinationName} for next time
+                  </button>
+                )}
               <button
                 type="button"
                 onClick={() => {
                   forgetEpisodeId();
+                  emitEpisodeEvent('route_episode_forget', {
+                    episode_id: episodeCard.episode.id,
+                    source: 'episode-card',
+                    reason: 'dismissed',
+                  });
                   setEpisodeCard(null);
+                }}
+                className="mt-2 w-full py-1 text-center text-sm font-bold text-ink/50 transition hover:text-ink"
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
+          {episodeRetry && !episodeCard && (
+            <div className="mt-6 w-full rounded-[2rem] bg-white/80 p-5 text-center shadow-xl shadow-ink/15">
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-sagedeep">
+                Your route is saved
+              </p>
+              <h2 className="mt-1 text-xl font-black leading-tight">
+                {episodeRetry.destinationName
+                  ? `To ${episodeRetry.destinationName}`
+                  : 'Your recorded route'}
+              </h2>
+              <p className="mt-2 text-sm font-semibold text-ink/70">
+                Miles couldn’t reach the recording just now — it’s still saved. Try again when
+                you have signal.
+              </p>
+              <button
+                type="button"
+                onClick={() => void loadEpisodeCard(episodeRetry.episodeId, 'retry')}
+                className="mt-4 w-full rounded-full bg-ink px-5 py-3.5 text-base font-bold text-cream shadow-md shadow-ink/20 transition hover:bg-sagedeep active:scale-[0.99]"
+              >
+                Try again
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  forgetEpisodeId();
+                  emitEpisodeEvent('route_episode_forget', {
+                    episode_id: episodeRetry.episodeId,
+                    source: 'retry-card',
+                    reason: 'dismissed',
+                  });
+                  setEpisodeRetry(null);
                 }}
                 className="mt-2 w-full py-1 text-center text-sm font-bold text-ink/50 transition hover:text-ink"
               >
@@ -4273,6 +4734,8 @@ function MilesApp() {
                     placeholder="e.g. Balboa Park"
                     className="mt-2 w-full rounded-full border-2 border-sage/30 bg-white px-5 py-3 text-base text-ink placeholder:text-inksoft/50 focus:border-sagedeep focus:outline-none"
                   />
+                  {savedDestinationsBlock}
+                  {saveDestinationOffer}
                   {/* Tone suggestion (Nov 7, 2026): the Mood
                       select is GONE from this form too — tone
                       is suggested at the seam menu after the
@@ -4450,12 +4913,7 @@ function MilesApp() {
                 {episodeProgress && pushUi === 'default' && (
                   <button
                     type="button"
-                    onClick={() => {
-                      void enableRoutePush(deviceKey()).then(ok => {
-                        setPushUi(pushState());
-                        if (ok) setRouteStatus('');
-                      });
-                    }}
+                    onClick={() => requestRoutePush('manifest')}
                     className="mt-3 w-full rounded-full bg-cream2 px-4 py-2.5 text-sm font-bold text-ink transition hover:bg-sage/25"
                   >
                     Notify me when my route is ready

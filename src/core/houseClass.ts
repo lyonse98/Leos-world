@@ -33,6 +33,20 @@
 // plays immediately after it (housePortal.ts). The demotion
 // remains what it always was — the ordering backstop inside
 // every competition a house is still licensed to enter.
+//
+// Dec 13, 2026 (the Point Loma church run — five registry
+// houses, 41.7% of sounded time): ordering alone failed in a
+// house-saturated pool, because the bottom of the ordering
+// is still what fills the queue, and churn kept re-dealing
+// houses. In DRIVE mode a non-exception house now also
+// stands in the register demotion class (tour.ts — the old
+// house exclusion from that class is gone), a house seat
+// requires the stronger pool in reach to be tried first, and
+// house commits are capped per rolling window, dropped
+// commits included. Tier-1 house exceptions keep their
+// standing in every one of those rules. The classifier here
+// is unchanged; isDemotableHouse names the class the drive
+// rules govern.
 
 const NON_RESIDENCE_COMPOUNDS = [
   'playhouse',
@@ -104,4 +118,17 @@ export function houseRank(u: { placeName: string; topics: readonly string[] }): 
 /** Fetch-order variant: the index carries place KEYS (slugs), not names — same words, dashes for spaces. */
 export function houseRankForPlaceKey(placeKey: string, topics: readonly string[]): number {
   return isHousePlaceName(placeKey.replace(/[-_]+/g, ' ')) || topics.includes('Architecture') ? 1 : 0;
+}
+
+/**
+ * A house the drive-mode demotion rules govern: house-class
+ * and NOT a Tier-1 house exception. The exception judgment
+ * itself lives with its list (data/tier1HouseExceptions.ts);
+ * callers pass it in, judged on either name the place carries.
+ */
+export function isDemotableHouse(
+  u: { placeName: string; topics: readonly string[] },
+  tier1HouseException: boolean,
+): boolean {
+  return !tier1HouseException && isHouseStory(u);
 }

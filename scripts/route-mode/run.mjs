@@ -11038,13 +11038,15 @@ check('planned silence: the composer seats composed beats at named seams only (N
     // seam so the demotion sort cannot reorder the pair) —
     // the house seats and the payload is the next story.
     // No subject link exists here ({george, marston} vs
-    // {marston, building} share no subset) — proximity
-    // alone licenses it.
+    // {marston, museum} share no subset) — proximity plus
+    // payload strength licenses it (Dec 13, 2026: the
+    // museum footprint clears the strength bar; a bare
+    // Marston Building origin row no longer would).
     const neigh = ffCompose(
       [
         unit('first|landmark_origin', 32.71, { placeName: 'First Museum' }),
         unit('marston house|landmark_origin', 32.758, { placeName: 'George Marston House' }),
-        unit('marston building|landmark_origin', 32.764, { placeName: 'Marston Building' }),
+        unit('marston museum|landmark_origin', 32.764, { placeName: 'Marston Museum' }),
         unit('last|landmark_origin', 32.85, { placeName: 'Final Gallery' }),
       ],
       2000,
@@ -11053,7 +11055,7 @@ check('planned silence: the composer seats composed beats at named seams only (N
     assert.ok(nIds.includes('marston house|landmark_origin'), 'the house seats with a neighborhood payload');
     assert.equal(
       nIds[nIds.indexOf('marston house|landmark_origin') + 1],
-      'marston building|landmark_origin',
+      'marston museum|landmark_origin',
       'the payload is the very next story',
     );
     // (c) Subject payload beyond neighborhood range: the
@@ -11065,7 +11067,7 @@ check('planned silence: the composer seats composed beats at named seams only (N
       [
         unit('first|landmark_origin', 32.71, { placeName: 'First Museum' }),
         unit('alice lee house|landmark_origin', 32.752, { placeName: 'Alice Lee/ Irving J Gill/ Hazel Wood Waterman House' }),
-        unit('irving gill|landmark_origin', 32.768, { placeName: 'Irving Gill' }),
+        unit('irving gill|landmark_people', 32.768, { placeName: 'Irving Gill', angle: 'landmark_people', topics: ['Civic Life', 'Art'] }),
         unit('last|landmark_origin', 32.85, { placeName: 'Final Gallery' }),
       ],
       2000,
@@ -11074,7 +11076,7 @@ check('planned silence: the composer seats composed beats at named seams only (N
     assert.ok(sIds.includes('alice lee house|landmark_origin'), 'the house seats with a subject-linked payload');
     assert.equal(
       sIds[sIds.indexOf('alice lee house|landmark_origin') + 1],
-      'irving gill|landmark_origin',
+      'irving gill|landmark_people',
       'the architect story is the very next story',
     );
     // (d) A house as the route's final story has no next
@@ -11126,7 +11128,16 @@ check('planned silence: the composer seats composed beats at named seams only (N
     const plan = stage([
       wGeo('ga|landmark_origin', 32.71, 120, 'Geo A'),
       wGeo('gb|landmark_origin', 32.73, 120, 'Geo B'),
-      wGeo('irving gill|landmark_origin', 32.88, 500, 'Irving Gill'),
+      // Gill keeps the WT topic the old wGeo fixture carried
+      // (Dec 13, 2026): a topic thread qualifies on >=3 GEO
+      // carriers (THREAD_MIN_SCORE) and ga/gb alone are two --
+      // dropping WT while strengthening the payload left
+      // plan.thread null, so seatWovenMembers returned the
+      // plan untouched and no member could seat at all.
+      // Payload strength is the people angle + topic richness
+      // (score 6, +2 subject link); no Architecture tag, which
+      // would make Gill himself house-class and void the portal.
+      unit('irving gill|landmark_people', 32.88, { placeName: 'Irving Gill', angle: 'landmark_people', topics: [WT, 'Civic Life', 'Art'], durationSec: 500 }),
       wCand('bailey|landmark_history', 200, { placeName: 'Wheeler Bailey/ Irving Gill House', lat: 32.0, lng: -117.05 }),
       wCand('alpha|landmark_history', 200, { placeName: 'Alpha Spec House', lat: 32.0, lng: -117.05 }),
       wCand('delta|landmark_history', 200, { placeName: 'Delta Fort', lat: 32.0, lng: -117.05 }),
@@ -11139,7 +11150,7 @@ check('planned silence: the composer seats composed beats at named seams only (N
     assert.ok(baileyIdx >= 0, 'the house member is in the story sequence');
     assert.equal(
       seq[baileyIdx + 1]?.id,
-      'irving gill|landmark_origin',
+      'irving gill|landmark_people',
       'the payload story follows the house member immediately',
     );
     // The invariant, stated generally: every woven house
@@ -13318,7 +13329,16 @@ check('anchoring carry test: a mostly-local cast carries and seats (control for 
 
 check('anchoring portal discount: a far house member with an ANCHORED follow-on in the plan seats ordinarily (no keystone mark)', () => {
   const carrier = aGeo('carrier|landmark_origin', 32.75, 600); // on-path topic carrier (the cast's local minutes)
-  const gill = aGeo('irving gill|landmark_origin', 32.88, 300); // the payload, on the road — anchored
+  // The payload, on the road -- anchored. Built with unit(),
+  // not aGeo (Dec 13, 2026): aGeo/unit default angle to
+  // landmark_origin, so renaming the id to landmark_people
+  // alone left Gill an origin telling scoring 1.5 (+2 subject
+  // link = 3.5, under the payload strength bar of 4) --
+  // portalLinkKind null, and the house gate refused the seat
+  // in BOTH lanes. The people telling scores 5 (+2 = 7).
+  const gill = unit('irving gill|landmark_people', 32.88, {
+    angle: 'landmark_people', topics: [ATOPIC], durationSec: 300, placeName: 'Irving Gill',
+  });
   const house = aCand('bailey|landmark_history', 32.8, -117.036, 200, {
     placeName: 'Wheeler Bailey/ Irving Gill House', topics: [ATOPIC, 'Architecture'],
   });
@@ -13332,9 +13352,14 @@ check('anchoring portal discount: a far house member with an ANCHORED follow-on 
 
 check('anchoring portal discount dies when the follow-on is itself far: the same house can then enter only as the keystone', () => {
   const carrier = aGeo('carrier|landmark_origin', 32.75, 600);
-  const gillFar = unit('irving gill|landmark_origin', 32.8, {
-    lng: -117.036, topics: [ATOPIC], durationSec: 300, placeName: 'Irving Gill',
-  }); // the payload as a far plan item (a hop's unit) — NOT anchored
+  // The payload as a far plan item (a hop's unit) -- NOT
+  // anchored. angle is explicit for the same reason as the
+  // anchored case above: without it Gill is an origin
+  // telling under the strength bar and the house cannot seat
+  // even as the keystone.
+  const gillFar = unit('irving gill|landmark_people', 32.8, {
+    lng: -117.036, angle: 'landmark_people', topics: [ATOPIC], durationSec: 300, placeName: 'Irving Gill',
+  });
   const house = aCand('bailey|landmark_history', 32.8, -117.036, 200, {
     placeName: 'Wheeler Bailey/ Irving Gill House', topics: [ATOPIC, 'Architecture'],
   });

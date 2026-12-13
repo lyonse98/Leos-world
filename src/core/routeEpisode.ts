@@ -29,6 +29,10 @@ const SUPABASE_ANON = import.meta.env.VITE_MILES_SUPABASE_ANON_KEY as string | u
 
 export const EPISODE_CACHE = 'miles-route-episodes-v1';
 const LS_EPISODE = 'leo_route_episode_id';
+// The destination label rides beside the pointer so a card can
+// name the route even when the episode fetch itself fails
+// transiently (Dec 13, 2026 — the retry card needs a name).
+const LS_EPISODE_DEST = 'leo_route_episode_dest';
 export const WRAPUP_PIECE_ID = '__wrapup';
 
 /** One tissue piece the server renders. synthText is the FINAL synthesis payload. */
@@ -72,12 +76,48 @@ function functionUrl(): string | null {
   return `${SUPABASE_URL.replace(/\/$/, '')}/functions/v1/route-render`;
 }
 
-async function callFunction<T>(body: Record<string, unknown>, timeoutMs = 15_000): Promise<T | null> {
+/**
+ * Why a function call produced nothing (Dec 13, 2026). The
+ * Dec 13 field failure was this distinction's absence: every
+ * failure collapsed to null, and the caller treated null as
+ * "episode gone" and erased the only pointer to a ready
+ * episode. Only a definitive answer from the function — the
+ * episode does not exist (404) or has expired (410) — may
+ * retire the pointer; everything else is transient weather.
+ */
+export type FunctionFailure =
+  | { kind: 'http'; status: number }
+  | { kind: 'timeout' }
+  | { kind: 'network' }
+  | { kind: 'bad_json' }
+  | { kind: 'unconfigured' };
+
+export type FunctionResult<T> = { ok: true; data: T } | { ok: false; failure: FunctionFailure };
+
+/** Pure verdict: may this failure retire the stored episode pointer? */
+export function classifyEpisodeFetchFailure(
+  failure: FunctionFailure,
+): 'definitive' | 'transient' {
+  if (failure.kind === 'http' && (failure.status === 404 || failure.status === 410)) {
+    return 'definitive';
+  }
+  return 'transient';
+}
+
+/** Short label for telemetry: 'http_404', 'timeout', … */
+export function failureLabel(failure: FunctionFailure): string {
+  return failure.kind === 'http' ? `http_${failure.status}` : failure.kind;
+}
+
+async function callFunctionDetailed<T>(
+  body: Record<string, unknown>,
+  timeoutMs = 15_000,
+): Promise<FunctionResult<T>> {
   const url = functionUrl();
-  if (!url) return null;
+  if (!url) return { ok: false, failure: { kind: 'unconfigured' } };
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
     const res = await fetch(url, {
       method: 'POST',
       headers: {
@@ -88,12 +128,24 @@ async function callFunction<T>(body: Record<string, unknown>, timeoutMs = 15_000
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
+    if (!res.ok) return { ok: false, failure: { kind: 'http', status: res.status } };
+    try {
+      return { ok: true, data: (await res.json()) as T };
+    } catch {
+      return { ok: false, failure: { kind: 'bad_json' } };
+    }
+  } catch (err) {
+    const timedOut =
+      ctrl.signal.aborted || (err instanceof Error && err.name === 'AbortError');
+    return { ok: false, failure: { kind: timedOut ? 'timeout' : 'network' } };
+  } finally {
     clearTimeout(timer);
-    if (!res.ok) return null;
-    return (await res.json()) as T;
-  } catch {
-    return null;
   }
+}
+
+async function callFunction<T>(body: Record<string, unknown>, timeoutMs = 15_000): Promise<T | null> {
+  const result = await callFunctionDetailed<T>(body, timeoutMs);
+  return result.ok ? result.data : null;
 }
 
 /**
@@ -212,7 +264,7 @@ export async function createRouteEpisode(args: {
     20_000,
   );
   if (!out?.episode?.id) return null;
-  rememberEpisodeId(out.episode.id);
+  rememberEpisodeId(out.episode.id, out.episode.destinationName);
   return out.episode;
 }
 
@@ -243,13 +295,64 @@ export async function fetchRouteEpisode(episodeId: string): Promise<RouteEpisode
   return out?.episode ?? null;
 }
 
+/**
+ * Fetch with the failure class preserved — the resume door's
+ * read. Callers deciding the pointer's fate must use this,
+ * never the null-collapsing fetchRouteEpisode.
+ */
+export async function fetchRouteEpisodeDetailed(
+  episodeId: string,
+): Promise<{ episode: RouteEpisode } | { episode: null; failure: FunctionFailure }> {
+  const result = await callFunctionDetailed<{ episode: RouteEpisode }>({
+    action: 'get',
+    episodeId,
+  });
+  if (result.ok && result.data?.episode?.id) return { episode: result.data.episode };
+  if (result.ok) return { episode: null, failure: { kind: 'bad_json' } };
+  return { episode: null, failure: result.failure };
+}
+
+export type RecoveryOutcome = 'found' | 'none' | 'unsupported' | 'transient';
+
+/**
+ * The recovery door (Dec 13, 2026): the newest ready/rendering
+ * episode the server holds for this device key, whether or not
+ * this container still remembers its id. Covers the pointer
+ * erased by the old forget-on-any-failure bug, the iOS
+ * Safari-tab/Home-Screen storage split (same device key only
+ * if the key itself survived — see report), and a dismissed
+ * card. Degrades silently against a not-yet-redeployed
+ * function: the old function answers an unknown action with
+ * 400, which reads here as 'unsupported', never as an error
+ * surface. Erik deploys function changes separately (Leo's
+ * Bolt project), so this must be safe before that deploy.
+ */
+export async function latestEpisodeForDevice(
+  deviceKey: string,
+): Promise<{ episode: RouteEpisode | null; outcome: RecoveryOutcome; failure?: FunctionFailure }> {
+  const result = await callFunctionDetailed<{ episode: RouteEpisode | null }>({
+    action: 'latestForDevice',
+    deviceKey,
+  });
+  if (result.ok) {
+    const episode = result.data?.episode ?? null;
+    return { episode, outcome: episode ? 'found' : 'none' };
+  }
+  const { failure } = result;
+  if (failure.kind === 'http' && (failure.status === 400 || failure.status === 404)) {
+    return { episode: null, outcome: 'unsupported', failure };
+  }
+  return { episode: null, outcome: 'transient', failure };
+}
+
 export async function markEpisodeDriven(episodeId: string): Promise<void> {
   await callFunction({ action: 'driven', episodeId }, 8_000);
 }
 
-export function rememberEpisodeId(id: string): void {
+export function rememberEpisodeId(id: string, destinationName?: string): void {
   try {
     localStorage.setItem(LS_EPISODE, id);
+    if (destinationName) localStorage.setItem(LS_EPISODE_DEST, destinationName);
   } catch {
     /* storage unavailable — the push deep link still carries the id */
   }
@@ -263,9 +366,19 @@ export function rememberedEpisodeId(): string | null {
   }
 }
 
+/** The label stored beside the pointer, for the retry card. */
+export function rememberedEpisodeDestination(): string | null {
+  try {
+    return localStorage.getItem(LS_EPISODE_DEST);
+  } catch {
+    return null;
+  }
+}
+
 export function forgetEpisodeId(): void {
   try {
     localStorage.removeItem(LS_EPISODE);
+    localStorage.removeItem(LS_EPISODE_DEST);
   } catch {
     /* best effort */
   }
@@ -377,20 +490,41 @@ function base64UrlToBytes(value: string): Uint8Array {
 }
 
 /**
+ * Where the subscribe chain settled (Dec 13, 2026 telemetry):
+ * the Dec 13 diagnostic could not tell whether a push was
+ * ever subscribed, because every exit collapsed to false.
+ * The stage names the exit; ok=true only at 'subscribed'.
+ */
+export interface PushSubscribeOutcome {
+  ok: boolean;
+  stage:
+    | 'subscribed'
+    | 'unsupported'
+    | 'needs-install'
+    | 'permission-denied'
+    | 'vapid-unavailable'
+    | 'subscription-incomplete'
+    | 'file-failed'
+    | 'error';
+}
+
+/**
  * Ask permission (must ride a user tap), subscribe, and file
  * the subscription server-side against this device. The VAPID
  * public key comes from the function (the private half never
- * leaves the server). Returns true when push will reach this
- * phone; false leaves the Route-ready-card fallback standing.
+ * leaves the server). ok=true when push will reach this
+ * phone; anything else leaves the Route-ready-card fallback
+ * standing, with the stage saying why.
  */
-export async function enableRoutePush(deviceKey: string): Promise<boolean> {
+export async function enableRoutePush(deviceKey: string): Promise<PushSubscribeOutcome> {
   try {
-    if (pushState() === 'unsupported' || pushState() === 'needs-install') return false;
+    const state = pushState();
+    if (state === 'unsupported' || state === 'needs-install') return { ok: false, stage: state };
     const permission = await Notification.requestPermission();
-    if (permission !== 'granted') return false;
+    if (permission !== 'granted') return { ok: false, stage: 'permission-denied' };
     const registration = await navigator.serviceWorker.ready;
     const keyOut = await callFunction<{ vapidPublicKey: string }>({ action: 'vapid' });
-    if (!keyOut?.vapidPublicKey) return false;
+    if (!keyOut?.vapidPublicKey) return { ok: false, stage: 'vapid-unavailable' };
     let subscription = await registration.pushManager.getSubscription();
     if (!subscription) {
       subscription = await registration.pushManager.subscribe({
@@ -399,7 +533,9 @@ export async function enableRoutePush(deviceKey: string): Promise<boolean> {
       });
     }
     const json = subscription.toJSON();
-    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) return false;
+    if (!json.endpoint || !json.keys?.p256dh || !json.keys?.auth) {
+      return { ok: false, stage: 'subscription-incomplete' };
+    }
     const out = await callFunction<{ ok: boolean }>({
       action: 'subscribe',
       deviceKey,
@@ -407,18 +543,19 @@ export async function enableRoutePush(deviceKey: string): Promise<boolean> {
       p256dh: json.keys.p256dh,
       auth: json.keys.auth,
     });
-    return out?.ok === true;
+    return out?.ok === true ? { ok: true, stage: 'subscribed' } : { ok: false, stage: 'file-failed' };
   } catch {
-    return false;
+    return { ok: false, stage: 'error' };
   }
 }
 
 /** Re-file an existing subscription (permission already granted) without asking again. */
-export async function syncRoutePush(deviceKey: string): Promise<void> {
+export async function syncRoutePush(deviceKey: string): Promise<PushSubscribeOutcome | null> {
   try {
-    if (pushState() !== 'granted') return;
-    await enableRoutePush(deviceKey);
+    if (pushState() !== 'granted') return null;
+    return await enableRoutePush(deviceKey);
   } catch {
     /* best effort — the ready card is the fallback */
+    return { ok: false, stage: 'error' };
   }
 }

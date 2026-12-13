@@ -20,6 +20,14 @@ import {
 import * as backend from './backend';
 import { isHousePlaceName, isHouseStory } from './houseClass';
 import { findPortalTarget, type PortalStoryRef } from './housePortal';
+import {
+  imagabilityVerdict,
+  type ImagabilityContext,
+  type ImagabilityRef,
+} from './imagability';
+import { isTier1HouseException } from '../data/tier1HouseExceptions';
+import { houseImportanceFor } from '../data/houseImportance';
+import { presenceFor } from '../data/routePresence';
 import { getConstraints, matchInputs, observeStoryOutcome } from './profile';
 import {
   composeSuggestion,
@@ -59,7 +67,12 @@ import {
 import { memorialFor } from '../data/routeMemorial';
 import { dateFor } from '../data/storyDates';
 import { dayBankFor, dayBankFrameText, monthDayOf } from './onThisDay';
-import { daypartWordForHour, microHelloText } from './microHello';
+import {
+  daypartWordForHour,
+  microHelloText,
+  microHelloVoice,
+  shelfWelcomeStale,
+} from './microHello';
 import registryData from '../data/sd-historic-registry.json';
 import { partnerApprovedAngleFor } from '../data/partners';
 import * as gemini from './gemini';
@@ -166,6 +179,7 @@ export interface NetSeams {
   generateAnswer: typeof gemini.generateAnswerText;
   ttsQuotaTripped: typeof gemini.ttsQuotaTripped;
   storyQuotaTripped: typeof gemini.storyQuotaTripped;
+  synthesisLaneDead: typeof gemini.synthesisLaneDead;
   discoverCandidates: typeof facts.discoverCandidates;
   reverseArea: typeof facts.reverseArea;
   buildFactPack: typeof facts.buildFactPack;
@@ -197,6 +211,7 @@ const realSeams: NetSeams = {
   generateAnswer: gemini.generateAnswerText,
   ttsQuotaTripped: gemini.ttsQuotaTripped,
   storyQuotaTripped: gemini.storyQuotaTripped,
+  synthesisLaneDead: gemini.synthesisLaneDead,
   discoverCandidates: facts.discoverCandidates,
   reverseArea: facts.reverseArea,
   buildFactPack: facts.buildFactPack,
@@ -417,6 +432,39 @@ function normalizeRegistryName(name: string): string {
 const REGISTRY_NAMES: ReadonlySet<string> = new Set(
   (registryData as { name: string }[]).map(r => normalizeRegistryName(r.name)),
 );
+
+/**
+ * National-register names, normalized the same way (Dec 13,
+ * 2026): a non-house payload standing in the national
+ * register carries Tier-1 recognition into the portal
+ * strength bar (imagability.ts), the same tier facts.ts
+ * confers on a national candidate. Houses never read this —
+ * a registered residence is a residence (Nov 15, 2026).
+ */
+const NATIONAL_REGISTRY_NAMES: ReadonlySet<string> = new Set(
+  (registryData as { name: string; registers?: string[] }[])
+    .filter(r => r.registers?.includes('national'))
+    .map(r => normalizeRegistryName(r.name)),
+);
+
+/**
+ * House-commit cap, drive mode (Dec 13, 2026 — the Point
+ * Loma church run: five house commits in eight minutes,
+ * three of them dropped unsounded, churn re-dealing the
+ * next house each time). A non-exception house may COMMIT
+ * at most once per rolling window, and only after at least
+ * HOUSE_MIN_NON_HOUSE_COMMITS non-house story commits since
+ * the last house commit — dropped commits count, because
+ * churn is exactly what the cap exists to stop. The portal
+ * pair (house + payload) is ~5 minutes of audio; one pair
+ * per 20 minutes of driving is the ceiling, not the norm —
+ * the pool-exhaustion ordering and the payload strength bar
+ * keep most drives at zero. Tier-1 house exceptions are
+ * exempt (they keep their standing); walking and passenger
+ * contexts are exempt (eyes can do the imagining).
+ */
+const HOUSE_COMMIT_WINDOW_MS = 20 * 60_000;
+const HOUSE_MIN_NON_HOUSE_COMMITS = 3;
 
 /**
  * Short-cut suffix (Nov 12, 2026) — declared HERE, above every
@@ -1169,16 +1217,46 @@ export class Tour {
   private lastStoryItem: AudibleItem | null = null;
   private lastSubject: string | null = null;
   /**
-   * Portal-or-nothing (Erik's ruling, Nov 14, 2026): when a
-   * house story commits, the stronger story it portals into
-   * is owed the very next story slot. The obligation is set
-   * at the house's commit, discharged by servePortalTarget
-   * while the house sounds, and dies with the house's settle
+   * Portal-or-nothing (Erik's ruling, Nov 14, 2026; widened
+   * Dec 13, 2026 to every low-imagability subject while
+   * driving — imagability.ts): when a portal-licensed story
+   * commits, the stronger story it portals into is owed the
+   * very next story slot. The obligation is set at the
+   * subject's commit, discharged by servePortalTarget while
+   * the subject sounds, and dies with the subject's settle
    * if it was never discharged. Singular by design: while a
-   * portal is mid-flight, no second house may commit.
+   * portal is mid-flight, no second portal subject commits.
    */
-  private portalObligation: { houseSubject: string; targetKey: string; targetAngle: string } | null =
+  private portalObligation: { subject: string; targetKey: string; targetAngle: string } | null =
     null;
+  /**
+   * The committed portal payload, once offered into the
+   * waiting slot (Dec 13, 2026). Discharge used to erase the
+   * obligation at the offer, leaving the payload waiter an
+   * ordinary story mayDisplace could hand to a priority
+   * corridor newcomer — the Dec 13 field case exactly (Ada
+   * Hunt House sounded, its Famosa payload was displaced-
+   * priority by the I-8 corridor story, the justification
+   * never played). This record is the payload's protection:
+   * mayDisplace refuses every newcomer against it, and it
+   * clears only when the payload itself sounds or settles
+   * (a genuine expiry — the dequeue judge — still kills it,
+   * as it kills a protected corridor waiter).
+   */
+  private portalPayloadWaiter: {
+    subject: string;
+    targetKey: string;
+    targetAngle: string;
+    itemId: string;
+  } | null = null;
+  // House-commit cap state (Dec 13, 2026 — see
+  // HOUSE_COMMIT_WINDOW_MS): non-exception house commits this
+  // tour, when the last one committed, and non-house story
+  // commits since. Counted at commitment (onStoryCommitted),
+  // dropped commits included — churn must not reset the cap.
+  private houseCommitsThisTour = 0;
+  private lastHouseCommitAt = 0;
+  private nonHouseCommitsSinceHouse = 0;
   /**
    * Corridor-pending (Erik's ruling, Nov 15, 2026 — the
    * speed-regime priority that absorbs corridor fix 3;
@@ -1492,6 +1570,15 @@ export class Tour {
   private registerServesThisTour = 0;
   private registerClassCache: { index: backend.LibraryIndexEntry[]; keys: Set<string> } | null =
     null;
+  // Shelf-signals cache (Dec 13, 2026): per-place angles +
+  // topics over the standing index and the tags registry,
+  // built once per index identity (the register cache's
+  // discipline) so imagability/portal judgments never rescan
+  // the shelf per candidate.
+  private shelfSignalsCache: {
+    index: backend.LibraryIndexEntry[];
+    byKey: Map<string, { shelfAngles: string[]; topics: string[] }>;
+  } | null = null;
   // Colour commentary lane (B·Miles only, Oct 29, 2026): pre-rendered
   // bank, conservative caps, yields instantly to any committed story.
   private commentarySpent = new Set<string>();
@@ -1613,9 +1700,17 @@ export class Tour {
         if (
           item.kind === 'story' &&
           this.portalObligation &&
-          item.subject === this.portalObligation.houseSubject
+          item.subject === this.portalObligation.subject
         ) {
           void this.servePortalTarget();
+        }
+        // The committed payload itself just started sounding
+        // (Dec 13, 2026): the debt is paid in full — clear its
+        // displacement protection, which exists only for the
+        // waiting slot. (Its settle clears it too, for the
+        // expiry path where it never sounds.)
+        if (item.kind === 'story' && this.portalPayloadWaiter?.itemId === item.id) {
+          this.portalPayloadWaiter = null;
         }
       },
       onWaiting: item => this.presynthWaiting(item),
@@ -2926,11 +3021,12 @@ export class Tour {
       // fails to sound — its settle re-arms the obligation
       // through the ordinary unsounded-welcome branch.
       if (!this.geoFenced()) {
-        const hello = this.microHelloItem(name, 'arrival');
+        const hello = await this.microHelloItem(name, 'arrival');
+        if (this.phase !== 'active') return;
         this.emit('welcome_floor_served', {
           subject: `welcome:${name.toLowerCase()}`,
           angle: null,
-          form: 'hello',
+          form: hello.source.kind === 'url' ? 'hello_clip' : 'hello',
           heard_crossday: heardIntro,
           freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
           tale_lockout_overridden: false,
@@ -2961,28 +3057,54 @@ export class Tour {
   }
 
   /**
-   * Build the micro-hello item (Dec 8, 2026): a synth item
-   * whose text is the templated one-sentence situating line
-   * (microHello.ts), stamped as a welcome so every sounded
-   * settle's bookkeeping (heard ledger, welcome-sounded
-   * state) flows through the ordinary path. It carries NO
-   * anchor: the judge's welcome arms measure anchors, and a
-   * hello — which repeats nothing but the greeting — must
-   * not be stale-judged into silence by the queue that killed
-   * the welcome it replaces. Reserved, like any welcome. The
-   * pass-by framing rides the rescue form (the floor's
-   * dequeue jurisdiction), where the conversion machinery's
+   * Build the micro-hello item (Dec 8, 2026; clip rung
+   * Dec 13, 2026): the templated one-sentence situating
+   * line (microHello.ts), stamped as a welcome so every
+   * sounded settle's bookkeeping (heard ledger,
+   * welcome-sounded state) flows through the ordinary
+   * path. It carries NO anchor: the judge's welcome arms
+   * measure anchors, and a hello — which repeats nothing
+   * but the greeting — must not be stale-judged into
+   * silence by the queue that killed the welcome it
+   * replaces. Reserved, like any welcome. The pass-by
+   * framing rides the rescue form (the floor's dequeue
+   * jurisdiction), where the conversion machinery's
    * exemption already lives.
+   *
+   * Voice (Dec 13, 2026 — the dead-lane drive): the hello
+   * was a synth item, so a dead live lane killed the floor
+   * itself. The voice is now chosen by microHelloVoice:
+   * a cached synthesis of the exact line (the resolver's
+   * own cache, checked here) or live synthesis while the
+   * lane stands — both name the place — else a stored
+   * fresh-greeting clip, which cannot name the place but
+   * always sounds. The rotation key no longer carries
+   * the day: a stable line per area+framing is what makes
+   * the cached synthesis a durable floor across tours,
+   * and the hello repeats nothing but the greeting, so
+   * the anti-repeat doctrine has nothing to protect here.
+   * A synth hello that dies anyway takes the clip as a
+   * second chance at its settle (onStorySettle).
    */
-  private microHelloItem(name: string, framing: 'arrival' | 'passby'): AudibleItem {
+  private async microHelloItem(
+    name: string,
+    framing: 'arrival' | 'passby',
+  ): Promise<AudibleItem> {
     const now = this.clock.now();
-    const dayStamp = new Date(now).toDateString();
     const text = microHelloText(
       name,
       framing,
       daypartWordForHour(new Date(now).getHours()),
-      `${name.toLowerCase()}|${dayStamp}|${framing}`,
+      `${name.toLowerCase()}|${framing}`,
     );
+    const cached = await this.seams
+      .audioCacheHas(this.synthCacheKeyFor(text))
+      .catch(() => false);
+    const voice = microHelloVoice({
+      cachedSynthesisOnDevice: cached,
+      synthesisLaneDead: this.seams.synthesisLaneDead(),
+    });
+    if (voice === 'clip') return this.microHelloClipItem(name, framing);
     const item = this.makeItem({
       kind: 'story',
       label: `Welcome to ${name}`,
@@ -3002,6 +3124,116 @@ export class Tour {
       },
     });
     return item;
+  }
+
+  /**
+   * The hello's pre-rendered rung (Dec 13, 2026): a stored
+   * fresh-greeting clip (bucket audio, landing-warmed into
+   * the pinned cache) standing in the welcome's place when
+   * synthesis cannot sound. Same subject/label/reserved
+   * identity as the synth hello, so the welcomed ledger
+   * and first-serve bookkeeping are unchanged; the filed
+   * form ('hello_clip') is what tells the record the place
+   * went unnamed. The pick rotates by area+framing and
+   * avoids the greeting this tour already sounded.
+   */
+  private microHelloClipItem(name: string, framing: 'arrival' | 'passby'): AudibleItem {
+    const sounded = this.greetingItem?.label ?? '';
+    const pool = GREETINGS_FRESH.filter(line => !sounded.includes(line.text));
+    const lines = pool.length > 0 ? pool : GREETINGS_FRESH;
+    const line =
+      lines[parseInt(hashString(`${name.toLowerCase()}|${framing}|hello-clip`), 16) % lines.length];
+    const clip = GREETING_CLIPS[line.id];
+    const item = this.makeItem({
+      kind: 'story',
+      label: `Welcome to ${name}`,
+      source: { kind: 'url', url: this.clipSourceUrl(clip.path) },
+      durationSec: clip.durationSec,
+      onSettle: rec => this.onStorySettle(item, rec),
+      story: {
+        subject: `welcome:${name.toLowerCase()}`,
+        storySource: 'library',
+        microHello: true,
+        ...(framing === 'passby' ? { framing } : {}),
+        regionAnchored: true,
+        generatedAt: this.clock.now(),
+        text: line.text,
+        reserved: true,
+        deferrable: false,
+      },
+    });
+    return item;
+  }
+
+  /**
+   * The opening welcome's dequeue rescue (Dec 8, 2026;
+   * re-fit Dec 13, 2026): the stale-dropped opening
+   * welcome's replacement, offered at that edge. Voice by
+   * lane health:
+   *  - Synthesis standing: the pass-by micro-hello naming
+   *    the place that went by (the Dec 8 shape, unchanged).
+   *  - Synthesis known dead and the driver has resolved
+   *    into a DIFFERENT area: re-fit — that area's briefest
+   *    shelf welcome (pre-rendered, names the ground he is
+   *    actually on, arrival framing true now) serves as
+   *    the opening's situating. It takes the opening
+   *    welcome's identity, so if IT stale-drops the rescue
+   *    re-fires once for its own name — where current area
+   *    and stale name coincide, the re-fit cannot loop and
+   *    the hello/clip rung answers.
+   *  - Otherwise the micro-hello, whose own voice choice
+   *    lands on the stored greeting clip while the lane
+   *    is dead (microHelloVoice).
+   * The place is not marked welcomed here; the rescue
+   * item's sounded settle spends it through the ordinary
+   * path.
+   */
+  private async serveOpeningRescue(displayName: string, subject: string): Promise<void> {
+    const current = this.area.neighborhood;
+    if (
+      this.seams.synthesisLaneDead() &&
+      current &&
+      current.toLowerCase() !== displayName.toLowerCase() &&
+      !this.welcomed.has(current.toLowerCase()) &&
+      !this.geoFenced()
+    ) {
+      const floor = await this.shelfFloorIntroItem(
+        current,
+        this.position ? { lat: this.position.lat, lng: this.position.lng } : null,
+        this.introHeardCrossDay(current),
+      );
+      if (this.phase !== 'active') return;
+      if (floor) {
+        this.emit('welcome_floor_served', {
+          subject: `welcome:${current.toLowerCase()}`,
+          angle: floor.item.angleOf ?? null,
+          form: 'refit_shelf',
+          rescue: 'dequeue',
+          heard_crossday: this.introHeardCrossDay(current),
+          freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+          tale_lockout_overridden: floor.taleOverridden,
+        });
+        this.openingWelcomeItemId = floor.item.id;
+        this.offeredWelcome = { name: current.toLowerCase(), item: floor.item };
+        this.player.offerStory(floor.item, true);
+        this.reevaluateCurrentAreaWelcome();
+        return;
+      }
+    }
+    const hello = await this.microHelloItem(displayName, 'passby');
+    if (this.phase !== 'active') return;
+    this.emit('welcome_floor_served', {
+      subject,
+      angle: null,
+      form: hello.source.kind === 'url' ? 'hello_clip' : 'hello',
+      rescue: 'dequeue',
+      heard_crossday: false,
+      freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+      tale_lockout_overridden: false,
+    });
+    this.offeredWelcome = { name: subject.slice('welcome:'.length), item: hello };
+    this.player.offerStory(hello, true);
+    this.reevaluateCurrentAreaWelcome();
   }
 
   /**
@@ -4785,8 +5017,9 @@ export class Tour {
     // was never licensed. The segment's eligibility persists,
     // so a later trigger serves it once the portal resolves.
     if (
-      this.portalObligation &&
-      this.player.current?.subject === this.portalObligation.houseSubject
+      (this.portalObligation &&
+        this.player.current?.subject === this.portalObligation.subject) ||
+      this.portalPayloadWaiter
     ) {
       this.inflight.delete(subject);
       return;
@@ -5230,8 +5463,9 @@ export class Tour {
     const pending = this.corridorPending;
     if (!pending) return null;
     if (
-      this.portalObligation &&
-      this.player.current?.subject === this.portalObligation.houseSubject
+      (this.portalObligation &&
+        this.player.current?.subject === this.portalObligation.subject) ||
+      this.portalPayloadWaiter
     ) {
       return null;
     }
@@ -5405,7 +5639,40 @@ export class Tour {
         );
       }
       let served = false;
-      const top = candidates.slice(0, 6);
+      // Pool exhaustion (Dec 13, 2026 — the Point Loma church
+      // run): ordering demotion inside a fixed top-6 slice was
+      // insufficient in a house-saturated pool, because the
+      // slice itself was mostly houses and the bottom of the
+      // ordering is what filled the queue. Outside the walking
+      // regime the cycle's slice is now composed by class:
+      // up to six unblocked STRONG candidates (not drive-
+      // demoted — candidateDriveDemoted) from the whole
+      // discovery pool, then demoted candidates only to fill
+      // the slice, plus at most two demoted tries behind a
+      // full strong six. A demoted seat therefore requires
+      // the stronger pool in reach to be TRIED first in this
+      // very cycle and fail to serve — exhaustion, not mere
+      // existence (a strong candidate that cannot serve today,
+      // dead live lane and all, does not silence the tour
+      // behind a house that could). Tier-1 house exceptions
+      // are strong class and keep their standing. On foot the
+      // rings' proximity slice stands exactly as before.
+      const top = this.walkingRegime
+        ? candidates.slice(0, 6)
+        : (() => {
+            const pool = candidates.filter(
+              c => !this.subjectBlocked(backend.placeKeyOf(c.name), c),
+            );
+            const strong = pool.filter(c => !this.candidateDriveDemoted(c));
+            const demoted = pool.filter(c => this.candidateDriveDemoted(c));
+            if (demoted.length === 0) return candidates.slice(0, 6);
+            const strongSlice = strong.slice(0, 6);
+            const demotedSlice = demoted.slice(
+              0,
+              Math.max(6 - strongSlice.length, Math.min(2, demoted.length)),
+            );
+            return [...strongSlice, ...demotedSlice];
+          })();
       // Angle-level block (Dec 7, 2026): derive the heard
       // angles of the batch's heard places before the gate
       // below judges them — an underived place would judge at
@@ -5477,25 +5744,59 @@ export class Tour {
           }
         }
       }
-      // Register demotion (Dec 8, 2026 — Erik's ruling, the
-      // drive-fixes build): in DRIVE mode, register-class
-      // candidates (registerClassKeySet) sort behind every
-      // stronger class in the cycle's slice — they are tried
-      // only after the stronger classes within reach are
-      // exhausted — and the loop below caps them at ONE
-      // serve per drive, never while another register story
-      // is in hand (the arrival-window cluster of Dec 8:
-      // Dalton, Bancroft, McClintock and Alan John queued
-      // back to back and flushed unsounded). Ordering here is
-      // a stable partition: discovery's order stands inside
-      // each class. Walking/slow contexts are untouched —
+      // Register + house demotion (Dec 8, 2026 register class;
+      // houses join it Dec 13, 2026 — the old house exclusion
+      // is gone, Tier-1 house exceptions excepted): in DRIVE
+      // mode, drive-demoted candidates (candidateDriveDemoted:
+      // register-class subjects and non-exception houses) sort
+      // behind every stronger class in the cycle's slice —
+      // they are tried only after the stronger classes within
+      // reach are exhausted (the slice composition above
+      // already draws the strong six from the whole pool; this
+      // partition re-asserts the order after the arc lever) —
+      // and the loop below caps register serves at ONE per
+      // drive and house commits per rolling window, never
+      // while another of the class is in hand (the Dec 8
+      // arrival-window cluster and the Dec 13 five-house
+      // drive are the same failure in two classes). Ordering
+      // here is a stable partition: discovery's order stands
+      // inside each class. Walking contexts are untouched —
       // on foot the rings' proximity order is the whole law,
       // exactly as the arc preference above already rules.
       if (!this.walkingRegime && top.length > 1) {
-        const strong = top.filter(c => !this.candidateRegisterClass(c));
-        const register = top.filter(c => this.candidateRegisterClass(c));
-        if (register.length > 0 && strong.length > 0) {
-          top.splice(0, top.length, ...strong, ...register);
+        const strong = top.filter(c => !this.candidateDriveDemoted(c));
+        const demoted = top.filter(c => this.candidateDriveDemoted(c));
+        if (demoted.length > 0 && strong.length > 0) {
+          top.splice(0, top.length, ...strong, ...demoted);
+        }
+        // Portal-pair ordering (Dec 13, 2026 recalibration):
+        // the partition must not demote a portal-licensed
+        // house behind its OWN payload. The payload serving
+        // first on its own consumes the very story that
+        // licenses the house, and the pair — the one legal
+        // form of a house serve — can never form. A licensed
+        // house therefore moves to immediately ahead of its
+        // payload candidate when that candidate stands ahead
+        // of it in the slice; every other stronger candidate
+        // keeps its place ahead of the house, and the payload
+        // still sounds immediately after it. The house-commit
+        // cap and register cap in the loop below still bound
+        // how often any pair can form.
+        if (this.imagabilityContext() === 'driving') {
+          for (let i = 0; i < top.length; i++) {
+            const candidate = top[i];
+            if (!this.candidateIsHouse(candidate)) continue;
+            if (this.candidateTier1HouseException(candidate)) continue;
+            const target = this.portalTargetFor(candidate);
+            if (!target) continue;
+            const targetIdx = top.findIndex(
+              c => backend.placeKeyOf(c.name) === target.place_key,
+            );
+            if (targetIdx >= 0 && targetIdx < i) {
+              top.splice(i, 1);
+              top.splice(targetIdx, 0, candidate);
+            }
+          }
         }
       }
       for (let i = 0; i < top.length; i++) {
@@ -5507,28 +5808,76 @@ export class Tour {
         // is skipped, not blocked — the cycle moves on to
         // ordinary material, and the subject stays unheard
         // for a later drive.
+        const isHouse = this.candidateIsHouse(candidate);
+        // A house in walking/passenger context stands outside
+        // the register cap too (Dec 13, 2026 imagability
+        // scope); a non-house register subject keeps the
+        // Dec 8 cap in every non-walking context, as before.
         const registerClass =
-          !this.walkingRegime && this.candidateRegisterClass(candidate);
+          !this.walkingRegime &&
+          this.candidateRegisterClass(candidate) &&
+          !(isHouse && this.imagabilityContext() !== 'driving');
         if (
           registerClass &&
           (this.registerServesThisTour > 0 || this.registerClassInHand())
         ) {
           continue;
         }
-        // Portal-or-nothing (Erik's ruling, Nov 14, 2026):
-        // a house candidate serves ONLY with its portal
-        // payload identified — an unheard, non-house shelf
-        // story the linkage ties to it, in serve range now,
-        // which the obligation below queues immediately
-        // after it. No payload, no serve: the cycle moves
-        // on and the slot goes to ordinary material. While
-        // another house's portal is mid-flight, no second
-        // house commits.
+        // House-commit cap (Dec 13, 2026 — see
+        // HOUSE_COMMIT_WINDOW_MS): driving only, non-exception
+        // houses only. A capped house is skipped, not blocked;
+        // it stays unheard for a later window or drive.
+        if (isHouse && !this.candidateTier1HouseException(candidate) && this.houseCommitCapped()) {
+          continue;
+        }
+        // Portal-or-nothing (Erik's ruling, Nov 14, 2026;
+        // imagability widening Dec 13, 2026, recalibrated the
+        // same day): a house candidate serves ONLY with its
+        // portal payload identified, and so does a
+        // designation-led niche subject while driving
+        // (imagability.ts isDesignationLedNiche — registry
+        // designation, origin/building telling, single-angle
+        // shelf, zero canonical topics, no imaginable
+        // place-type: several weak signals coinciding). An
+        // ordinary landmark with sparse metadata seats on its
+        // own; sparse is not niche. The
+        // payload is an unheard, non-house shelf story the
+        // linkage ties to the subject, in serve range now,
+        // clearing the payload strength bar, which the
+        // obligation below queues immediately after it. No
+        // payload at strength, no serve: the cycle moves on
+        // and the slot goes to ordinary material. While
+        // another portal is mid-flight — obligation owed or
+        // payload already waiting — no second portal subject
+        // commits.
         let portalTarget: backend.LibraryIndexEntry | null = null;
-        if (this.candidateIsHouse(candidate)) {
-          if (this.portalObligation) continue;
+        // The portal license binds DRIVING (Dec 13, 2026
+        // imagability scope): on foot or as a passenger the
+        // subject can be seen, so a house seats on its own
+        // there; the Nov 14 portal-or-nothing ruling was a
+        // driving doctrine and Erik's imagability principle
+        // names its context. Route composition (driving) keeps
+        // the full gate through housePortal.ts.
+        if (
+          (isHouse && this.imagabilityContext() === 'driving') ||
+          this.candidateNeedsPortal(candidate)
+        ) {
+          if (this.portalObligation || this.portalPayloadWaiter) continue;
           portalTarget = this.portalTargetFor(candidate);
           if (!portalTarget) continue;
+        }
+        // Demoted material never challenges a committed
+        // waiter (Dec 13, 2026): a drive-demoted candidate
+        // seats into an empty waiting slot only — it must not
+        // displace a stronger story already promised the next
+        // slot, however fresh or near it is. Strong candidates
+        // keep the ordinary displacement contest below.
+        if (
+          !this.walkingRegime &&
+          this.player.waitingStory &&
+          this.candidateDriveDemoted(candidate)
+        ) {
+          continue;
         }
         // Every candidate is served and offered: the player's
         // displacement ruling (Q3/Q6) decides what an occupied
@@ -5567,7 +5916,7 @@ export class Tour {
         }
         if (portalTarget) {
           this.portalObligation = {
-            houseSubject: backend.placeKeyOf(candidate.name),
+            subject: backend.placeKeyOf(candidate.name),
             targetKey: portalTarget.place_key,
             targetAngle: portalTarget.angle,
           };
@@ -5742,6 +6091,15 @@ export class Tour {
     return this.libraryIndex.some(e => e.place_key === key && this.isHouseEntry(e));
   }
 
+  /** Is a committed item a house story (name signal, or its shelf row's Architecture tag)? */
+  private itemIsHouseStory(item: AudibleItem): boolean {
+    if (isHousePlaceName(item.label)) return true;
+    return (
+      !!item.subject &&
+      this.libraryIndex.some(e => e.place_key === item.subject && this.isHouseEntry(e))
+    );
+  }
+
   /**
    * The register class (Dec 8, 2026 — Erik's ruling, the
    * drive-fixes build): the subjects Erik named from that
@@ -5756,16 +6114,21 @@ export class Tour {
    * with a people's story or an event on its shelf (the
    * Hotel del Coronado is registry-listed too) is not
    * register-class: it has a story beyond its plaque.
-   * House-class subjects (houseClass — Erik's Nov 12 class)
-   * are NOT this class: they already stand under
-   * portal-or-nothing, a stricter regime than demotion, and
-   * this build's machinery leaves them to it — the Dec 8
-   * cluster's house (Derby-Pendleton) was already governed;
-   * the ungoverned class was the designated commercial
-   * building and warehouse (Dalton, Bancroft, McClintock,
-   * Alan John), which is exactly the class defined here.
-   * Computed once per index (the index is replaced wholesale
-   * when the shelf reloads; the cache keys on its identity).
+   * House-class subjects were EXCLUDED from this class until
+   * Dec 13, 2026, on the theory that portal-or-nothing was
+   * stricter than demotion. The Point Loma drive disproved
+   * the theory in practice: the portal gate tested only
+   * proximity (98% pass) and ordering demotion inside a
+   * house-saturated slice still filled the queue with
+   * houses. Houses now stand in this class like every other
+   * designation-led subject — same partition, same one-per-
+   * drive cap — with ONE exemption: a Tier-1 house exception
+   * (the tour-important houses, Nov 15, 2026) keeps its
+   * standing and is never register-class. Portal-or-nothing
+   * and the house-commit cap stand above this demotion, as
+   * before. Computed once per index (the index is replaced
+   * wholesale when the shelf reloads; the cache keys on its
+   * identity).
    */
   private registerClassKeySet(): Set<string> {
     if (this.registerClassCache?.index === this.libraryIndex) {
@@ -5787,10 +6150,13 @@ export class Tour {
       // its plaque.
       if (STRONGER_TAGGED_KEYS.has(key)) continue;
       if (entries.some(e => STRONGER_ANGLES.has(baseAngleOf(e.angle)))) continue;
-      // House-class subjects stand under their own regime
-      // (portal-or-nothing + the house demotion) and are not
-      // this class's to govern.
-      if (entries.some(e => this.isHouseEntry(e))) continue;
+      // Tier-1 house exceptions keep their standing (Dec 13,
+      // 2026): the curated tour-important houses are not
+      // designation-led subjects, whatever register lists
+      // them. Judged on the shelf name and the key dialect.
+      if (entries.some(e => isTier1HouseException(e.place_name) || isTier1HouseException(key))) {
+        continue;
+      }
       if (entries.some(e => registryNames.has(normalizeRegistryName(e.place_name)))) {
         keys.add(key);
       }
@@ -5799,12 +6165,24 @@ export class Tour {
     return keys;
   }
 
-  /** Is this discovery candidate a register-class subject? */
+  /** Is this candidate a Tier-1 house exception, on either name it carries? */
+  private candidateTier1HouseException(candidate: facts.Candidate): boolean {
+    return (
+      isTier1HouseException(candidate.name) ||
+      (candidate.registry !== null && isTier1HouseException(candidate.registry.name))
+    );
+  }
+
+  /** Is this discovery candidate a register-class subject? Houses included since Dec 13, 2026. */
   private candidateRegisterClass(candidate: facts.Candidate): boolean {
-    // House candidates stand under portal-or-nothing and
-    // the house demotion — a stricter regime than this one;
-    // the register demotion never touches them.
-    if (this.candidateIsHouse(candidate)) return false;
+    // Tier-1 house exceptions keep their standing: never
+    // register-class, never drive-demoted, never house-capped.
+    // A Tier-1 candidate likewise: curated recognition is the
+    // opposite of designation-led (imagability.ts prices tier
+    // standing as passing alone), so a Tier-1 registry
+    // building is not register-class however its shelf reads.
+    if (candidate.tier1) return false;
+    if (this.candidateTier1HouseException(candidate)) return false;
     const key = backend.placeKeyOf(candidate.name);
     if (this.registerClassKeySet().has(key)) return true;
     // A Places-only candidate (no shelf at all): a registry
@@ -5827,15 +6205,199 @@ export class Tour {
     );
   }
 
+  /** The imagability context: walking regime, declared passenger, else driving (the screen's binding case). */
+  private imagabilityContext(): ImagabilityContext {
+    if (this.walkingRegime) return 'walking';
+    if (this.declaredModeFn?.() === 'passenger') return 'passenger';
+    return 'driving';
+  }
+
   /**
-   * The portal payload a house candidate would owe: the
-   * strongest unheard non-house library story in serve range
-   * that housePortal's linkage ties to the house (a subject
-   * link first, then the house's own ground). Null when no
-   * payload can follow — and then the house does not serve
-   * (portal-or-nothing, Nov 14, 2026). Payloads are shelf
-   * stories: the follow-on must be as certain as the shelf
-   * can make it, so the live lane never mints a payload.
+   * Drive-demoted (Dec 13, 2026): the class that sorts behind
+   * every stronger candidate and seats only on pool
+   * exhaustion — register-class subjects (houses now
+   * included) and non-exception houses generally, including
+   * houses the register definition misses (a stronger angle
+   * on the shelf, or no registry name). In walking/passenger
+   * contexts a house is not demoted (eyes can see it); the
+   * register demotion's own walking exemption is the cycle's
+   * (!walkingRegime at its call sites), unchanged.
+   */
+  private candidateDriveDemoted(candidate: facts.Candidate): boolean {
+    // Tier-1 standing is curated recognition: never demoted,
+    // house or register subject alike (the exception list is
+    // the house form of the same standing).
+    if (candidate.tier1) return false;
+    if (this.candidateTier1HouseException(candidate)) return false;
+    const isHouse = this.candidateIsHouse(candidate);
+    if (isHouse && this.imagabilityContext() !== 'driving') {
+      // A passenger/walker house stands on its own; only a
+      // non-house register subject keeps the demotion there.
+      return false;
+    }
+    return isHouse || this.candidateRegisterClass(candidate);
+  }
+
+  /**
+   * The house-commit cap's verdict (Dec 13, 2026 — see
+   * HOUSE_COMMIT_WINDOW_MS): driving only; a house already in
+   * hand (sounding, waiting, or its payload waiting) bars the
+   * next house outright, then the rolling window and the
+   * non-house-commit spacing bind. Dropped house commits
+   * counted at commitment, so churn cannot re-deal around it.
+   */
+  private houseCommitCapped(): boolean {
+    if (this.imagabilityContext() !== 'driving') return false;
+    if (this.portalObligation || this.portalPayloadWaiter) return true;
+    const houseInHand = [this.player.current, this.player.waitingStory].some(
+      it => !!it && this.itemIsHouseStory(it) && !isTier1HouseException(it.label),
+    );
+    if (houseInHand) return true;
+    if (this.houseCommitsThisTour === 0) return false;
+    if (this.clock.now() - this.lastHouseCommitAt < HOUSE_COMMIT_WINDOW_MS) return true;
+    return this.nonHouseCommitsSinceHouse < HOUSE_MIN_NON_HOUSE_COMMITS;
+  }
+
+  /**
+   * The shelf signals imagability judgment reads for one
+   * place: every angle and canonical topic the standing
+   * index and the tags registry (routeTags, the full shelf)
+   * carry for it. The index is the runtime witness, the
+   * registry the second — a subject's breadth is a fact
+   * about its shelf, not about which rows indexed this tour.
+   */
+  private shelfSignalsFor(placeKey: string): { shelfAngles: string[]; topics: string[] } {
+    if (this.shelfSignalsCache?.index !== this.libraryIndex) {
+      const acc = new Map<string, { angles: Set<string>; topics: Set<string> }>();
+      const slot = (key: string) => {
+        let entry = acc.get(key);
+        if (!entry) {
+          entry = { angles: new Set(), topics: new Set() };
+          acc.set(key, entry);
+        }
+        return entry;
+      };
+      for (const e of this.libraryIndex) {
+        const entry = slot(e.place_key);
+        entry.angles.add(e.angle);
+        for (const t of tagsFor(e.place_key, e.angle).topics) entry.topics.add(t);
+      }
+      for (const id of Object.keys(ROUTE_TAGS)) {
+        const cut = id.lastIndexOf('|');
+        if (cut < 0) continue;
+        const entry = slot(id.slice(0, cut));
+        entry.angles.add(id.slice(cut + 1));
+        for (const t of ROUTE_TAGS[id].topics) entry.topics.add(t);
+      }
+      const byKey = new Map<string, { shelfAngles: string[]; topics: string[] }>();
+      for (const [key, entry] of acc) {
+        byKey.set(key, { shelfAngles: [...entry.angles], topics: [...entry.topics] });
+      }
+      this.shelfSignalsCache = { index: this.libraryIndex, byKey };
+    }
+    return this.shelfSignalsCache.byKey.get(placeKey) ?? { shelfAngles: [], topics: [] };
+  }
+
+  /** The imagability ref for one shelf entry, enriched with every signal the tour holds. */
+  private imagabilityRefForEntry(
+    entry: backend.LibraryIndexEntry,
+    tier1: boolean,
+  ): ImagabilityRef {
+    const shelf = this.shelfSignalsFor(entry.place_key);
+    const presence = presenceFor(entry.place_key, entry.angle);
+    return {
+      placeKey: entry.place_key,
+      placeName: entry.place_name,
+      angle: entry.angle,
+      topics: shelf.topics,
+      shelfAngles: shelf.shelfAngles,
+      tier1,
+      tier1HouseException: isTier1HouseException(entry.place_name),
+      presence: presence?.presence ?? null,
+      protectedRegister: presence?.protected ?? false,
+      registryDesignated: REGISTRY_NAMES.has(normalizeRegistryName(entry.place_name)),
+      houseImportanceVerdict: houseImportanceFor(entry.place_name)?.verdict ?? null,
+    };
+  }
+
+  /**
+   * Does this candidate need a portal payload to seat
+   * (Dec 13, 2026 — imagability.ts, recalibrated same day)?
+   * Houses always do while driving (portal-or-nothing; the
+   * cycle checks them separately). A non-house subject does
+   * only when it is designation-led niche — registry
+   * designation, origin/building telling, single-angle
+   * shelf, zero canonical topics, no imaginable place-type,
+   * below the recognition bar (isDesignationLedNiche). An
+   * ordinary landmark with sparse metadata — single row, no
+   * tags — seats on its own: sparse is not niche, and the
+   * register demotion + cap still order designation-led
+   * subjects behind stronger material. A live-only Places candidate
+   * is not screened here: it carries no shelf unit to judge,
+   * its telling is not designation-led by construction, and
+   * Places popularity is its recognition evidence — the
+   * screen binds the shelf/registry subjects Erik's
+   * principle named. Register-class candidates are shelf or
+   * registry subjects by definition and are screened through
+   * their entry (or, shelf-less registry candidates, through
+   * their designation-led name alone).
+   */
+  private candidateNeedsPortal(candidate: facts.Candidate): boolean {
+    const context = this.imagabilityContext();
+    if (context !== 'driving') return false;
+    if (candidate.tier1) return false;
+    const key = backend.placeKeyOf(candidate.name);
+    const dealt = this.dealtAngles.get(key) ?? new Set<string>();
+    const picked = this.eligibleLibraryEntry(key, dealt);
+    if (picked) {
+      return imagabilityVerdict(
+        this.imagabilityRefForEntry(picked.entry, candidate.tier1),
+        context,
+      ).needsPortal;
+    }
+    if (this.candidateRegisterClass(candidate)) {
+      // No eligible shelf row (heard/dealt, or registry-only):
+      // the serve would be cache/live material on a
+      // designation-led subject — judged on its name, topics
+      // and registry standing, angle unknown.
+      const shelf = this.shelfSignalsFor(key);
+      return imagabilityVerdict(
+        {
+          placeKey: key,
+          placeName: candidate.name,
+          angle: '',
+          topics: shelf.topics,
+          shelfAngles: shelf.shelfAngles,
+          tier1: candidate.tier1,
+          tier1HouseException: this.candidateTier1HouseException(candidate),
+          registryDesignated:
+            candidate.registry !== null ||
+            REGISTRY_NAMES.has(normalizeRegistryName(candidate.name)),
+          houseImportanceVerdict: houseImportanceFor(candidate.name)?.verdict ?? null,
+          userRatings: candidate.userRatings,
+        },
+        context,
+      ).needsPortal;
+    }
+    return false;
+  }
+
+  /**
+   * The portal payload a portal-licensed candidate would owe:
+   * the strongest unheard non-house library story in serve
+   * range that housePortal's linkage ties to the subject (a
+   * subject link first, then the subject's own ground) AND
+   * that clears the payload strength bar (Dec 13, 2026 —
+   * imagability.ts: proximity alone no longer licenses the
+   * serve; Famosa Slough and a high school by distance fail,
+   * Liberty Station and a subject-linked person story pass).
+   * Null when no payload at strength can follow — and then
+   * the subject does not serve (portal-or-nothing, Nov 14,
+   * 2026). Payloads are shelf stories: the follow-on must be
+   * as certain as the shelf can make it, so the live lane
+   * never mints a payload. Each payload ref carries the
+   * strength signals the tour holds: shelf breadth and topic
+   * union, presence class, national-register tier standing.
    */
   private portalTargetFor(candidate: facts.Candidate): backend.LibraryIndexEntry | null {
     if (!this.position) return null;
@@ -5870,12 +6432,16 @@ export class Tour {
       if ((this.toldCount.get(e.place_key) ?? 0) > 0) continue;
       if (this.dealtAngles.get(e.place_key)?.has(e.angle)) continue;
       if (this.subjectBlocked(e.place_key, null)) continue;
+      const strengthRef = this.imagabilityRefForEntry(
+        e,
+        NATIONAL_REGISTRY_NAMES.has(normalizeRegistryName(e.place_name)),
+      );
       refs.push({
         ref: {
+          ...strengthRef,
           placeKey: e.place_key,
           placeName: e.place_name,
           angle: e.angle,
-          topics: tagsFor(e.place_key, e.angle).topics,
           lat: e.lat,
           lng: e.lng,
         },
@@ -5888,19 +6454,25 @@ export class Tour {
   }
 
   /**
-   * Discharge the portal obligation while the house sounds:
+   * Discharge the portal obligation while the subject sounds:
    * the payload takes the (empty) waiting slot, so it is the
    * very next story. Returns true when this cycle's work is
    * the portal's — either the payload was offered, or the
    * slot is being held for it (another story must not slip
-   * in ahead of the payload while the house still sounds).
+   * in ahead of the payload while the subject still sounds).
    * False when no portal is mid-flight at the sounding edge.
+   * A landed payload is recorded as the committed portal
+   * payload waiter (Dec 13, 2026): discharge no longer erases
+   * the debt's protection at the offer — mayDisplace refuses
+   * every newcomer against that waiter until it sounds or
+   * settles, so a priority corridor story can no longer take
+   * the slot the house's serve was licensed by.
    */
   private async servePortalTarget(): Promise<boolean> {
     const ob = this.portalObligation;
     if (!ob) return false;
     const current = this.player.current;
-    if (!current || current.subject !== ob.houseSubject) return false;
+    if (!current || current.subject !== ob.subject) return false;
     if (this.player.waitingStory) return true; // the slot is spoken for; hold the line
     const entry = this.libraryIndex.find(
       e => e.place_key === ob.targetKey && e.angle === ob.targetAngle,
@@ -5911,18 +6483,18 @@ export class Tour {
       this.entryTaleLocked(entry) ||
       this.subjectBlocked(ob.targetKey, null)
     ) {
-      // The payload became unservable after the house
+      // The payload became unservable after the subject
       // committed (dealt elsewhere, dropped, row gone, or its
       // tale told by another lane). The gate did its work at
       // commit time; release the slot rather than stall the
       // tour behind a dead debt.
-      this.diag('portal', 'payload-unavailable', `${ob.houseSubject} -> ${ob.targetKey}`);
+      this.diag('portal', 'payload-unavailable', `${ob.subject} -> ${ob.targetKey}`);
       this.portalObligation = null;
       return false;
     }
     const item = await this.libraryItemForEntry(entry, false);
     if (!item) {
-      this.diag('portal', 'payload-unbuildable', `${ob.houseSubject} -> ${ob.targetKey}`);
+      this.diag('portal', 'payload-unbuildable', `${ob.subject} -> ${ob.targetKey}`);
       this.portalObligation = null;
       return false;
     }
@@ -5936,7 +6508,13 @@ export class Tour {
       this.player.abandon(item);
       return true;
     }
-    this.diag('portal', 'payload-served', `${ob.houseSubject} -> ${ob.targetKey}`);
+    this.diag('portal', 'payload-served', `${ob.subject} -> ${ob.targetKey}`);
+    this.portalPayloadWaiter = {
+      subject: ob.subject,
+      targetKey: ob.targetKey,
+      targetAngle: ob.targetAngle,
+      itemId: item.id,
+    };
     this.portalObligation = null;
     return true;
   }
@@ -6621,6 +7199,22 @@ export class Tour {
    */
   private onStoryCommitted(item: AudibleItem): void {
     const subject = item.subject ?? item.label;
+    // House-commit cap bookkeeping (Dec 13, 2026 — see
+    // HOUSE_COMMIT_WINDOW_MS): counted HERE, at commitment,
+    // whichever lane committed it and whether it later sounds
+    // or drops — churn (three of Dec 13's five houses dropped
+    // unsounded and the next house dealt minutes later) must
+    // not reset the cap. Tier-1 house exceptions neither
+    // spend nor reset the spacing; every other story commit
+    // (payload, corridor, welcome, landmark) counts toward
+    // the non-house spacing.
+    if (this.itemIsHouseStory(item) && !isTier1HouseException(item.label)) {
+      this.houseCommitsThisTour += 1;
+      this.lastHouseCommitAt = this.clock.now();
+      this.nonHouseCommitsSinceHouse = 0;
+    } else if (!this.itemIsHouseStory(item)) {
+      this.nonHouseCommitsSinceHouse += 1;
+    }
     // P1 salvage: commit stamp for the settle record (queue wait,
     // horizon, subject distance at serve), and the first-serve
     // audit — was the tour's first story the welcome, a landmark,
@@ -6682,15 +7276,22 @@ export class Tour {
     const subject = item.subject ?? '';
     this.inflight.delete(subject);
     // Portal-or-nothing (Nov 14, 2026): the obligation dies
-    // with its house's settle, discharged or not — a house
-    // that settled unsounded owes nothing, and one whose
-    // payload was queued cleared the debt at the offer. A
-    // debt still live at this point is a miss worth seeing
-    // in the field logs: the payload never took the slot
-    // (occupied at every edge, or the house never sounded).
-    if (this.portalObligation && subject === this.portalObligation.houseSubject) {
+    // with its subject's settle, discharged or not — a
+    // subject that settled unsounded owes nothing, and one
+    // whose payload was queued handed the debt to the
+    // committed-payload record at the offer. A debt still
+    // live at this point is a miss worth seeing in the field
+    // logs: the payload never took the slot (occupied at
+    // every edge, or the subject never sounded).
+    if (this.portalObligation && subject === this.portalObligation.subject) {
       this.diag('portal', 'payload-missed', `${subject} -> ${this.portalObligation.targetKey}`);
       this.portalObligation = null;
+    }
+    // The committed payload settled (Dec 13, 2026): sounded,
+    // or expired at the dequeue judge — either way its
+    // displacement protection ends with it.
+    if (this.portalPayloadWaiter?.itemId === item.id) {
+      this.portalPayloadWaiter = null;
     }
     // Pass-by conversion records (Nov 5) die with the item's
     // settle — any settle, sounded or silent: the offered-
@@ -6747,10 +7348,15 @@ export class Tour {
         // behind a 207 s corridor telling, died at 7,605 m,
         // and the live pass-by conversion behind it never
         // sounded — the drive simply never got its hello.
-        // The hello is a deterministic synth line: it cannot
-        // lose a generation race, and its pass-by framing
-        // ("that was {name} going by") is honest at any
-        // distance, the conversion machinery's own exemption.
+        // The hello is a deterministic templated line: it
+        // cannot lose a generation race, and its pass-by
+        // framing ("that was {name} going by") is honest at
+        // any distance, the conversion machinery's own
+        // exemption. Dec 13, 2026: it CAN lose a synthesis
+        // outage — that day it did — so the rescue's voice
+        // is chosen by lane health (serveOpeningRescue): a
+        // current-area shelf re-fit or the stored greeting
+        // clip when synthesis is known dead.
         // The place is NOT marked welcomed here; the hello's
         // own sounded settle spends it through the ordinary
         // path. Mid-tour welcomes are untouched — their
@@ -6784,21 +7390,15 @@ export class Tour {
                   )
                 : null,
           });
-          this.emit('welcome_floor_served', {
-            subject,
-            angle: null,
-            form: 'hello',
-            rescue: 'dequeue',
-            heard_crossday: false,
-            freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
-            tale_lockout_overridden: false,
-          });
-          const hello = this.microHelloItem(displayName, 'passby');
+          // The rescue offers asynchronously (cache check /
+          // shelf re-fit); welcomeOffered stands from this
+          // edge so no other welcome lane races it, and the
+          // reserved offer displaces an ordinary waiter that
+          // seated in the meantime — the welcome keeps its
+          // first-story seniority (Dec 8 sequencing guard).
           this.welcomeOffered = true;
-          this.offeredWelcome = { name, item: hello };
-          this.player.offerStory(hello, true);
+          void this.serveOpeningRescue(displayName, subject);
           this.maybeOpenTour();
-          this.reevaluateCurrentAreaWelcome();
           return;
         }
         // Fit discharge (Nov 2): a live welcome turned away by
@@ -6953,7 +7553,38 @@ export class Tour {
         this.reevaluateCurrentAreaWelcome();
         return;
       }
-      if (!rec.sounded) {
+      // The hello's second chance (Dec 13, 2026): a SYNTH
+      // micro-hello that died unsounded — synthesis failed
+      // without the lane being known dead ahead — takes the
+      // stored greeting clip at this edge, so the floor's
+      // greeting sounds regardless. Once only: the clip
+      // item's own unsounded settle falls through to the
+      // ordinary O15 re-arm below. The dead hello's own
+      // drop record still files in the generic path.
+      let helloClipRescued = false;
+      if (!rec.sounded && item.microHello && item.source.kind === 'synth') {
+        const name = subject.slice('welcome:'.length);
+        const displayName = item.label.startsWith('Welcome to ')
+          ? item.label.slice('Welcome to '.length)
+          : name;
+        const clip = this.microHelloClipItem(displayName, item.framing ?? 'arrival');
+        if (item.id === this.openingWelcomeItemId) this.openingWelcomeItemId = clip.id;
+        this.owedWelcome = null;
+        this.welcomeOffered = true;
+        this.offeredWelcome = { name, item: clip };
+        this.emit('welcome_floor_served', {
+          subject,
+          angle: null,
+          form: 'hello_clip',
+          rescue: 'synth-failed',
+          heard_crossday: false,
+          freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+          tale_lockout_overridden: false,
+        });
+        this.player.offerStory(clip, true);
+        helloClipRescued = true;
+      }
+      if (!rec.sounded && !helloClipRescued) {
         const name = subject.slice('welcome:'.length);
         this.owedWelcome = {
           name,
@@ -7617,16 +8248,30 @@ export class Tour {
         }
       } else if (item.storySource === 'live') {
         if (dist > cappedReach) return { ok: false, reason: 'welcome-outrun' };
-      } else if (isEntryWelcomeAngle(item.angleOf)) {
-        const boundaryDist = Math.max(0, dist - WELCOME_FOOTPRINT_RADIUS_M);
-        if (boundaryDist > reach) return { ok: false, reason: 'welcome-stale' };
       } else {
-        const boundaryDist = Math.max(0, dist - WELCOME_FOOTPRINT_RADIUS_M);
+        // Opening-welcome boundary law (Dec 13, 2026): the
+        // fitted Midway greet committed 11 s after the tap
+        // and stale-dropped the same second at 1,756 m from
+        // its centroid pin — the exited arm's freeway
+        // ceiling condemning a welcome for ground the tour
+        // STARTED on, boundary distance only ~556 m. The
+        // opening welcome is a crossing in progress by
+        // construction, so it judges by the boundary law
+        // like the entry variant; the Dec 8 shape (held
+        // behind a long corridor telling, kilometres out)
+        // still exceeds the boundary reach and takes the
+        // rescue. Mid-tour law unchanged (shelfWelcomeStale).
         const name = subject.slice('welcome:'.length);
-        const crossing = this.welcomeStillCrossing(name, item.anchor);
-        if (crossing ? boundaryDist > reach : dist > cappedReach) {
-          return { ok: false, reason: 'welcome-stale' };
-        }
+        const stale = shelfWelcomeStale({
+          isOpeningWelcome: item.id === this.openingWelcomeItemId,
+          isEntryVariant: isEntryWelcomeAngle(item.angleOf),
+          crossingInProgress: this.welcomeStillCrossing(name, item.anchor),
+          distM: dist,
+          footprintRadiusM: WELCOME_FOOTPRINT_RADIUS_M,
+          reachM: reach,
+          cappedReachM: cappedReach,
+        });
+        if (stale) return { ok: false, reason: 'welcome-stale' };
       }
     }
     // Orientation race discharge (Nov 2): a LIVE area story
@@ -7783,6 +8428,28 @@ export class Tour {
     if (this.opening !== 'open' && this.opening !== 'failed') return false;
     if (this.player.latch !== 'earned') return false;
     if (this.qaPhase !== 'idle') return false;
+    // Committed portal-payload protection (Dec 13, 2026 —
+    // the Point Loma church run): the payload waiter is the
+    // story the sounding house's serve was licensed by; the
+    // payload is the very next story, or the house's serve
+    // was never licensed. NO newcomer displaces it — not a
+    // priority-class corridor story (the Dec 13 field case:
+    // I-8 West displaced Ada Hunt's Famosa payload while Ada
+    // was still sounding), not a Tier-1, not a welcome, on
+    // either displacement kind. Corridor priority is
+    // otherwise untouched: the corridor offer lands 'buffer',
+    // is retained as corridor-pending, and claims the slot at
+    // the next refill once the payload has sounded — senior
+    // to ordinary pendings, junior only to this one debt.
+    // The payload still expires honestly: judgeStory at
+    // dequeue is its expiry, exactly as for a protected
+    // corridor waiter.
+    if (
+      this.portalPayloadWaiter &&
+      waiter.id === this.portalPayloadWaiter.itemId
+    ) {
+      return false;
+    }
     // Committed corridor protection (Nov 28, 2026 — Erik's
     // ruling, the welcome-fix batch): a corridor item that
     // has been COMMITTED to the waiting slot cannot be

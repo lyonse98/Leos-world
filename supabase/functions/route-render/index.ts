@@ -1,4 +1,4 @@
-// Deploy marker: 2026-12-11 (JWT verification off) — redeploy
+// Deploy marker: 2026-12-13 (latestForDevice recovery door + expired-get 410; JWT verification off) — redeploy via Leo's Bolt project
 /* route-render — Miles route mode background render (Dec 10, 2026).
  *
  * Erik's ask: route mode renders in the background and never
@@ -13,7 +13,13 @@
  *   create    { deviceKey, destinationName, plan, manifest, meta,
  *               pieces[], colorPending } -> { episode }
  *   addColor  { episodeId, colorItems[], pieces[] } -> { episode }
- *   get       { episodeId } -> { episode }
+ *   get       { episodeId } -> { episode }  (404 unknown,
+ *               410 expired — both definitive; the client
+ *               retires its pointer only on these)
+ *   latestForDevice { deviceKey } -> { episode | null }
+ *               (Dec 13, 2026 recovery door: newest ready/
+ *               rendering, unexpired, undriven episode for
+ *               the device, ready preferred over rendering)
  *   driven    { episodeId } -> { ok }
  *   subscribe { deviceKey, endpoint, p256dh, auth } -> { ok }
  *   vapid     {} -> { vapidPublicKey }   (generates the pair on
@@ -717,7 +723,38 @@ Deno.serve(async (req: Request) => {
     if (action === "get") {
       const row = await getEpisode(String(body.episodeId ?? ""));
       if (!row) return jsonResponse({ error: "Episode not found." }, 404);
+      // Definitive expiry (Dec 13, 2026): the sweeper deletes
+      // expired rows hourly, but until it does, an expired
+      // episode must not read as ready — 410 tells the client
+      // the pointer may retire, unlike a transient failure.
+      if (Date.parse(row.expires_at) <= Date.now()) {
+        return jsonResponse({ error: "Episode expired." }, 410);
+      }
       return jsonResponse({ episode: publicEpisode(row) });
+    }
+
+    if (action === "latestForDevice") {
+      // Recovery door (Dec 13, 2026): the client lost (or
+      // never had, across the iOS container split) the episode
+      // pointer, but the row is indexed by device_key. Return
+      // the newest live episode for the device — a ready one
+      // in preference to a still-rendering newer one, since
+      // ready is what the driver can use now. Driven and
+      // expired episodes never resurface.
+      const deviceKey = typeof body.deviceKey === "string" ? body.deviceKey.slice(0, 200) : "";
+      if (!deviceKey) return jsonResponse({ error: "Missing deviceKey." }, 400);
+      const nowIso = new Date().toISOString();
+      const res = await rest(
+        `route_render_episodes?device_key=eq.${encodeURIComponent(deviceKey)}` +
+          `&state=in.(ready,rendering)&driven_at=is.null` +
+          `&expires_at=gt.${encodeURIComponent(nowIso)}` +
+          `&select=${EPISODE_SELECT}&order=created_at.desc&limit=5`,
+        { method: "GET" },
+      );
+      if (!res.ok) throw new Error(`latestForDevice read failed (${res.status})`);
+      const rows = (await res.json()) as EpisodeRow[];
+      const row = rows.find((r) => r.state === "ready") ?? rows[0] ?? null;
+      return jsonResponse({ episode: row ? publicEpisode(row) : null });
     }
 
     if (action === "driven") {

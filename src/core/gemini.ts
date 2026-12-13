@@ -48,7 +48,225 @@ function tele(type: string, payload: Record<string, unknown>): void {
   }
 }
 
-const apiKey = (): string => (import.meta.env.VITE_GEMINI_API_KEY as string | undefined) ?? '';
+// ------------------------------------------------------------ key selection (Dec 13, 2026)
+//
+// The Dec 13 drive: live generation failed 6/6 and synthesis
+// with it, all session, fast. Probing the live bundle's keys
+// (status/error-class only) named it: the Gemini key answers
+// 403 "reported as leaked" — Google had blocked it — and the
+// bundle's other key is service-blocked for
+// generativelanguage.googleapis.com. Two code lessons stand
+// regardless of that external cause:
+//
+//  (1) This module used ONE key (VITE_GEMINI_API_KEY) while
+//      every Places lane tries every configured key and
+//      treats a 403 as "try the next key" (the Nov 3, 2026
+//      restriction-lists-differ finding). The Gemini lanes
+//      now do the same over the three configured Google
+//      keys: a key-class failure (leaked / invalid /
+//      referrer- or service-blocked / permission) advances
+//      to the next key; quota, network, server, and
+//      bad-request failures do not — they are not the key's
+//      fault, and the quota economy (never retry a quota
+//      error) is untouched.
+//  (2) A key that answered key-class-dead is rested for a
+//      cooldown instead of being hammered first on every
+//      call, and when every configured key is resting the
+//      lanes fail FAST with the recorded class — so the
+//      shelf/floor paths engage immediately instead of
+//      racing a dead lane, and synthesisLaneDead() can tell
+//      the micro-hello floor not to bet on live TTS. The
+//      cooldown (not a session ban) leaves room for a
+//      console-side restriction fix to heal mid-session;
+//      a leaked key will not heal, and its cure is a
+//      rotated key in a fresh publish, not code.
+
+export type GeminiErrorClass =
+  | 'quota'
+  | 'key_leaked'
+  | 'key_invalid'
+  | 'key_referrer_blocked'
+  | 'key_service_blocked'
+  | 'permission'
+  | 'model_not_found'
+  | 'bad_request'
+  | 'server'
+  | 'network'
+  | 'timeout'
+  | 'empty_response'
+  | 'malformed_response'
+  | 'http_error';
+
+/** A classified HTTP failure from a Gemini lane. Never carries key material. */
+export class GeminiRequestError extends Error {
+  readonly status: number;
+  readonly errorClass: GeminiErrorClass;
+  constructor(status: number, errorClass: GeminiErrorClass) {
+    super(`gemini request failed (${status}, ${errorClass})`);
+    this.name = 'GeminiRequestError';
+    this.status = status;
+    this.errorClass = errorClass;
+  }
+}
+
+/**
+ * Classify a non-OK Gemini response by status + body. Pure.
+ * The specific key classes are read before quota: a leaked /
+ * blocked key's body is the Dec 13 shape (403, fast, both
+ * lanes), and naming it in telemetry is what makes the next
+ * dead-lane drive diagnosable from the record alone.
+ */
+export function classifyGeminiHttpError(status: number, body: string): GeminiErrorClass {
+  const text = body.toLowerCase();
+  if (text.includes('reported as leaked')) return 'key_leaked';
+  if (text.includes('api_key_http_referrer_blocked') || text.includes('requests from referer')) {
+    return 'key_referrer_blocked';
+  }
+  if (
+    text.includes('api_key_service_blocked') ||
+    text.includes('permission denied on the service') ||
+    (text.includes('access_denied') && text.includes('generativelanguage.googleapis.com'))
+  ) {
+    return 'key_service_blocked';
+  }
+  if (text.includes('api_key_invalid') || text.includes('api key not valid')) return 'key_invalid';
+  if (status === 429 || text.includes('resource_exhausted') || text.includes('quota')) return 'quota';
+  if (status === 404) return 'model_not_found';
+  if (status === 401 || status === 403) return 'permission';
+  if (status >= 500) return 'server';
+  if (status === 400) return 'bad_request';
+  return 'http_error';
+}
+
+/** Key-class failures advance to the next configured key; nothing else does. Pure. */
+export function isKeyClassError(errorClass: GeminiErrorClass): boolean {
+  return (
+    errorClass === 'key_leaked' ||
+    errorClass === 'key_invalid' ||
+    errorClass === 'key_referrer_blocked' ||
+    errorClass === 'key_service_blocked' ||
+    errorClass === 'permission'
+  );
+}
+
+const configuredKeys = (): string[] => {
+  const raw = [
+    import.meta.env.VITE_GEMINI_API_KEY as string | undefined,
+    import.meta.env.VITE_GOOGLE_PLACES_API_KEY as string | undefined,
+    import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined,
+  ];
+  return [...new Set(raw.map(k => (typeof k === 'string' ? k.trim() : '')).filter(k => k.length > 0))];
+};
+
+const KEY_REST_MS = 15 * 60_000;
+/** Index into configuredKeys() → rest-until epoch ms, with the class that rested it. */
+const keyRest = new Map<number, { until: number; errorClass: GeminiErrorClass }>();
+/** The last key index that answered OK; tried first while it stands. */
+let preferredKeyIndex = 0;
+
+/**
+ * The key indices to attempt, in order: the preferred (last
+ * known-good) key first, then the rest, skipping keys still
+ * resting after a key-class failure. Pure over its inputs.
+ */
+export function planKeyAttempts(
+  keyCount: number,
+  restUntilByIndex: ReadonlyMap<number, number>,
+  preferredIndex: number,
+  now: number,
+): number[] {
+  const order: number[] = [];
+  if (preferredIndex >= 0 && preferredIndex < keyCount) order.push(preferredIndex);
+  for (let i = 0; i < keyCount; i++) if (i !== preferredIndex) order.push(i);
+  return order.filter(i => (restUntilByIndex.get(i) ?? 0) <= now);
+}
+
+function restMap(): Map<number, number> {
+  return new Map([...keyRest.entries()].map(([i, r]) => [i, r.until]));
+}
+
+/**
+ * True when every configured key is resting after a
+ * key-class failure: live synthesis
+ * cannot sound, and callers with a pre-rendered floor must
+ * take it instead of betting on the lane.
+ */
+export function synthesisLaneDead(): boolean {
+  if (quotaTripped('tts', TTS_MODEL_ID)) return true;
+  const keys = configuredKeys();
+  // No configured keys reads as UNKNOWN, not dead: the
+  // bench harness fakes synthesis with no bundle keys
+  // present, and a genuinely keyless publish still ends
+  // at the floor via the hello's settle-time clip rescue.
+  if (keys.length === 0) return false;
+  return planKeyAttempts(keys.length, restMap(), preferredKeyIndex, Date.now()).length === 0;
+}
+
+/** The thrown error's telemetry shape: class + HTTP status, never message/key. */
+function thrownClass(err: unknown): { errorClass: GeminiErrorClass; httpStatus: number | null } {
+  if (err instanceof GeminiRequestError) return { errorClass: err.errorClass, httpStatus: err.status };
+  if (err instanceof QuotaError) return { errorClass: 'quota', httpStatus: 429 };
+  if ((err as { name?: string } | null)?.name === 'AbortError') {
+    return { errorClass: 'timeout', httpStatus: null };
+  }
+  return { errorClass: 'network', httpStatus: null };
+}
+
+/**
+ * One POST to generateContent, walking the configured keys:
+ * a key-class failure rests that key and advances; any
+ * other failure throws at once (quota trips the lane's
+ * breaker, exactly as before). Returns the raw body text
+ * of the first OK response. When every key is resting,
+ * throws the recorded class immediately — no network call
+ * against a lane already known dead.
+ */
+async function postGenerateContent(
+  lane: Lane,
+  model: string,
+  body: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<string> {
+  const keys = configuredKeys();
+  const plan = planKeyAttempts(keys.length, restMap(), preferredKeyIndex, Date.now());
+  if (plan.length === 0) {
+    const rested = [...keyRest.values()].sort((a, b) => b.until - a.until)[0];
+    throw new GeminiRequestError(403, rested?.errorClass ?? 'key_invalid');
+  }
+  let lastKeyError: GeminiRequestError | null = null;
+  for (const keyIndex of plan) {
+    let res: Response;
+    try {
+      res = await fetchWithTimeout(
+        `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': keys[keyIndex] },
+          body: JSON.stringify(body),
+        },
+        timeoutMs,
+      );
+    } catch (err) {
+      throw err instanceof Error ? err : new Error('network failure');
+    }
+    const text = await res.text();
+    if (res.ok) {
+      preferredKeyIndex = keyIndex;
+      keyRest.delete(keyIndex);
+      return text;
+    }
+    const errorClass = classifyGeminiHttpError(res.status, text);
+    if (errorClass === 'quota') {
+      tripQuota(lane, model);
+      throw new QuotaError(lane, model);
+    }
+    const failure = new GeminiRequestError(res.status, errorClass);
+    if (!isKeyClassError(errorClass)) throw failure;
+    keyRest.set(keyIndex, { until: Date.now() + KEY_REST_MS, errorClass });
+    lastKeyError = failure;
+  }
+  throw lastKeyError ?? new GeminiRequestError(403, 'permission');
+}
 
 // ------------------------------------------------------------ quota breaker (E4/E5)
 
@@ -87,10 +305,6 @@ function tripQuota(lane: Lane, model: string): void {
     reason: 'tripped',
     message: `${key} tripped (trip #${state.trips}) — quiet for ${Math.round(cooldown / 1000)}s`,
   });
-}
-
-function isQuotaResponse(status: number, body: string): boolean {
-  return status === 429 || body.includes('RESOURCE_EXHAUSTED') || body.includes('quota');
 }
 
 // ------------------------------------------------------------ lane priority queue (S3)
@@ -196,7 +410,18 @@ async function generateContent(
         : (err as { name?: string } | null)?.name === 'AbortError'
           ? 'timeout'
           : 'error';
-    tele('generation_attempt', { model, kind, attempts, reason });
+    // Dec 13, 2026: reason alone ('error' 6/6) could not say
+    // WHY the lane was dead. error_class/http_status ride
+    // beside it — class only, never message or key material.
+    const { errorClass, httpStatus } = thrownClass(err);
+    tele('generation_attempt', {
+      model,
+      kind,
+      attempts,
+      reason,
+      error_class: errorClass,
+      http_status: httpStatus,
+    });
     throw err;
   }
 }
@@ -244,36 +469,18 @@ async function generateContentPartsAttempt(
       ...(thinkingOff ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
     },
   };
-  let res: Response;
+  const text = await postGenerateContent(lane, model, body, TEXT_TIMEOUT_MS);
+  let parsed: { candidates?: { content?: { parts?: { text?: string }[] } }[] };
   try {
-    res = await fetchWithTimeout(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey() },
-        body: JSON.stringify(body),
-      },
-      TEXT_TIMEOUT_MS,
-    );
-  } catch (err) {
-    throw err instanceof Error ? err : new Error('network failure');
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    throw new GeminiRequestError(200, 'malformed_response');
   }
-  const text = await res.text();
-  if (!res.ok) {
-    if (isQuotaResponse(res.status, text)) {
-      tripQuota(lane, model);
-      throw new QuotaError(lane, model);
-    }
-    throw new Error(`generation failed (${res.status})`);
-  }
-  const parsed = JSON.parse(text) as {
-    candidates?: { content?: { parts?: { text?: string }[] } }[];
-  };
   const out = (parsed.candidates?.[0]?.content?.parts ?? [])
     .map(p => p.text ?? '')
     .join('')
     .trim();
-  if (!out) throw new Error('generation returned empty text');
+  if (!out) throw new GeminiRequestError(200, 'empty_response');
   return out;
 }
 
@@ -367,7 +574,18 @@ async function generateContentParts(
         : (err as { name?: string } | null)?.name === 'AbortError'
           ? 'timeout'
           : 'error';
-    tele('generation_attempt', { model, kind, attempts, reason });
+    // Dec 13, 2026: reason alone ('error' 6/6) could not say
+    // WHY the lane was dead. error_class/http_status ride
+    // beside it — class only, never message or key material.
+    const { errorClass, httpStatus } = thrownClass(err);
+    tele('generation_attempt', {
+      model,
+      kind,
+      attempts,
+      reason,
+      error_class: errorClass,
+      http_status: httpStatus,
+    });
     throw err;
   }
 }
@@ -451,43 +669,54 @@ export async function synthesizeSpeechWithVoice(canonicalText: string, voiceName
   const model = TTS_MODEL_ID;
   if (quotaTripped(lane, model)) throw new QuotaError(lane, model);
   const payload = applyPronunciation(canonicalText);
-  let res: Response;
+  // Synthesis attempts file their own record (Dec 13, 2026):
+  // the rescue hello died attempts-exhausted with no lane
+  // telemetry at all, so the record could not say synthesis
+  // itself was failing, let alone why.
+  const attempts = (attemptStreak.get(lane) ?? 0) + 1;
+  let text: string;
   try {
-    res = await fetchWithTimeout(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    text = await postGenerateContent(
+      lane,
+      model,
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey() },
-        body: JSON.stringify({
-          contents: [{ role: 'user', parts: [{ text: payload }] }],
-          generationConfig: {
-            responseModalities: ['AUDIO'],
-            speechConfig: {
-              voiceConfig: { prebuiltVoiceConfig: { voiceName } },
-            },
+        contents: [{ role: 'user', parts: [{ text: payload }] }],
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: {
+            voiceConfig: { prebuiltVoiceConfig: { voiceName } },
           },
-        }),
+        },
       },
       TTS_TIMEOUT_MS,
     );
   } catch (err) {
-    throw err instanceof Error ? err : new Error('network failure');
+    attemptStreak.set(lane, attempts);
+    const { errorClass, httpStatus } = thrownClass(err);
+    tele('synthesis_attempt', {
+      model,
+      kind: 'tts',
+      attempts,
+      reason: err instanceof QuotaError ? 'quota' : errorClass === 'timeout' ? 'timeout' : 'error',
+      error_class: errorClass,
+      http_status: httpStatus,
+    });
+    throw err;
   }
-  const text = await res.text();
-  if (!res.ok) {
-    if (isQuotaResponse(res.status, text)) {
-      tripQuota(lane, model);
-      throw new QuotaError(lane, model);
-    }
-    throw new Error(`synthesis failed (${res.status})`);
-  }
-  const parsed = JSON.parse(text) as {
+  attemptStreak.set(lane, 0);
+  tele('synthesis_attempt', { model, kind: 'tts', attempts, reason: 'ok' });
+  let parsed: {
     candidates?: {
       content?: { parts?: { inlineData?: { mimeType?: string; data?: string } }[] };
     }[];
   };
+  try {
+    parsed = JSON.parse(text) as typeof parsed;
+  } catch {
+    throw new GeminiRequestError(200, 'malformed_response');
+  }
   const part = (parsed.candidates?.[0]?.content?.parts ?? []).find(p => p.inlineData?.data);
-  if (!part?.inlineData?.data) throw new Error('synthesis returned no audio');
+  if (!part?.inlineData?.data) throw new GeminiRequestError(200, 'empty_response');
   const mime = part.inlineData.mimeType ?? 'audio/L16;rate=24000';
   const rateMatch = /rate=(\d+)/.exec(mime);
   const sampleRate = rateMatch ? parseInt(rateMatch[1], 10) : 24000;
