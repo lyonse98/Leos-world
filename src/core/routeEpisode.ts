@@ -174,6 +174,7 @@ export function tissuePiecesFor(plan: RoutePlan): TissuePiece[] {
       });
       continue;
     }
+    if (it.kind === 'reaction' && it.unit?.audioPath) continue;
     if (!it.text) continue;
     if (it.duo) {
       pieces.push({
@@ -416,7 +417,7 @@ export function episodeAudioUrls(episode: RouteEpisode, bedUrls: string[] = []):
     if (p.state === 'ready' && p.path) urls.add(bucketUrl(p.path));
   }
   for (const it of episode.plan.items) {
-    if ((it.kind === 'story' || it.kind === 'filler') && it.unit?.audioPath) {
+    if ((it.kind === 'story' || it.kind === 'filler' || it.kind === 'reaction') && it.unit?.audioPath) {
       urls.add(bucketUrl(it.unit.audioPath));
     }
     if (it.lateTwin?.audioPath) urls.add(bucketUrl(it.lateTwin.audioPath));

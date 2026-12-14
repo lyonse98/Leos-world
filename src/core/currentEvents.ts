@@ -589,6 +589,50 @@ const CLOSED_NOW_PENALTY = 15;
  * this at answer time, so a constraint is enforced at the
  * moment of the claim, not only at discovery.
  */
+const KID_STOP_TYPES = new Set([
+  'park',
+  'playground',
+  'beach',
+  'zoo',
+  'aquarium',
+  'museum',
+  'library',
+  'book_store',
+  'tourist_attraction',
+  'movie_theater',
+  'amusement_park',
+  'bowling_alley',
+  'ice_cream_shop',
+  'bakery',
+  'cafe',
+  'coffee_shop',
+  'tea_house',
+  'restaurant',
+  'fast_food_restaurant',
+  'meal_takeaway',
+  'sandwich_shop',
+]);
+const KID_STOP_TYPE_FRAGMENTS = ['playground', 'beach', 'museum', 'aquarium', 'zoo', 'park', 'ice_cream', 'miniature_golf', 'botanical_garden', 'picnic'];
+const ALCOHOL_NAME_RE = /\b(bar|pub|brewery|brewing|winery|wine|cocktail|tavern|saloon|liquor|taproom)\b/i;
+
+/**
+ * Kid-category stop predicate (Dec 14, 2026, ◆4): under the
+ * Kids preset a stop suggestion must be kid-plausible by
+ * category — park/beach/playground/ice-cream/museum/aquarium
+ * class, family food, coffee/tea for the grown-ups — and never
+ * alcohol-primary or alcohol-adjacent by type or name. A
+ * candidate with no types (feed events) cannot prove its
+ * category and does not pass.
+ */
+export function kidStopCandidateOk(candidate: { name: string; types: readonly string[] }): boolean {
+  if (candidate.types.length === 0) return false;
+  if (candidate.types.some(t => ALCOHOL_TYPES.includes(t))) return false;
+  if (ALCOHOL_NAME_RE.test(candidate.name)) return false;
+  return candidate.types.some(
+    t => KID_STOP_TYPES.has(t) || KID_STOP_TYPE_FRAGMENTS.some(f => t.includes(f)),
+  );
+}
+
 export function typesSurviveConstraints(
   types: readonly string[],
   constraints: ResolvedConstraints,
@@ -632,6 +676,8 @@ export interface DiscoverEventOptions {
   /** Ranking inputs; default = the live profile reads (the layer is its first consumer). */
   match?: MatchInputs;
   constraints?: ResolvedConstraints;
+  /** Kids preset: filter to kid-plausible stop categories before ranking cap. */
+  kidsInCar?: boolean;
   /** Place keys (backend dialect) the shelf carries stories for; null = unknown, no bonus. */
   shelfKeys?: ReadonlySet<string> | null;
   /** Hours cache: written on fetch, read on provider-empty fallback. Null disables. */
@@ -851,6 +897,7 @@ export async function discoverEventCandidates(
     const kind = kindForTypes(raw.types);
     if (!kind) continue;
     if (!survivesConstraints(raw, kind, constraints)) continue;
+    if (opts.kidsInCar && !kidStopCandidateOk(raw)) continue;
     const candidate = toCandidate(raw, anchor, nowMs, match, shelfKeys);
     if (candidate) out.push(candidate);
   }

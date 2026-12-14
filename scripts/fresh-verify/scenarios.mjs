@@ -15994,6 +15994,95 @@ export async function runScenarios(Tour, extras) {
 
   }
 
+  // ---------------------------------------------------------- KS — kid surfaces (Dec 14, 2026)
+  suite('KS-1 kid pool gate, caps, heard rules, preset-blind plan');
+  {
+    const path = Array.from({ length: 11 }, (_, i) => ({ lat: 32.70 + i * 0.01, lng: -117.16 }));
+    const dest = { lat: 32.80, lng: -117.16 };
+    const story = (id, lat, over = {}) => ({
+      id, placeKey: id.split('|')[0], placeName: id.split('|')[0], angle: 'landmark_origin',
+      lat, lng: -117.16, durationSec: 120, topics: ['History'], tone: 'warm', toneSecondary: null,
+      audioPath: `library/${id.split('|')[0]}/landmark_origin.wav`,
+      storyText: 'A bright local story with a memorable first sentence. More follows here.', ...over,
+    });
+    const stories = () => [story('alpha|landmark_origin', 32.705), story('bravo|landmark_origin', 32.755), story('delta|landmark_origin', 32.785), story('charlie|landmark_origin', 32.795)];
+    const kid = (key, angle) => ({
+      id: `${key}|${angle}`, placeKey: key, placeName: key, angle, lat: 32.7157, lng: -117.1611,
+      durationSec: 70, topics: [], tone: 'warm', toneSecondary: null,
+      audioPath: `library/${key}/${angle}.wav`, storyText: 'Back seat explorers, here is a game.',
+    });
+    const kidUnits = () => [
+      kid('kids-spot-residential-a', 'kids_spot_residential'),
+      kid('kids-riddle-a', 'kids_riddle'),
+      kid('kids-counting-residential-a', 'kids_counting_residential'),
+      kid('kids-wonder-a', 'kids_wonder'),
+      kid('kids-spot-freeway-a', 'kids_spot_freeway'),
+    ];
+    const compose = (audience, occupants, over = {}) => composeRoutePlan(stories(), path, dest, 'Zoo', {
+      destinationText: 'Zoo', arrivalTimeMs: null, tone: null, topics: [], audience,
+    }, {
+      nowMs: Date.UTC(2026, 11, 14, 18), heardKeys: new Set(), budgetSecOverride: 1800, driveSec: 1800,
+      riderOccupants: occupants, kidUnits: kidUnits(), kidContexts: ['residential'], ...over,
+    });
+    const kidsPlan = compose('family', 'kids');
+    check('Kids+Family seats kid pool, context-matched and capped at 3 on a 30-minute budget',
+      kidsPlan.kidPoolUnitIds.length === 3 &&
+      kidsPlan.kidPoolUnitIds.includes('kids-spot-residential-a|kids_spot_residential') &&
+      !kidsPlan.kidPoolUnitIds.some(id => id.includes('freeway')),
+      JSON.stringify(kidsPlan.kidPoolUnitIds));
+    check('kid pool items are windowless filler, never story/coverage promises',
+      kidsPlan.items.filter(i => i.kidPool).every(i => i.kind === 'filler' && i.releaseProgress === undefined) &&
+      !kidsPlan.items.some(i => i.kind === 'bridge' && (i.prevUnitId?.startsWith('kids-') || i.nextUnitId?.startsWith('kids-'))));
+    check('kid preview speaks to explorers and retained plan context is preset-blind',
+      /explorers|adventure|treasure/i.test(kidsPlan.items.find(i => i.kind === 'preview')?.text ?? '') &&
+      kidsPlan.previewContext?.kidsInCar === undefined &&
+      !JSON.stringify(kidsPlan).includes('"riderOccupants"'),
+      kidsPlan.items.find(i => i.kind === 'preview')?.text ?? '');
+    check('kids occupants with Standard override get no kid pool/tissue',
+      compose('standard', 'kids').kidPoolUnitIds.length === 0);
+    check('Family occupants do not trigger kid pool',
+      compose('family', 'family').kidPoolUnitIds.length === 0);
+    const heardPlan = compose('family', 'kids', {
+      kidRecentIds: new Set(['kids-spot-residential-a|kids_spot_residential']),
+      kidDeadIds: new Set(['kids-riddle-a|kids_riddle', 'kids-wonder-a|kids_wonder']),
+    });
+    check('recent game and dead riddle/wonder do not seat; counting replay remains available',
+      heardPlan.kidPoolUnitIds.length === 1 &&
+      heardPlan.kidPoolUnitIds[0] === 'kids-counting-residential-a|kids_counting_residential',
+      JSON.stringify(heardPlan.kidPoolUnitIds));
+    const calmPlan = compose('family', 'kids', { kidUnits: [kid('kids-calm-a', 'kids_calm')], budgetSecOverride: 2400, driveSec: 2400 });
+    const calmItem = calmPlan.items.find(i => i.kidKind === 'calm');
+    check('calm-down seats only late on a parent-length drive',
+      !!calmItem && (calmItem.anchorProgress ?? 0) >= 0.55,
+      JSON.stringify(calmPlan.kidPoolUnitIds));
+    check('kid angle taxonomy is closed and kind/context parse cleanly',
+      routeMode.KID_POOL_ANGLES.size === 12 &&
+      routeMode.kidPoolKindOf('kids_spot_coast') === 'spot' &&
+      routeMode.kidContextOf('kids_counting_city') === 'city' &&
+      routeMode.kidPoolKindOf('landmark_kids') === null);
+  }
+
+  suite('KS-2 kid stop filter and generated-kid marker');
+  {
+    const ok = currentEvents.kidStopCandidateOk;
+    check('kid stop filter allows park/beach/playground/ice-cream/museum/aquarium',
+      ok({ name: 'Mission Bay Park', types: ['park'] }) &&
+      ok({ name: 'La Jolla Shores', types: ['beach'] }) &&
+      ok({ name: 'Fleet Science Center', types: ['museum'] }) &&
+      ok({ name: 'Birch Aquarium', types: ['aquarium'] }) &&
+      ok({ name: 'Scoops', types: ['ice_cream_shop'] }));
+    check('kid stop filter refuses alcohol-primary and alcohol-adjacent names',
+      !ok({ name: 'Harbor Bar', types: ['bar'] }) &&
+      !ok({ name: 'Harbor Brewing', types: ['restaurant'] }) &&
+      !ok({ name: 'Wine Room', types: ['cafe'] }));
+    check('kid stop filter refuses untyped feed candidates',
+      !ok({ name: 'Mystery Event', types: [] }));
+    check('kid gap marker reads Family-clean and generated-kid',
+      routeMode.generatedKidForAudioPath('library/x/landmark_origin-ab-route-gap-kid-v1.wav') === true &&
+      routeMode.generatedRatingForAudioPath('library/x/landmark_origin-ab-route-gap-kid-v1.wav') === 'family' &&
+      routeMode.generatedKidForAudioPath('library/x/landmark_origin-ab-route-gap-fam-v1.wav') === false);
+  }
+
   // ---------------------------------------------------------- DF-13 — Dec 13, 2026 Point Loma fixes
   // Erik approved all four diagnostic fixes + saved routes:
   // (a) episode pointer forgets only on definitive 404/410;

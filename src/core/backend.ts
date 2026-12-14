@@ -281,9 +281,12 @@ export async function fetchLibraryIndex(): Promise<LibraryIndexEntry[]> {
     if (error || !data) return null;
     return (data as LibraryIndexEntry[]).map(r => ({ ...r, has_audio: true }));
   });
-  if (rows.length === 0) return [];
-  lsJsonSet('libraryPlaceKeys', rows.map(r => r.place_key));
-  return rows;
+  // Kid-pool rows are route-only seasoning, never place supply:
+  // freeform/route index lanes must not see synthetic places.
+  const placeRows = rows.filter(r => !r.angle.startsWith('kids_'));
+  if (placeRows.length === 0) return [];
+  lsJsonSet('libraryPlaceKeys', placeRows.map(r => r.place_key));
+  return placeRows;
 }
 
 /**
@@ -299,7 +302,7 @@ export async function fetchLibraryIndex(): Promise<LibraryIndexEntry[]> {
  */
 export async function fetchSeatLibraryIndex(): Promise<LibraryIndexEntry[]> {
   if (!BACKEND_CONFIGURED) return [];
-  return collectLibraryIndexPages(async (from, to) => {
+  const rows = await collectLibraryIndexPages(async (from, to) => {
     const { data, error } = await db
       .from('story_library')
       .select('place_key, place_name, angle, lat, lng, audio_path')
@@ -314,6 +317,7 @@ export async function fetchSeatLibraryIndex(): Promise<LibraryIndexEntry[]> {
       has_audio: isAudioPath(r.audio_path),
     }));
   });
+  return rows.filter(r => !r.angle.startsWith('kids_'));
 }
 
 /**
@@ -424,6 +428,45 @@ export async function fetchHostedFillerRows(): Promise<
   // query filter above, and the predicate here, keep a
   // text-state row out even if one ever wore a filler angle.
   return (data as { place_key: string; place_name: string; audio_path: string; story_text: string }[]).filter(
+    r => isAudioPath(r.audio_path),
+  );
+}
+
+
+/**
+ * Non-location kid pool rows (Dec 14, 2026): synthetic-place
+ * shelf units fetched ONLY for a Kids+Family route build.
+ * Angle list mirrors routeMode.KID_POOL_ANGLES. Audio-state
+ * only, deterministic order so rotation is the composer's,
+ * not the database's.
+ */
+export async function fetchKidPoolRows(): Promise<
+  { place_key: string; place_name: string; angle: string; lat: number; lng: number; audio_path: string; story_text: string }[]
+> {
+  if (!BACKEND_CONFIGURED) return [];
+  const { data, error } = await db
+    .from('story_library')
+    .select('place_key, place_name, angle, lat, lng, audio_path, story_text')
+    .in('angle', [
+      'kids_spot_freeway',
+      'kids_spot_coast',
+      'kids_spot_city',
+      'kids_spot_residential',
+      'kids_counting_freeway',
+      'kids_counting_coast',
+      'kids_counting_city',
+      'kids_counting_residential',
+      'kids_riddle',
+      'kids_wonder',
+      'kids_calm',
+      'kids_reaction',
+    ])
+    .not('audio_path', 'is', null)
+    .neq('audio_path', '')
+    .order('place_key')
+    .limit(500);
+  if (error || !data) return [];
+  return (data as { place_key: string; place_name: string; angle: string; lat: number; lng: number; audio_path: string; story_text: string }[]).filter(
     r => isAudioPath(r.audio_path),
   );
 }
@@ -560,11 +603,11 @@ export async function ingestRouteGapStory(args: {
   storyText: string;
   audio: Blob;
   /** The rating the story was generated under (audience coloring); absent = 'standard'. */
-  rating?: 'standard' | 'family';
+  rating?: 'standard' | 'family' | 'kid';
 }): Promise<string | null> {
   if (!BACKEND_CONFIGURED) return null;
   const discriminator = Math.random().toString(36).slice(2, 8);
-  const marker = args.rating === 'family' ? '-route-gap-fam-v1' : '-route-gap-v1';
+  const marker = args.rating === 'kid' ? '-route-gap-kid-v1' : args.rating === 'family' ? '-route-gap-fam-v1' : '-route-gap-v1';
   const audioPath = `library/${args.placeKey}/${args.angle}-${discriminator}${marker}.wav`;
   try {
     const { error: uploadError } = await db.storage

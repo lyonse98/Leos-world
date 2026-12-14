@@ -9,6 +9,12 @@
 //   landmark_kids — landmarks + schools (the kid telling)
 //   welcome_kids  — neighbourhood place_keys (the kid welcome)
 //   corridor_kids — corridor/junction place_keys (kid corridor)
+//   kids_*        — the non-location kid pool (spot/counting/
+//                   riddle/wonder/calm/reaction, kid-surfaces
+//                   lane Dec 14, 2026). Pool rows seat ONLY
+//                   through the composer's kid-pool seat; every
+//                   other lane reads them as kid-class here so
+//                   they can never leak into adult contexts.
 //
 // SEATING LAW (Erik, standing): kid rows seat ONLY under the
 // Kids-in-back rider preset, and only while that preset's
@@ -47,7 +53,7 @@ export function isKidAngle(angle: string): boolean {
   let a = angle;
   if (a.endsWith(' (short cut)')) a = a.slice(0, -' (short cut)'.length);
   if (a.endsWith('-woven-v1')) a = a.slice(0, -'-woven-v1'.length);
-  return KID_ANGLES.has(a);
+  return KID_ANGLES.has(a) || a.startsWith('kids_');
 }
 
 /**

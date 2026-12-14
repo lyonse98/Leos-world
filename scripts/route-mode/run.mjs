@@ -199,6 +199,26 @@ execFileSync(
 );
 const pf = await import(pathToFileURL(pfOut).href);
 
+
+// The current-events layer (v16.2 Slice 2), bundled beside
+// routeMode: the kid stop-category predicate (Dec 14, 2026)
+// is exercised directly by the kid-surfaces suites below.
+const ceOut = join(mkdtempSync(join(tmpdir(), 'route-events-')), 'currentEvents.mjs');
+execFileSync(
+  join(repoRoot, 'node_modules', '.bin', 'esbuild'),
+  [
+    join(repoRoot, 'src', 'core', 'currentEvents.ts'),
+    '--bundle',
+    '--format=esm',
+    '--platform=node',
+    '--define:import.meta.env={}',
+    `--outfile=${ceOut}`,
+    '--log-level=warning',
+  ],
+  { stdio: 'inherit' },
+);
+const ce = await import(pathToFileURL(ceOut).href);
+
 // CHECK-COUNT FLOOR (v16.2 audit fix, Nov 17, 2026): a green
 // run must EXECUTE at least this many checks. A broken suite
 // throws and fails loudly, but a cleanly deleted or
@@ -208,7 +228,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 512;
+const MIN_CHECKS = 535;
 
 let passed = 0;
 let failed = 0;
@@ -13786,6 +13806,618 @@ check('anchoring capture: a seated member record carries its anchor cost and key
   const geoRec = records.find(r => r.id === 'ga|landmark_origin');
   assert.equal(geoRec.anchorCost, null, 'a geo story carries no member price');
   assert.equal(geoRec.keystone, false, 'a geo story is no excursion');
+});
+
+// ── Kid surfaces (Dec 14, 2026) ────────────────────────────
+// The Kids preset's route surfaces: the safety fence on the
+// lanes that bypass partition (day bank, hosted filler), the
+// non-location kid pool, kid-register tissue, the generated-
+// kid marker/rank, and the kid stop-category filter. Kid
+// tissue/pool require occupants 'kids' AND audience 'family'
+// (an explicit Standard override is the adult telling); the
+// fence engages for Family OR kids occupants, so a Standard
+// override may choose adult stories but may not seat a hard
+// bank/filler telling in a car the preset says holds kids.
+const kidPoolUnit = (name, angle, extra = {}) =>
+  unit(`${name}|${angle}`, 32.8, { angle, placeName: name, durationSec: 45, ...extra });
+const kidSparse = () => [
+  unit('alpha|landmark_origin', 32.71, { placeName: 'alpha' }),
+  unit('bravo|landmark_origin', 32.8, { placeName: 'bravo' }),
+  unit('charlie|landmark_origin', 32.88, { placeName: 'charlie' }),
+];
+const kidCompose = (units, opts = {}, input = {}) =>
+  rm.composeRoutePlan(units, otdPath, otdDest, 'Dest',
+    { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [], audience: 'family', ...input },
+    { nowMs: SEP28, heardKeys: new Set(), ...opts });
+const kidPoolIds = plan => plan.kidPoolUnitIds ?? [];
+const kidBankWorld = (bankExtra = {}) => [
+  ...kidSparse(),
+  unit('banked|landmark_origin', 32.8, {
+    placeName: 'banked', lng: -117.02, anniversary: ANNIV, dayBank: ANNIV, ...bankExtra,
+  }),
+];
+const kidBankOpts = { budgetSecOverride: 100000, driveSec: 1500 };
+
+check('kid pool taxonomy: twelve angles, kind/context readers, non-story class', () => {
+  assert.equal(rm.KID_POOL_ANGLES.size, 12);
+  for (const angle of rm.KID_POOL_ANGLES) {
+    assert.ok(rm.isKidPoolAngle(angle), `${angle} is a kid-pool angle`);
+    assert.ok(rm.NON_STORY_ANGLES.has(angle), `${angle} rides the non-story class`);
+    assert.ok(rm.kidPoolKindOf(angle), `${angle} has a kind`);
+  }
+  assert.equal(rm.kidPoolKindOf('kids_spot_coast'), 'spot');
+  assert.equal(rm.kidPoolKindOf('kids_counting_city'), 'counting');
+  assert.equal(rm.kidPoolKindOf('kids_riddle'), 'riddle');
+  assert.equal(rm.kidPoolKindOf('kids_wonder'), 'wonder');
+  assert.equal(rm.kidPoolKindOf('kids_calm'), 'calm');
+  assert.equal(rm.kidPoolKindOf('kids_reaction'), 'reaction');
+  assert.equal(rm.kidPoolKindOf('landmark_origin'), null);
+  assert.equal(rm.isKidPoolAngle('filler_hosted'), false);
+  assert.equal(rm.kidContextOf('kids_spot_freeway'), 'freeway');
+  assert.equal(rm.kidContextOf('kids_counting_residential'), 'residential');
+  assert.equal(rm.kidContextOf('kids_riddle'), null, 'riddles are context-free');
+  assert.equal(rm.kidContextOf('kids_calm'), null, 'calm is context-free');
+});
+
+check('kid pool: pool angles never leak into place tiling or the departure fetch', () => {
+  // A kid-pool row sitting in the main unit pool (a fetch that
+  // forgot to filter) seats nowhere as place content, even
+  // under Kids+Family — the pool lane is its only door.
+  const world = [...kidSparse(), kidPoolUnit('spot freeway', 'kids_spot_freeway')];
+  const plan = kidCompose(world, { riderOccupants: 'kids', budgetSecOverride: 3600, driveSec: 3600 });
+  assert.ok(!plan.items.some(i => i.id === 'spot freeway|kids_spot_freeway'),
+    'a kid-pool angle in the main pool is partitioned out, not tiled');
+  assert.deepEqual(kidPoolIds(plan), [], 'and it does not sneak in through the pool lane either');
+  const entries = [
+    { place_key: 'geo', angle: 'landmark_origin', lat: 32.8, lng: -117.25 },
+    { place_key: 'kid shelf', angle: 'kids_spot_freeway', lat: 32.8, lng: -117.25 },
+    { place_key: 'kid shelf', angle: 'kids_riddle', lat: 32.8, lng: -117.25 },
+  ];
+  const order = rm.orderFetchCandidates(entries, otdPath, otdDest, () => ({ topics: [] }), {});
+  const fetched = [...order.geo, ...order.portals].map(e => e.angle);
+  assert.deepEqual(fetched, ['landmark_origin'], 'the departure fetch never reads kid-pool rows as place supply');
+});
+
+check('kid fence, day bank: hard bank tellings refused under Family and under kids occupants with a Standard override', () => {
+  for (const hard of [{ tone: 'spooky' }, { angle: 'landmark_scandal' }, { protectedRegister: true }]) {
+    const world = kidBankWorld(hard);
+    // The bank copy carries the hard signal; its angle stays a
+    // bank angle in the scandal case via the id's own suffix.
+    const fam = kidCompose(world, kidBankOpts);
+    assert.deepEqual(fam.onThisDay.dayBankUnitIds, [], `hard bank refused under Family (${JSON.stringify(hard)})`);
+    assert.ok(!fam.items.some(i => i.id === 'banked|landmark_origin'));
+    const override = kidCompose(world, { ...kidBankOpts, riderOccupants: 'kids' }, { audience: 'standard' });
+    assert.deepEqual(override.onThisDay.dayBankUnitIds, [],
+      'kids occupants + Standard override: the fence still refuses the hard bank telling');
+    const kids = kidCompose(world, { ...kidBankOpts, riderOccupants: 'kids' });
+    assert.deepEqual(kids.onThisDay.dayBankUnitIds, [], 'hard bank refused under Kids+Family');
+  }
+  // Controls: the same seat takes a clean bank telling under
+  // Standard, Family, and Kids+Family alike.
+  for (const [label, opts, input] of [
+    ['standard', kidBankOpts, { audience: 'standard' }],
+    ['family', kidBankOpts, {}],
+    ['kids+family', { ...kidBankOpts, riderOccupants: 'kids' }, {}],
+  ]) {
+    const plan = kidCompose(kidBankWorld(), opts, input);
+    assert.deepEqual(plan.onThisDay.dayBankUnitIds, ['banked|landmark_origin'],
+      `clean bank still seats (${label})`);
+  }
+});
+
+check('kid fence, day bank: gray bank tellings de-preferred behind clean ones wherever the fence engages', () => {
+  const bank = (name, extra = {}) =>
+    unit(`${name}|landmark_origin`, 32.8, {
+      placeName: name, lng: -117.02, anniversary: ANNIV, dayBank: ANNIV, ...extra,
+    });
+  const world = [
+    ...kidSparse(),
+    bank('graybank', { tone: 'somber' }),
+    bank('graybank two', { tone: 'somber' }),
+    bank('cleanbank'),
+  ];
+  const fam = kidCompose(world, kidBankOpts);
+  assert.deepEqual(fam.onThisDay.dayBankUnitIds, ['cleanbank|landmark_origin', 'graybank|landmark_origin'],
+    'family: the clean bank telling jumps both grays into the capped seat');
+  const override = kidCompose(world, { ...kidBankOpts, riderOccupants: 'kids' }, { audience: 'standard' });
+  assert.deepEqual(override.onThisDay.dayBankUnitIds, ['cleanbank|landmark_origin', 'graybank|landmark_origin'],
+    'kids occupants + Standard override: gray is still de-preferred on the bank lane');
+  const std = kidCompose(world, kidBankOpts, { audience: 'standard' });
+  assert.deepEqual(std.onThisDay.dayBankUnitIds, ['graybank|landmark_origin', 'graybank two|landmark_origin'],
+    'standard without kids: bank order stands as authored');
+});
+
+check('kid fence, hosted filler: hard and memorial fillers refused wherever the fence engages; clean filler still spackles', () => {
+  const host = (name, extra = {}) =>
+    unit(`${name}|filler_hosted`, 32.8, { angle: 'filler_hosted', placeName: name, durationSec: 30, ...extra });
+  // 3 stories × 120 s = 360 against a 400 budget: the 40 s
+  // remainder is hosted-filler spackle ground.
+  const run = (fillers, opts = {}, input = {}) =>
+    kidCompose(kidSparse(), { budgetSecOverride: 400, driveSec: 1500, fillerUnits: fillers, ...opts }, input);
+  const seatedHost = plan => plan.items.find(i => i.unit?.angle === 'filler_hosted')?.id ?? null;
+  assert.equal(seatedHost(run([host('host')], {}, { audience: 'standard' })), 'host|filler_hosted',
+    'control: clean hosted filler spackles under Standard');
+  assert.equal(seatedHost(run([host('host')])), 'host|filler_hosted',
+    'clean hosted filler still spackles under Family');
+  assert.equal(seatedHost(run([host('host')], { riderOccupants: 'kids' }, { audience: 'standard' })), 'host|filler_hosted',
+    'kids occupants + Standard override: a CLEAN filler may still spackle — the fence is not a stand-down');
+  for (const bad of [{ tone: 'spooky' }, { protectedRegister: true }, { memorial: true }]) {
+    assert.equal(seatedHost(run([host('host', bad)])), null,
+      `hard/memorial filler refused under Family (${JSON.stringify(bad)})`);
+    assert.equal(seatedHost(run([host('host', bad)], { riderOccupants: 'kids' }, { audience: 'standard' })), null,
+      `hard/memorial filler refused for kids occupants under a Standard override (${JSON.stringify(bad)})`);
+  }
+  assert.equal(seatedHost(run([host('host', { memorial: true })], {}, { audience: 'standard' })), 'host|filler_hosted',
+    'control: the memorial filler seats under plain Standard — the refusal is the fence');
+});
+
+check('kid fence, hosted filler: gray de-preferred behind clean; heard fillers excluded', () => {
+  const host = (name, extra = {}) =>
+    unit(`${name}|filler_hosted`, 32.8, { angle: 'filler_hosted', placeName: name, durationSec: 30, ...extra });
+  const run = (fillers, opts = {}, input = {}) =>
+    kidCompose(kidSparse(), { budgetSecOverride: 400, driveSec: 1500, fillerUnits: fillers, ...opts }, input);
+  const seatedHost = plan => plan.items.find(i => i.unit?.angle === 'filler_hosted')?.id ?? null;
+  const pair = () => [host('grayhost', { tone: 'somber' }), host('cleanhost')];
+  assert.equal(seatedHost(run(pair())), 'cleanhost|filler_hosted',
+    'family: the clean filler jumps the gray one listed first');
+  assert.equal(seatedHost(run(pair(), { riderOccupants: 'kids' }, { audience: 'standard' })), 'cleanhost|filler_hosted',
+    'kids occupants + Standard override: gray filler still de-preferred');
+  assert.equal(seatedHost(run(pair(), {}, { audience: 'standard' })), 'grayhost|filler_hosted',
+    'standard without kids: filler order stands as authored');
+  assert.equal(seatedHost(run([host('host')], { heardKeys: new Set(['host|filler_hosted']) }, { audience: 'standard' })), null,
+    'a heard hosted filler never spackles again');
+  assert.equal(
+    seatedHost(run([host('grayhost', { tone: 'somber' }), host('cleanhost')],
+      { heardKeys: new Set(['cleanhost|filler_hosted']) })),
+    'grayhost|filler_hosted',
+    'de-preference is not exclusion: gray spackles when the clean filler is heard');
+});
+
+check('kid pool precedence: hosted filler stands down entirely under Kids+Family', () => {
+  const host = unit('host|filler_hosted', 32.8, { angle: 'filler_hosted', placeName: 'host', durationSec: 30 });
+  const run = (opts = {}, input = {}) =>
+    kidCompose(kidSparse(), { budgetSecOverride: 400, driveSec: 1500, fillerUnits: [host], ...opts }, input);
+  const seated = plan => plan.items.some(i => i.id === 'host|filler_hosted');
+  assert.ok(seated(run()), 'control: the clean filler spackles under Family without kids');
+  assert.ok(!seated(run({ riderOccupants: 'kids' })),
+    'Kids+Family: even a clean hosted filler stands down — the kid pool owns the silence');
+});
+
+check('kid pool: seats only under Kids occupants + Family rating', () => {
+  const pool = () => [
+    kidPoolUnit('spot freeway', 'kids_spot_freeway'),
+    kidPoolUnit('riddle one', 'kids_riddle'),
+    kidPoolUnit('wonder one', 'kids_wonder'),
+  ];
+  const opts = { kidUnits: pool(), kidContexts: ['freeway'], budgetSecOverride: 3600, driveSec: 3600 };
+  const kids = kidCompose(kidSparse(), { ...opts, riderOccupants: 'kids' });
+  assert.ok(kidPoolIds(kids).length > 0, 'Kids+Family seats kid-pool pieces');
+  assert.ok(kids.items.some(i => i.kidPool), 'seated pieces carry the kidPool stamp');
+  for (const [label, o, input] of [
+    ['family without occupants', opts, {}],
+    ['solo + family', { ...opts, riderOccupants: 'solo' }, {}],
+    ['family occupants (not kids) + family', { ...opts, riderOccupants: 'family' }, {}],
+    ['kids + Standard override', { ...opts, riderOccupants: 'kids' }, { audience: 'standard' }],
+    ['kids + unfiltered', { ...opts, riderOccupants: 'kids' }, { audience: 'unfiltered' }],
+  ]) {
+    const plan = kidCompose(kidSparse(), o, input);
+    assert.deepEqual(kidPoolIds(plan), [], `no kid pool: ${label}`);
+    assert.ok(!plan.items.some(i => i.kidPool), `no kid-stamped items: ${label}`);
+  }
+});
+
+check('kid pool: spot/counting games seat only on a matching road context; riddle/wonder are context-free', () => {
+  const pool = () => [
+    kidPoolUnit('spot freeway', 'kids_spot_freeway'),
+    kidPoolUnit('spot coast', 'kids_spot_coast'),
+    kidPoolUnit('count city', 'kids_counting_city'),
+    kidPoolUnit('count res', 'kids_counting_residential'),
+    kidPoolUnit('riddle one', 'kids_riddle'),
+  ];
+  const expected = {
+    freeway: 'spot freeway|kids_spot_freeway',
+    coast: 'spot coast|kids_spot_coast',
+    city: 'count city|kids_counting_city',
+    residential: 'count res|kids_counting_residential',
+  };
+  for (const [ctx, gameId] of Object.entries(expected)) {
+    const plan = kidCompose(kidSparse(), {
+      riderOccupants: 'kids', kidUnits: pool(), kidContexts: [ctx],
+      budgetSecOverride: 3600, driveSec: 3600,
+    });
+    const ids = kidPoolIds(plan);
+    assert.ok(ids.includes(gameId), `${ctx}: the matching game seats (${ids})`);
+    assert.ok(ids.includes('riddle one|kids_riddle'), `${ctx}: the context-free riddle seats`);
+    for (const other of Object.values(expected)) {
+      if (other !== gameId) assert.ok(!ids.includes(other), `${ctx}: mismatched game ${other} refused`);
+    }
+  }
+});
+
+check('kid pool caps: total, per-kind, and game caps bind by drive length', () => {
+  const pool = [];
+  for (let i = 0; i < 6; i++) {
+    pool.push(kidPoolUnit(`spot${i}`, 'kids_spot_freeway'));
+    pool.push(kidPoolUnit(`count${i}`, 'kids_counting_freeway'));
+    pool.push(kidPoolUnit(`riddle${i}`, 'kids_riddle'));
+    pool.push(kidPoolUnit(`wonder${i}`, 'kids_wonder'));
+    pool.push(kidPoolUnit(`calm${i}`, 'kids_calm'));
+  }
+  const sixStories = () =>
+    Array.from({ length: 6 }, (_, i) => unit(`s${i}|landmark_origin`, 32.71 + i * 0.03, { placeName: `s${i}` }));
+  // totalCap = min(6, floor(budget/900) + (budget>=1200 ? 1 : 0))
+  for (const [budget, totalCap] of [[1800, 3], [3600, 5], [7200, 6]]) {
+    const plan = kidCompose(sixStories(), {
+      riderOccupants: 'kids', kidUnits: pool, kidContexts: ['freeway'],
+      budgetSecOverride: budget, driveSec: budget,
+    });
+    const kinds = plan.items.filter(i => i.kidPool && i.kidKind !== 'reaction').map(i => i.kidKind);
+    assert.equal(kinds.length, totalCap, `${budget}s drive seats exactly the total cap (${kinds})`);
+    assert.equal(kidPoolIds(plan).length, totalCap, 'kidPoolUnitIds accounts for every seat');
+    const byKind = k => kinds.filter(x => x === k).length;
+    assert.ok(byKind('riddle') <= 2, `riddles capped at 2 (got ${byKind('riddle')})`);
+    assert.ok(byKind('wonder') <= 2, `wonder capped at 2 (got ${byKind('wonder')})`);
+    assert.ok(byKind('calm') <= 1, `calm capped at 1 (got ${byKind('calm')})`);
+    assert.ok(byKind('spot') + byKind('counting') <= Math.ceil(budget / 900),
+      `games capped at one per ~15 min (got ${byKind('spot') + byKind('counting')} on ${budget}s)`);
+  }
+  const short = kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidContexts: ['freeway'], budgetSecOverride: 900, driveSec: 900,
+    kidUnits: [kidPoolUnit('spot freeway', 'kids_spot_freeway'), kidPoolUnit('riddle one', 'kids_riddle'), kidPoolUnit('wonder one', 'kids_wonder')],
+  });
+  assert.equal(kidPoolIds(short).length, 1, 'a 15-minute drive seats a single kid piece');
+});
+
+check('kid pool calm: late-drive only, and only on a parent-length drive', () => {
+  const lateWorld = () => [32.71, 32.8, 32.85, 32.88].map((lat, i) =>
+    unit(`s${i}|landmark_origin`, lat, { placeName: `s${i}` }));
+  const calmPool = () => [kidPoolUnit('calm one', 'kids_calm')];
+  const long = kidCompose(lateWorld(), {
+    riderOccupants: 'kids', kidUnits: calmPool(), kidContexts: ['freeway'],
+    budgetSecOverride: 1800, driveSec: 1800,
+  });
+  assert.deepEqual(kidPoolIds(long), ['calm one|kids_calm'], 'calm seats on a 30-minute drive with a late gap');
+  const calmItem = long.items.find(i => i.id === 'calm one|kids_calm');
+  assert.equal(calmItem.kidKind, 'calm');
+  assert.ok(calmItem.anchorProgress >= 0.55, `calm anchors late (got ${calmItem.anchorProgress})`);
+  assert.ok(long.items.indexOf(calmItem) < long.items.findIndex(i => i.id === long.climaxUnitId),
+    'calm never rides after the climax');
+  const short = kidCompose(lateWorld(), {
+    riderOccupants: 'kids', kidUnits: calmPool(), kidContexts: ['freeway'],
+    budgetSecOverride: 1500, driveSec: 1500,
+  });
+  assert.deepEqual(kidPoolIds(short), [], 'under 30 minutes the calm cap is zero');
+  const shortControl = kidCompose(lateWorld(), {
+    riderOccupants: 'kids', kidUnits: [kidPoolUnit('spot freeway', 'kids_spot_freeway')],
+    kidContexts: ['freeway'], budgetSecOverride: 1500, driveSec: 1500,
+  });
+  assert.deepEqual(kidPoolIds(shortControl), ['spot freeway|kids_spot_freeway'],
+    'control: the same short drive seats a game — the refusal is calm-specific');
+  const early = kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidUnits: calmPool(), kidContexts: ['freeway'],
+    budgetSecOverride: 3600, driveSec: 3600,
+  });
+  assert.deepEqual(kidPoolIds(early), [],
+    'no late non-climax gap, no calm — it never seats early or into the climax shoulder');
+});
+
+check('kid pool cooldowns: recent games and dead riddle/wonder excluded, scoped by kind', () => {
+  const pool = () => [
+    kidPoolUnit('spot freeway', 'kids_spot_freeway'),
+    kidPoolUnit('riddle one', 'kids_riddle'),
+    kidPoolUnit('wonder one', 'kids_wonder'),
+  ];
+  const run = (opts = {}) => kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidUnits: pool(), kidContexts: ['freeway'],
+    budgetSecOverride: 3600, driveSec: 3600, ...opts,
+  });
+  assert.deepEqual(kidPoolIds(run()).sort(),
+    ['riddle one|kids_riddle', 'spot freeway|kids_spot_freeway', 'wonder one|kids_wonder'],
+    'control: the whole pool seats fresh');
+  assert.ok(!kidPoolIds(run({ kidRecentIds: new Set(['spot freeway|kids_spot_freeway']) }))
+    .includes('spot freeway|kids_spot_freeway'), 'a recently-heard game is excluded');
+  const dead = kidPoolIds(run({ kidDeadIds: new Set(['riddle one|kids_riddle', 'wonder one|kids_wonder']) }));
+  assert.deepEqual(dead, ['spot freeway|kids_spot_freeway'],
+    'dead riddle and wonder are excluded — repeat kills them');
+  assert.ok(!kidPoolIds(run({ heardKeys: new Set(['riddle one|kids_riddle']) }))
+    .includes('riddle one|kids_riddle'), 'a heard riddle is excluded even without the dead set');
+  assert.ok(kidPoolIds(run({ kidRecentIds: new Set(['riddle one|kids_riddle']) }))
+    .includes('riddle one|kids_riddle'), 'the short cooldown scopes to games, not riddles');
+  assert.ok(kidPoolIds(run({ kidDeadIds: new Set(['spot freeway|kids_spot_freeway']) }))
+    .includes('spot freeway|kids_spot_freeway'), 'the long decay scopes to riddle/wonder, not games');
+});
+
+check('kid pool seat shape: windowless filler, no pair bridge, no coverage, no preview promise', () => {
+  const plan = kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidContexts: ['freeway'], budgetSecOverride: 3600, driveSec: 3600,
+    kidUnits: [kidPoolUnit('spot freeway', 'kids_spot_freeway'), kidPoolUnit('riddle one', 'kids_riddle')],
+  });
+  const kidItems = plan.items.filter(i => i.kidPool);
+  assert.equal(kidItems.length, 2, 'fixture seats both pieces');
+  const storyIdx = plan.items.map((it, i) => (it.kind === 'story' ? i : -1)).filter(i => i >= 0);
+  for (const item of kidItems) {
+    assert.equal(item.kind, 'filler', 'kid pieces serve in the filler class');
+    assert.ok(item.kidKind, 'kidKind stamps the seat');
+    assert.equal(item.releaseProgress, undefined, 'no release window — sequence-released');
+    assert.equal(item.expireProgress, undefined, 'no expire window');
+    assert.ok(plan.items.indexOf(item) > storyIdx[0], 'never before the first story');
+    assert.ok(plan.items.indexOf(item) < storyIdx[storyIdx.length - 1], 'never after the arrival story');
+  }
+  for (const bridge of plan.items.filter(i => i.kind === 'bridge')) {
+    assert.ok(!kidPoolIds(plan).includes(bridge.prevUnitId), 'no bridge leads out of a kid piece');
+    assert.ok(!kidPoolIds(plan).includes(bridge.nextUnitId), 'no bridge leads into a kid piece');
+    assert.ok(!bridge.text.includes('spot freeway') && !bridge.text.includes('riddle one'),
+      'bridge copy never names a kid piece');
+  }
+  const without = { ...plan, items: plan.items.filter(i => !i.kidPool) };
+  assert.equal(rm.geoCoverageFraction(plan), rm.geoCoverageFraction(without),
+    'kid pieces never close a coverage gap');
+  const preview = plan.items.find(i => i.kind === 'preview');
+  assert.ok(preview.text.includes('3 treasure stops'), 'the preview counts stories, not kid pieces');
+  assert.ok(!preview.text.includes('spot freeway') && !preview.text.includes('riddle one'),
+    'the preview never promises a kid piece');
+});
+
+check('kid pool precedence: kid pieces claim the leftover before the day bank', () => {
+  const world = () => kidBankWorld();
+  const kidOpts = {
+    riderOccupants: 'kids', kidContexts: ['freeway'], driveSec: 3600,
+    kidUnits: [kidPoolUnit('spot freeway', 'kids_spot_freeway')],
+  };
+  // Stories 360 + kid 45 = 405; the 120 s bank telling fits a
+  // 500 budget alone (480) but not behind the kid piece (525).
+  const tight = kidCompose(world(), { ...kidOpts, budgetSecOverride: 500 });
+  assert.deepEqual(kidPoolIds(tight), ['spot freeway|kids_spot_freeway'], 'the kid piece seats first');
+  assert.deepEqual(tight.onThisDay.dayBankUnitIds, [], 'the bank yields the leftover to the kid pool');
+  const noKid = kidCompose(world(), { riderOccupants: 'kids', driveSec: 3600, budgetSecOverride: 500 });
+  assert.deepEqual(noKid.onThisDay.dayBankUnitIds, ['banked|landmark_origin'],
+    'control: without the kid pool the same leftover seats the bank');
+  const roomy = kidCompose(world(), { ...kidOpts, budgetSecOverride: 600 });
+  assert.deepEqual(kidPoolIds(roomy), ['spot freeway|kids_spot_freeway']);
+  assert.deepEqual(roomy.onThisDay.dayBankUnitIds, ['banked|landmark_origin'],
+    'with room for both, precedence blocks neither');
+});
+
+check('kid tissue preview: adventure register, subject named, adult gist never quoted', () => {
+  const gistText = 'The old mill burned down in 1911 and the whole town still talks about it. Then more follows.';
+  const mid = unit('midplace|landmark_origin', 32.8, { placeName: 'midplace', storyText: gistText });
+  const closing = unit('closing|landmark_origin', 32.88, { placeName: 'closing' });
+  const base = {
+    thread: { topic: 'History' }, destinationName: 'Dest', storyCount: 4,
+    closing, climax: null, mid, previouslyHeardSubject: null, priorDrive: null, audience: 'family',
+  };
+  const kidCtx = rm.buildPreviewContext({ ...base, kidsInCar: true });
+  assert.equal(kidCtx.kidsInCar, true);
+  assert.equal(kidCtx.midSubject, 'midplace', 'the mid subject is still named');
+  assert.equal(kidCtx.midGist, undefined, 'no adult gist rides the kid preview — even from a clean story');
+  const kidText = rn.previewTextFor(kidCtx);
+  assert.ok(kidText.includes('Back seat') && kidText.includes('treasure stops'), `kid register: ${kidText}`);
+  assert.ok(!kidText.includes('burned down'), 'the gist sentence never sounds');
+  const famCtx = rm.buildPreviewContext(base);
+  assert.ok(famCtx.midGist?.includes('burned down'), 'control: Family without kids quotes a clean gist');
+  assert.ok(!rn.previewTextFor(famCtx).includes('Back seat'), 'control: no back-seat register without kids');
+  // Compose level: the preview item speaks kid, but the stored
+  // context stays preset-blind (occupants never ride the plan).
+  const plan = kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidUnits: [], budgetSecOverride: 3600, driveSec: 3600,
+  });
+  const preview = plan.items.find(i => i.kind === 'preview');
+  assert.ok(preview.text.includes('Back seat') && preview.text.includes('treasure'),
+    `composed preview is kid-register: ${preview.text}`);
+  assert.equal(plan.previewContext?.kidsInCar, undefined,
+    'the stored preview context carries no occupants mark');
+  const override = kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidUnits: [], budgetSecOverride: 3600, driveSec: 3600,
+  }, { audience: 'standard' });
+  assert.ok(!override.items.find(i => i.kind === 'preview').text.includes('Back seat'),
+    'kids + Standard override previews as the adult telling');
+});
+
+check('kid tissue bridges: short kid-POV handoffs, no gist, promise discipline stands', () => {
+  const gistText = 'The old mill burned down in 1911 and the whole town still talks about it. Then more follows.';
+  const prev = unit('midplace|landmark_origin', 32.8, { placeName: 'midplace', storyText: gistText });
+  const next = unit('closing|landmark_origin', 32.88, { placeName: 'closing', storyText: gistText });
+  const ctxFor = (extra = {}) => rm.buildBridgeContext({
+    earlier: [], prev, next, thread: null, isClimaxBridge: false,
+    climaxLast: false, promiseMade: false, audience: 'family', kidsInCar: true, ...extra,
+  });
+  const kidText = rn.bridgeTextFor(prev, next, { context: ctxFor(), episode: rn.newBridgeEpisodeState() });
+  assert.ok(kidText.includes('Back seat') || kidText.includes('explorers'), `kid register: ${kidText}`);
+  assert.ok(kidText.includes('closing'), 'the next subject is named');
+  assert.ok(!kidText.includes('burned down'), 'no adult gist in the kid bridge');
+  const payoff = rn.bridgeTextFor(prev, next, {
+    context: ctxFor({ isClimaxBridge: true, climaxLast: true, promiseMade: true }),
+    episode: rn.newBridgeEpisodeState(),
+  });
+  assert.ok(payoff.includes('big treasure') && payoff.includes('closing'), `payoff bridge: ${payoff}`);
+  const uncommitted = rn.bridgeTextFor(prev, next, {
+    context: ctxFor({ nextUncommitted: true }), episode: rn.newBridgeEpisodeState(),
+  });
+  assert.ok(!uncommitted.includes('closing'),
+    `an uncommitted next is never named, kid register or not: ${uncommitted}`);
+  const optsOnly = rn.bridgeTextFor(prev, next, { kidsInCar: true, episode: rn.newBridgeEpisodeState() });
+  assert.ok(optsOnly.includes('Back seat'), 'the opts seam (portal hops) speaks kid too');
+  const adult = rn.bridgeTextFor(prev, next, { episode: rn.newBridgeEpisodeState() });
+  assert.ok(!adult.includes('Back seat') && !adult.includes('treasure'), `control: adult bridge unchanged: ${adult}`);
+  // Compose level: every bridge in a Kids+Family plan is kid-register.
+  const plan = kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidUnits: [], budgetSecOverride: 3600, driveSec: 3600,
+  });
+  const bridges = plan.items.filter(i => i.kind === 'bridge');
+  assert.ok(bridges.length > 0, 'fixture composes bridges');
+  for (const b of bridges) {
+    assert.ok(b.text.includes('Back seat') || b.text.includes('explorers') || b.text.includes('treasure'),
+      `composed bridge is kid-register: ${b.text}`);
+  }
+});
+
+check('kid reactions: kid bank text floor, pre-rendered clips when supplied, adult bank under override', () => {
+  assert.equal(rn.KID_REACTION_BANK.length, 12, 'twelve kid reaction lines');
+  for (const line of rn.KID_REACTION_BANK) {
+    assert.ok(!/\b(prize|points|streak|winner|tap)\b/i.test(line),
+      `no prizes/points/streaks/driver asks in the kid bank: ${line}`);
+  }
+  const fiveStories = () =>
+    Array.from({ length: 5 }, (_, i) => unit(`s${i}|landmark_origin`, 32.71 + i * 0.03, { placeName: `s${i}` }));
+  const opts = { budgetSecOverride: 3600, driveSec: 3600 };
+  const kid = kidCompose(fiveStories(), { ...opts, riderOccupants: 'kids', kidUnits: [] });
+  const kidReactions = kid.items.filter(i => i.kind === 'reaction');
+  assert.ok(kidReactions.length > 0, 'fixture composes a reaction slot');
+  for (const r of kidReactions) {
+    assert.ok(rn.KID_REACTION_BANK.includes(r.text), `kid bank text verbatim: ${r.text}`);
+    assert.ok(!rn.REACTION_BANK.includes(r.text), 'never the adult bank under Kids+Family');
+  }
+  const clip = kidPoolUnit('kid cheer', 'kids_reaction', { durationSec: 6, storyText: 'Yay, explorers!' });
+  const clipped = kidCompose(fiveStories(), {
+    ...opts, riderOccupants: 'kids', kidUnits: [], kidReactionUnits: [clip],
+  });
+  const clipReaction = clipped.items.find(i => i.kind === 'reaction');
+  assert.equal(clipReaction.unit?.id, 'kid cheer|kids_reaction', 'the pre-rendered clip seats');
+  assert.equal(clipReaction.kidPool, true);
+  assert.equal(clipReaction.kidKind, 'reaction');
+  assert.equal(clipReaction.durationSec, 6, 'the clip carries its own duration');
+  const override = kidCompose(fiveStories(), { ...opts, riderOccupants: 'kids' }, { audience: 'standard' });
+  const adultReactions = override.items.filter(i => i.kind === 'reaction');
+  assert.ok(adultReactions.length > 0, 'control fixture composes a reaction slot');
+  for (const r of adultReactions) {
+    assert.ok(rn.REACTION_BANK.includes(r.text), 'kids + Standard override reacts from the adult bank');
+  }
+});
+
+check('kid wrap-up: back-seat arrival payoff, no climax recap claim', () => {
+  const plan = kidCompose(kidSparse(), {
+    riderOccupants: 'kids', kidUnits: [], budgetSecOverride: 3600, driveSec: 3600,
+  });
+  const kidCtx = rm.buildWrapUpContext(plan, { kidsInCar: true });
+  assert.equal(kidCtx.kidsInCar, true, 'the wrap-up context carries the kid mark when asked');
+  const kidText = rn.wrapUpTextFor(kidCtx);
+  assert.ok(kidText.includes('Back seat, we made it'), `kid wrap-up: ${kidText}`);
+  assert.ok(kidText.includes('explorers'), 'spoken to the back seat');
+  assert.ok(kidText.includes('Dest'), 'arrival is the payoff');
+  const plainCtx = rm.buildWrapUpContext(plan);
+  assert.equal(plainCtx.kidsInCar, undefined, 'no kid mark by default');
+  const adultText = rn.wrapUpTextFor({ ...kidCtx, kidsInCar: undefined });
+  assert.ok(!adultText.includes('Back seat'), `control: adult wrap-up unchanged: ${adultText}`);
+});
+
+check('generated kid: marker readers and rank — first under Kids, de-preferred everywhere else', () => {
+  assert.equal(rm.GAP_KID_MARKER, '-route-gap-kid-v1');
+  const kidPath = 'library/x/landmark_origin-ab12cd-route-gap-kid-v1.wav';
+  assert.equal(rm.generatedKidForAudioPath(kidPath), true);
+  assert.equal(rm.generatedKidForAudioPath('library/x/landmark_origin-ab12cd-route-gap-fam-v1.wav'), false);
+  assert.equal(rm.generatedKidForAudioPath('library/x/landmark_origin-ab12cd-route-gap-v1.wav'), false);
+  assert.equal(rm.generatedKidForAudioPath(null), false);
+  assert.equal(rm.generatedRatingForAudioPath(kidPath), 'family',
+    'a kid-form promotion reads family-rated to every other lane');
+  // Contested single slot: the kid-form unit wins only under Kids+Family.
+  const kidGen = unit('kidgen|landmark_origin', 32.751, { placeName: 'kidgen', generatedKid: true, generatedRating: 'family' });
+  const clean = unit('clean|landmark_origin', 32.754, { placeName: 'clean' });
+  const slot = (opts = {}, input = {}) => kidCompose([kidGen, clean],
+    { budgetSecOverride: 100, ...opts }, input).items.filter(i => i.kind === 'story').map(i => i.id);
+  assert.deepEqual(slot({ riderOccupants: 'kids' }), ['kidgen|landmark_origin'],
+    'Kids+Family: the kid-form telling ranks first');
+  assert.deepEqual(slot(), ['clean|landmark_origin'],
+    'Family without kids: the kid-form telling is de-preferred behind clean');
+  assert.deepEqual(slot({}, { audience: 'standard' }), ['clean|landmark_origin'],
+    'Standard: the kid-form telling is de-preferred');
+  assert.deepEqual(slot({ riderOccupants: 'kids' }, { audience: 'standard' }), ['clean|landmark_origin'],
+    'kids + Standard override: the adult telling wins the slot');
+  // The woven-member candidacy rank flips the same way.
+  const member = (name, extra = {}) =>
+    unit(`${name}|landmark_origin`, 32.6, {
+      placeName: name, lng: -117.02, topics: ['History'], wovenEligible: true, ...extra,
+    });
+  const cands = [member('cleanmember'), member('kidmember', { generatedKid: true })];
+  const order = (args = {}) => rm.wovenMemberCandidates(cands, {
+    topic: 'History', heardKeys: new Set(), climaxUnitId: null,
+    usedIds: new Set(), usedPlaces: new Set(), path: otdPath, destination: otdDest,
+    audience: 'family', ...args,
+  }).map(u => u.id);
+  assert.deepEqual(order({ kidsInCar: true }), ['kidmember|landmark_origin', 'cleanmember|landmark_origin'],
+    'member candidacy: kid-form first under Kids');
+  assert.deepEqual(order(), ['cleanmember|landmark_origin', 'kidmember|landmark_origin'],
+    'member candidacy: kid-form de-preferred without kids');
+});
+
+await checkAsync('generated kid gapfill: kid-form rules and 60–90s target under Kids; family form otherwise', async () => {
+  const drive = 2000;
+  const run = async kidsInCar => {
+    const plan = mkPlan([storyAtSec('s1|x', 200, 100, drive), storyAtSec('s2|x', 1800, 100, drive)]);
+    plan.driveSec = drive;
+    plan.budgetSec = drive;
+    plan.audience = 'family';
+    const prompts = [];
+    const ingested = [];
+    const filled = await gf.fillRouteGaps(
+      plan,
+      {
+        fetchedUnits: plan.items.map(i => i.unit), heardKeys: new Set(),
+        input: { ...noInput, audience: 'family' }, driveSec: drive, kidsInCar,
+      },
+      {
+        discoverSubjects: async points => [
+          { name: 'The Old Mill', lat: points[1].lat, lng: points[1].lng, types: ['museum'], rating: 4.6, userRatings: 1200, address: null, facts: [] },
+        ],
+        generateStory: async prompt => {
+          prompts.push(prompt);
+          return cannedStory(subjectFromPrompt(prompt));
+        },
+        synthesize: async () => new Blob(['fake-audio']),
+        ingest: async ({ unit: u }) => {
+          ingested.push(u);
+          return 'library/stub.wav';
+        },
+        onEvent: () => {},
+      },
+    );
+    return { filled, prompts, ingested };
+  };
+  const kid = await run(true);
+  assert.equal(kid.prompts.length, 1, 'one generation under Kids');
+  assert.ok(kid.prompts[0].includes('AUDIENCE: KIDS IN THE BACK SEAT'), 'the kid-form rules ride the gap prompt');
+  assert.ok(kid.prompts[0].includes('AUDIENCE: FAMILY'), 'kid form carries the Family safety rules beneath it');
+  assert.ok(kid.prompts[0].includes('about 90 seconds'), 'the kid target caps at 90 s');
+  assert.equal(kid.ingested.length, 1);
+  assert.equal(kid.ingested[0].generatedKid, true, 'promotion receives the kid-form stamp');
+  assert.equal(kid.ingested[0].generatedRating, 'family', 'and the family rating');
+  const kidGen = kid.filled.items.find(i => i.unit?.generatedKid);
+  assert.ok(kidGen, 'the generated kid-form unit is in the filled plan');
+  const fam = await run(false);
+  assert.equal(fam.prompts.length, 1, 'one generation under Family without kids');
+  assert.ok(fam.prompts[0].includes('AUDIENCE: FAMILY'), 'the Family rules ride the prompt');
+  assert.ok(!fam.prompts[0].includes('KIDS IN THE BACK SEAT'), 'no kid form without kids');
+  assert.ok(fam.prompts[0].includes('about 150 seconds'), 'the family target keeps its 150 s cap');
+  assert.equal(fam.ingested[0].generatedKid, undefined, 'no kid stamp without kids');
+});
+
+check('kid stop filter: kid-plausible categories pass; alcohol, untyped, and adult categories refused', () => {
+  const ok = (name, types) => ce.kidStopCandidateOk({ name, types });
+  for (const [name, types] of [
+    ['Sunset Park', ['park']],
+    ['Riverside Playground', ['playground']],
+    ['Scoops', ['ice_cream_shop']],
+    ['City Museum', ['museum', 'tourist_attraction']],
+    ['The Aquarium', ['aquarium']],
+    ['Beach Access', ['beach']],
+    ['Corner Cafe', ['cafe']],
+    ['Family Diner', ['restaurant']],
+    ['Public Library', ['library']],
+  ]) {
+    assert.equal(ok(name, types), true, `${name} (${types}) is a kid-plausible stop`);
+  }
+  for (const [name, types] of [
+    ['The Saloon', ['bar']],
+    ['Vineyard Tasting', ['winery']],
+    ['Corner Liquor', ['liquor_store']],
+    ['The Tavern', ['restaurant']],
+    ['Wine Bar Cafe', ['cafe']],
+    ['Cocktail Lounge', ['restaurant']],
+    ['Mystery Stop', []],
+    ['Downtown Office', ['office']],
+    ['Auto Repair', ['car_repair']],
+  ]) {
+    assert.equal(ok(name, types), false, `${name} (${types}) is refused for kids`);
+  }
 });
 
 console.log(`\nroute-mode harness: ${passed} passed, ${failed} failed`);

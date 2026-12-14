@@ -60,6 +60,7 @@ import {
   bridgeEpisodeStateFromTexts,
   BRIDGE_CONNECTIVE_LINES,
   REACTION_BANK,
+  KID_REACTION_BANK,
   type BridgeContext,
   type BridgeEpisodeState,
   type NarrationVoice,
@@ -79,6 +80,7 @@ export {
   bridgeEpisodeStateFromTexts,
   BRIDGE_CONNECTIVE_LINES,
   REACTION_BANK,
+  KID_REACTION_BANK,
   type BridgeContext,
   type BridgeEpisodeState,
   type PreviewContext,
@@ -705,7 +707,62 @@ export const NON_STORY_ANGLES = new Set([
   'neighborhood_intro_entry',
   'filler',
   'filler_hosted',
+  'kids_spot_freeway',
+  'kids_spot_coast',
+  'kids_spot_city',
+  'kids_spot_residential',
+  'kids_counting_freeway',
+  'kids_counting_coast',
+  'kids_counting_city',
+  'kids_counting_residential',
+  'kids_riddle',
+  'kids_wonder',
+  'kids_calm',
+  'kids_reaction',
 ]);
+
+/**
+ * Non-location kid pool (Dec 14, 2026): angle-per-kind so heard
+ * rules stay clean. Spot-its and counting games carry their
+ * road context in the angle; riddles/wonder/calm/reaction are
+ * context-free. These rows are synthetic-place shelf units and
+ * must never leak into place tiling, freeform, lookup, or the
+ * county index lanes — every such lane excludes them by angle.
+ */
+export type KidContext = 'freeway' | 'coast' | 'city' | 'residential';
+export type KidPoolKind = 'spot' | 'counting' | 'riddle' | 'wonder' | 'calm' | 'reaction';
+export const KID_POOL_ANGLES = new Set([
+  'kids_spot_freeway',
+  'kids_spot_coast',
+  'kids_spot_city',
+  'kids_spot_residential',
+  'kids_counting_freeway',
+  'kids_counting_coast',
+  'kids_counting_city',
+  'kids_counting_residential',
+  'kids_riddle',
+  'kids_wonder',
+  'kids_calm',
+  'kids_reaction',
+]);
+export function isKidPoolAngle(angle: string): boolean {
+  return KID_POOL_ANGLES.has(angle);
+}
+export function kidPoolKindOf(angle: string): KidPoolKind | null {
+  if (angle.startsWith('kids_spot_')) return 'spot';
+  if (angle.startsWith('kids_counting_')) return 'counting';
+  if (angle === 'kids_riddle') return 'riddle';
+  if (angle === 'kids_wonder') return 'wonder';
+  if (angle === 'kids_calm') return 'calm';
+  if (angle === 'kids_reaction') return 'reaction';
+  return null;
+}
+export function kidContextOf(angle: string): KidContext | null {
+  const suffix = angle.split('_').pop();
+  return suffix === 'freeway' || suffix === 'coast' || suffix === 'city' || suffix === 'residential'
+    ? suffix
+    : null;
+}
 
 export interface LibraryUnit {
   /** place_key + '|' + angle — the composer's heard key. */
@@ -802,6 +859,8 @@ export interface LibraryUnit {
    * never generated.
    */
   generatedRating?: RouteAudience | null;
+  /** Kid-form generated gap story (◆5 marker in audio key): ranks first under Kids, de-preferred elsewhere. */
+  generatedKid?: boolean;
 }
 
 // ------------------------------------------------------------ audience coloring: the family classes
@@ -918,6 +977,11 @@ export function memorialClassFor(u: LibraryUnit): boolean {
 export const GAP_FAMILY_MARKER = '-route-gap-fam-v1';
 /** The audio-key marker every other generated gap story carries (pre-feature rows included). */
 export const GAP_STANDARD_MARKER = '-route-gap-v1';
+/** Kid-form generated gap story marker (Dec 14, 2026, ◆5). */
+export const GAP_KID_MARKER = '-route-gap-kid-v1';
+export function generatedKidForAudioPath(audioPath: string | null): boolean {
+  return !!audioPath && audioPath.includes(GAP_KID_MARKER);
+}
 
 /**
  * The generated-rating stamp a shelf row carries, read off
@@ -931,6 +995,7 @@ export const GAP_STANDARD_MARKER = '-route-gap-v1';
  */
 export function generatedRatingForAudioPath(audioPath: string | null): RouteAudience | null {
   if (!audioPath) return null;
+  if (audioPath.includes(GAP_KID_MARKER)) return 'family';
   if (audioPath.includes(GAP_FAMILY_MARKER)) return 'family';
   if (audioPath.includes(GAP_STANDARD_MARKER)) return 'standard';
   return null;
@@ -1341,7 +1406,7 @@ export interface FetchIndexEntry {
   lng: number;
 }
 
-const FETCH_EXCLUDED_ANGLES = new Set(['neighborhood_intro_greet', 'filler', 'filler_hosted']);
+const FETCH_EXCLUDED_ANGLES = new Set(['neighborhood_intro_greet', 'filler', 'filler_hosted', ...KID_POOL_ANGLES]);
 
 /**
  * The departure fetch ORDER (composer v2 fairness; the
@@ -1945,6 +2010,9 @@ export interface PlanItem {
    * policy is untouched).
    */
   onThisDay?: { year: number; label: string; named: boolean; role: 'story' | 'filler'; bank?: boolean };
+  /** Non-location kid-pool seat (Dec 14, 2026): windowless filler, heard-recorded, never coverage. */
+  kidPool?: boolean;
+  kidKind?: KidPoolKind;
   /**
    * The off-route portal climax (consolidation §4): a story
    * from anywhere in the county that won the climax slot
@@ -2253,6 +2321,8 @@ export interface RoutePlan {
    * silently, exactly as designed.
    */
   onThisDay: OnThisDayPlanRecord;
+  /** Kid-pool unit ids seated in this plan (Dec 14, 2026); absent/empty outside Kids+Family. */
+  kidPoolUnitIds?: string[];
   /**
    * The duo pass's episode state (v16.2 Slice 9): set ONLY by
    * applyDuoToPlan (duo.ts) when the duo actually spoke in
@@ -2593,6 +2663,10 @@ export function partitionRoutePools(
     CORRIDOR_SEGMENTS.find(s => s.displayName === u.placeName) ?? null;
   for (const u of units) {
     if (u.angle === 'neighborhood_intro_greet' || u.angle === 'filler' || u.angle === 'filler_hosted') continue;
+    // Kid pool units (kids_*) are non-location material: they
+    // seat only through the kid-pool seat below, never the
+    // geographic tiling — excluded here at any gate.
+    if (isKidPoolAngle(u.angle)) continue;
     // Kid tranche (Dec 14, 2026): the partition is the fence.
     // Gate closed (every non-Kids build, and Kids overridden
     // off Family), kid rows leave candidacy entirely — geo,
@@ -3347,15 +3421,29 @@ export interface ComposeOptions {
   /** Spoken rider acknowledgment for the preview (◆7), one line. */
   riderAck?: string | null;
   /**
-   * Rider preset occupants (Dec 14, 2026 — kid tranche):
-   * 'kids' composing under the Family audience opens the kid
-   * gate (kidAngles.kidGateOpen) — kid tellings seat, ranked
-   * first at their ground. Absent or any other occupants (and
+   * Rider preset occupants (Dec 14, 2026 — kid tranche +
+   * kid surfaces): 'kids' composing under the Family
+   * audience opens the kid gate (kidAngles.kidGateOpen) —
+   * kid tellings seat ranked first at their ground, kid
+   * tissue/pool engage. Absent or any other occupants (and
    * 'kids' overridden to Standard/Unfiltered) the gate is
    * closed and composition is exactly the pre-tranche
-   * composer's, kid rows on the shelf notwithstanding.
+   * composer's, kid rows on the shelf notwithstanding; the
+   * bank/hosted safety fence still engages for kids
+   * occupants under any audience. Occupants itself never
+   * rides the RoutePlan/server JSON (preset-blind ◆3).
    */
   riderOccupants?: RiderOccupants;
+  /** Non-location kid pool units (spot/counting/riddle/wonder/calm), fetched only under Kids. */
+  kidUnits?: LibraryUnit[];
+  /** Pre-rendered kid reaction clips; text bank is the floor when absent. */
+  kidReactionUnits?: LibraryUnit[];
+  /** Kid games heard inside the short cooldown (not twice one drive / not same next day). */
+  kidRecentIds?: ReadonlySet<string>;
+  /** Riddles/wonder heard inside their long decay — dead on repeat. */
+  kidDeadIds?: ReadonlySet<string>;
+  /** Road contexts present on this drive; derived from path/cast when absent. */
+  kidContexts?: readonly KidContext[];
   /**
    * Prior route drives (addendum 2), newest first, with each
    * record's owed subjects ALREADY filtered against the current
@@ -3616,6 +3704,15 @@ export function composeRoutePlan(
   // composer on the same inputs.
   const audience: RouteAudience = input.audience ?? 'standard';
   const family = audience === 'family';
+  // Kid surfaces (Dec 14, 2026): tissue/pool require Kids
+  // occupants under the Family rating. The safety fence for
+  // lanes that bypass partition (day bank, hosted filler)
+  // engages for Family OR kids occupants — a Standard override
+  // may choose adult stories, it may not seat a spooky bank
+  // telling in a car the preset says holds kids.
+  const kidsInCar = opts.riderOccupants === 'kids' && family;
+  const fenceFamily = family || opts.riderOccupants === 'kids';
+  const fenceRank = (u: LibraryUnit): number => (fenceFamily ? familyRankOf(u) : 0);
   const progressCache = new Map<string, number>();
   const prog = (u: LibraryUnit): number => {
     let p = progressCache.get(u.id);
@@ -3840,7 +3937,8 @@ export function composeRoutePlan(
   const steerTone = effectiveRouteTone(input);
   const toneRank = (u: LibraryUnit): number =>
     steerTone && (u.tone === steerTone || u.toneSecondary === steerTone) ? 0 : 1;
-  const familyRank = (u: LibraryUnit): number => (family ? familyRankOf(u) : 0);
+  const familyRank = (u: LibraryUnit): number =>
+    u.generatedKid ? (kidsInCar ? -1 : 2) : family ? familyRankOf(u) : 0;
   // Partner class (v16.2 Slice 1, Nov 16, 2026): a unit in an
   // ACTIVE partner's frozen, approved set wins its bucket when
   // this drive passes within the partner's serve radius of the
@@ -4467,6 +4565,10 @@ export function composeRoutePlan(
      * hosted filler it keeps company with.
      */
     dayBank?: boolean;
+    /** Non-location kid-pool seat: windowless, no pair bridge, never coverage/preview. */
+    kidPool?: boolean;
+    kidKind?: KidPoolKind;
+    kidAnchorProgress?: number;
     /**
      * Short-cut version swap (Nov 12, 2026): set when the
      * version pass below replaced this entry's unit with its
@@ -4590,9 +4692,15 @@ export function composeRoutePlan(
   // Hosted-filler spackle: a remainder under 60 s gets one filler
   // rather than a story that cannot fit — never dead air, never a
   // clipped story.
-  const fillers = (opts.fillerUnits ?? []).filter(
-    f => !opts.heardKeys.has(f.id) && !isKidAngle(f.angle),
-  );
+  const fillers = (opts.fillerUnits ?? [])
+    .filter(
+      f =>
+        !opts.heardKeys.has(f.id) &&
+        !isKidAngle(f.angle) &&
+        !kidsInCar &&
+        (!fenceFamily || (!familyHardExcluded(f) && !f.memorial)),
+    )
+    .sort((a, b) => fenceRank(a) - fenceRank(b));
   if (Number.isFinite(budgetSec) && fillers.length > 0 && total < budgetSec && budgetSec - total < 60) {
     const f = fillers[0];
     sequence.push({ unit: f });
@@ -4616,10 +4724,10 @@ export function composeRoutePlan(
       let t = seq.some(e => e.unit.angle !== 'filler_hosted') ? SERIAL_PREVIEW_EST_SEC : 0;
       let sinceReaction = 0;
       seq.forEach((e, i) => {
-        if (i > 0 && e.unit.angle !== 'filler_hosted' && seq[i - 1].unit.angle !== 'filler_hosted' && e.dayBank !== true && seq[i - 1].dayBank !== true) {
+        if (i > 0 && e.unit.angle !== 'filler_hosted' && seq[i - 1].unit.angle !== 'filler_hosted' && e.dayBank !== true && seq[i - 1].dayBank !== true && e.kidPool !== true && seq[i - 1].kidPool !== true) {
           t += SERIAL_BRIDGE_EST_SEC;
         }
-        const windowless = e.portal === true || e.portalClimax === true || e.dayBank === true || e.unit.angle === 'filler_hosted';
+        const windowless = e.portal === true || e.portalClimax === true || e.dayBank === true || e.kidPool === true || e.unit.angle === 'filler_hosted';
         if (!windowless) {
           const anchor =
             climaxUnitId !== null && e.unit.id === climaxUnitId && climaxSequenced && climaxAnchor !== null
@@ -4818,7 +4926,7 @@ export function composeRoutePlan(
   // one — with no chosen story standing in the sequence
   // (every seat removed downstream, the degenerate corner)
   // there is nothing to season, and the seat stays shut.
-  const composedStories = sequence.reduce((n, e) => n + (e.unit.angle !== 'filler_hosted' ? 1 : 0), 0);
+  const composedStories = sequence.reduce((n, e) => n + (e.unit.angle !== 'filler_hosted' && e.kidPool !== true ? 1 : 0), 0);
   // The span machinery both date seats share (hoisted
   // Dec 6, 2026 for the day-bank seat): each entry's
   // sounding span on the expected-time map (windowless
@@ -4831,11 +4939,13 @@ export function composeRoutePlan(
     const out: { start: number; end: number; entry: SeqEntry }[] = [];
     for (const e of seq) {
       const u = e.unit;
-      if (e.portal === true || e.portalClimax === true || e.dayBank === true || u.angle === 'filler_hosted') {
+      if (e.portal === true || e.portalClimax === true || e.dayBank === true || e.kidPool === true || u.angle === 'filler_hosted') {
         const anchor =
           e.portalClimax === true
             ? Math.min(0.98, Math.max(CLIMAX_ZONE_START, 1 - u.durationSec / driveDur))
-            : prog(u);
+            : e.kidPool === true && e.kidAnchorProgress !== undefined
+              ? e.kidAnchorProgress
+              : prog(u);
         const start = anchor * driveDur;
         out.push({ start, end: start + u.durationSec, entry: e });
       } else {
@@ -4930,6 +5040,180 @@ export function composeRoutePlan(
     }
   }
 
+
+  // Non-location kid pool seat (Dec 14, 2026): spot-its,
+  // counting games, riddles/jokes, wonder nuggets, and calm-
+  // down beats ride the plan's silent spans under Kids+Family.
+  // They outrank adult fill (hosted spackle stands down above;
+  // this seat runs before the day bank), but they never
+  // displace place content: strict leftover fit, serial-doom
+  // try-and-verify, member-room guard, no coverage credit, no
+  // preview promise, no pair bridge. Caps by kind: games at
+  // most one per ~15 minutes, riddles ≤2, wonder ≤2, calm ≤1
+  // and late-drive only on a parent-length drive. Never in
+  // the first two minutes, never after the climax/arrival,
+  // never adjacent to memorial/somber material.
+  const kidPoolUnitIds: string[] = [];
+  if (kidsInCar && (opts.kidUnits?.length ?? 0) > 0 && composedStories > 0 && Number.isFinite(budgetSec)) {
+    const pathDistM = path.reduce(
+      (sum, pt, i) => (i === 0 ? sum : sum + haversineM(path[i - 1], pt)),
+      0,
+    );
+    const avgSpeed = driveDur > 0 ? pathDistM / driveDur : 0;
+    const castText = [destinationName, ...sequence.map(e => e.unit.placeName)].join(' ').toLowerCase();
+    const castTopics = new Set(sequence.flatMap(e => e.unit.topics));
+    const derivedContexts: KidContext[] = [];
+    if (
+      avgSpeed >= 20 ||
+      castTopics.has('Highway') ||
+      sequence.some(e => isCorridorAngle(e.unit.angle)) ||
+      /interstate|freeway|state route/.test(castText)
+    ) {
+      derivedContexts.push('freeway');
+    }
+    if (
+      castTopics.has('Coast') ||
+      castTopics.has('Surf') ||
+      /beach|coast|ocean|shore|lagoon|harbor|bay/.test(castText) ||
+      path.some(pt => pt.lng <= -117.24)
+    ) {
+      derivedContexts.push('coast');
+    }
+    if (
+      /downtown|gaslamp|hillcrest|north park|south park|university heights|normal heights|kensington|city heights|old town|balboa park|zoo/.test(castText) ||
+      composedStories / Math.max(1, driveDur / 60) >= 0.25
+    ) {
+      derivedContexts.push('city');
+    }
+    if (avgSpeed < 17 || derivedContexts.length === 0) derivedContexts.push('residential');
+    const kidContexts = new Set<KidContext>(opts.kidContexts?.length ? opts.kidContexts : derivedContexts);
+    const daySeed = new Date(opts.nowMs).toISOString().slice(0, 10);
+    const rotationRank = (u: LibraryUnit): number => {
+      let h = 2166136261;
+      const key = `${daySeed}|${u.id}`;
+      for (let i = 0; i < key.length; i++) {
+        h ^= key.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return h >>> 0;
+    };
+    const contextRank = (u: LibraryUnit): number => {
+      const ctx = kidContextOf(u.angle);
+      if (!ctx) return 0;
+      const idx = [...kidContexts].indexOf(ctx);
+      return idx === -1 ? 99 : idx;
+    };
+    const kidCandidates = (opts.kidUnits ?? [])
+      .filter(u => {
+        const kind = kidPoolKindOf(u.angle);
+        if (!kind || kind === 'reaction') return false;
+        if (u.memorial || isHouseStory(u) || familyHardExcluded(u)) return false;
+        const ctx = kidContextOf(u.angle);
+        if ((kind === 'spot' || kind === 'counting') && (!ctx || !kidContexts.has(ctx))) return false;
+        if ((kind === 'spot' || kind === 'counting') && opts.kidRecentIds?.has(u.id)) return false;
+        if ((kind === 'riddle' || kind === 'wonder') && (opts.kidDeadIds?.has(u.id) || opts.heardKeys.has(u.id))) return false;
+        return true;
+      })
+      .sort((a, b) => contextRank(a) - contextRank(b) || rotationRank(a) - rotationRank(b));
+    const totalCap = Math.min(6, Math.max(1, Math.floor(budgetSec / 900) + (budgetSec >= 1200 ? 1 : 0)));
+    const kindCaps: Record<Exclude<KidPoolKind, 'reaction'>, number> = {
+      spot: Math.max(1, Math.ceil(budgetSec / 900)),
+      counting: Math.max(1, Math.ceil(budgetSec / 900)),
+      riddle: 2,
+      wonder: 2,
+      calm: budgetSec >= 1800 ? 1 : 0,
+    };
+    const gameCap = Math.max(1, Math.ceil(budgetSec / 900));
+    const seatedByKind = new Map<KidPoolKind, number>();
+    const kindOrder: Exclude<KidPoolKind, 'reaction'>[] = [
+      'spot',
+      'riddle',
+      'counting',
+      'wonder',
+      'spot',
+      'counting',
+      'riddle',
+      'wonder',
+      'calm',
+    ];
+    const somberAdjacent = (e: SeqEntry | undefined): boolean =>
+      !!e && (e.unit.memorial === true || e.unit.protectedRegister === true || e.unit.tone === 'somber' || e.unit.toneSecondary === 'somber');
+    for (const wantKind of kindOrder) {
+      if (kidPoolUnitIds.length >= totalCap) break;
+      if ((seatedByKind.get(wantKind) ?? 0) >= kindCaps[wantKind]) continue;
+      const gamesSeated = (seatedByKind.get('spot') ?? 0) + (seatedByKind.get('counting') ?? 0);
+      if ((wantKind === 'spot' || wantKind === 'counting') && gamesSeated >= gameCap) continue;
+      for (const u of kidCandidates) {
+        if (kidPoolKindOf(u.angle) !== wantKind) continue;
+        if (kidPoolUnitIds.includes(u.id)) continue;
+        if (total + u.durationSec > budgetSec) continue;
+        // Enumerate silent gaps on the expected-time map and
+        // try the largest eligible one first.
+        const spans = seqSpans(sequence);
+        const gaps: { start: number; end: number; insertAt: number }[] = [];
+        let cursor = 0;
+        let cursorEntry: SeqEntry | null = null;
+        for (const span of spans) {
+          if (span.start > cursor) {
+            gaps.push({
+              start: cursor,
+              end: span.start,
+              insertAt: cursorEntry ? sequence.indexOf(cursorEntry) + 1 : 0,
+            });
+          }
+          if (span.end > cursor) {
+            cursor = span.end;
+            cursorEntry = span.entry;
+          }
+        }
+        if (driveDur > cursor) gaps.push({ start: cursor, end: driveDur, insertAt: sequence.length });
+        gaps.sort((a, b) => b.end - b.start - (a.end - a.start));
+        let seated = false;
+        for (const gap of gaps) {
+          if (gap.insertAt < 1) continue;
+          if (gap.start < 120) continue;
+          if (gap.end - gap.start < Math.min(60, u.durationSec * 0.5)) continue;
+          const prevEntry = sequence[gap.insertAt - 1];
+          const nextEntry = sequence[gap.insertAt];
+          if (!nextEntry) continue; // never after the arrival story
+          if (somberAdjacent(prevEntry) || somberAdjacent(nextEntry)) continue;
+          if (climaxUnitId !== null && prevEntry?.unit.id === climaxUnitId) continue;
+          if (wantKind === 'calm') {
+            if (gap.start < driveDur * 0.55) continue;
+            if (climaxUnitId !== null && nextEntry.unit.id === climaxUnitId) continue;
+          }
+          const entry: SeqEntry = {
+            unit: u,
+            kidPool: true,
+            kidKind: wantKind,
+            kidAnchorProgress: Math.max(0, Math.min(0.98, gap.start / driveDur)),
+          };
+          const candidateSeq = [...sequence];
+          candidateSeq.splice(gap.insertAt, 0, entry);
+          const doomBefore = serialDoom(sequence);
+          let newlyDoomed = false;
+          for (const id of serialDoom(candidateSeq)) {
+            if (!doomBefore.has(id)) {
+              newlyDoomed = true;
+              break;
+            }
+          }
+          if (newlyDoomed) continue;
+          if (memberRoom > 0 && memberRoomBefore >= memberRoom && largestSilentSpan(candidateSeq) < memberRoom) {
+            continue;
+          }
+          sequence.splice(gap.insertAt, 0, entry);
+          total += u.durationSec;
+          kidPoolUnitIds.push(u.id);
+          seatedByKind.set(wantKind, (seatedByKind.get(wantKind) ?? 0) + 1);
+          seated = true;
+          break;
+        }
+        if (seated) break;
+      }
+    }
+  }
+
   // On This Day, shape (d) — THE DAY-BANK SEAT (Dec 6,
   // 2026, Erik's direction): today's bank tellings (the
   // day's biggest one or two dated events, partitioned
@@ -4966,10 +5250,11 @@ export function composeRoutePlan(
     dateFillerUnitId !== null ||
     sequence.some(e => (e.baseUnitId ?? e.unit.id) !== dateFillerUnitId && dateRank(e.unit) === 0);
   if (bankUnits.length > 0 && composedStories > 0 && Number.isFinite(budgetSec) && !groundDateSeated) {
-    for (const u of bankUnits) {
+    for (const u of [...bankUnits].sort((a, b) => fenceRank(a) - fenceRank(b))) {
       if (dayBankUnitIds.length >= Math.min(DAY_BANK_CAP, bankUnits.length)) break;
       if (composedStories + dayBankUnitIds.length >= maxStories) break;
       if (u.memorial || isHouseStory(u)) continue;
+      if (fenceFamily && familyHardExcluded(u)) continue;
       if (opts.heardKeys.has(u.id)) continue;
       if (chosenPlaces.has(u.placeKey)) continue;
       if (total + u.durationSec > budgetSec) continue; // strict fit into the leftover only
@@ -5024,6 +5309,7 @@ export function composeRoutePlan(
     e.portal === true ||
     e.portalClimax === true ||
     e.dayBank === true ||
+    e.kidPool === true ||
     e.unit.angle === 'filler_hosted' ||
     // The SEQUENCED climax is protected by construction: the
     // composer re-anchored it to the drive's end, and its
@@ -5058,7 +5344,7 @@ export function composeRoutePlan(
   const lateTwinByBase = wovenTwinsByBase(units.filter(u => !opts.heardKeys.has(u.id)));
   const sequenceUnitIds = new Set(sequence.map(e => e.unit.id));
   const lateTwinFor = (e: SeqEntry): LibraryUnit | undefined => {
-    if (e.portal === true || e.portalClimax === true || e.unit.angle === 'filler_hosted') return undefined;
+    if (e.portal === true || e.portalClimax === true || e.kidPool === true || e.unit.angle === 'filler_hosted') return undefined;
     const twin = lateTwinByBase.get(e.unit.id);
     if (!twin || twin.id === e.unit.id || sequenceUnitIds.has(twin.id)) return undefined;
     return twin;
@@ -5135,7 +5421,7 @@ export function composeRoutePlan(
     (thread !== null && thread.anchorKind !== 'topic' && threadMemberIds.has(e.unit.id));
   const shortVerdictByBaseId = new Map<string, boolean>();
   for (const e of sequence) {
-    if (e.portal === true || e.portalClimax === true || e.unit.angle === 'filler_hosted') continue;
+    if (e.portal === true || e.portalClimax === true || e.kidPool === true || e.unit.angle === 'filler_hosted') continue;
     const twin = shortTwins.get(e.unit.id);
     if (!twin || twin.id === e.unit.id || sequenceUnitIds.has(twin.id)) {
       shortVerdictByBaseId.set(e.unit.id, false);
@@ -5189,7 +5475,7 @@ export function composeRoutePlan(
   // payoff bridge may only claim a promise that was actually
   // composed — the preview item exists by the time any bridge
   // is built, so the promise is a settled fact, not a hope.
-  const closingEntry = [...sequence].reverse().find(e => e.unit.angle !== 'filler_hosted');
+  const closingEntry = [...sequence].reverse().find(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true);
   // Promise discipline (field fix F2a, Nov 12, 2026): the
   // preview may name only window-protected items. The Nov 12
   // preview promised San Diego River "halfway there" and
@@ -5205,7 +5491,7 @@ export function composeRoutePlan(
   // same gate at the previewCtx build below.
   const closingProtectedEntry = [...sequence]
     .reverse()
-    .find(e => e.unit.angle !== 'filler_hosted' && entryProtected(e));
+    .find(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true && entryProtected(e));
   // The preview teases the ACTUAL climax (addendum 4): the
   // winner and its mode when the plan has one; without a
   // winner, the closing story itself, rendered 'late' (it
@@ -5227,7 +5513,7 @@ export function composeRoutePlan(
   // departure story and the closing story, nearest the drive's
   // midpoint (a thread member wins a near tie — the middle
   // chapter is best on-theme).
-  const storyEntries = sequence.filter(e => e.unit.angle !== 'filler_hosted');
+  const storyEntries = sequence.filter(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true);
   const midEntry =
     storyEntries.length > 2
       ? storyEntries
@@ -5261,7 +5547,7 @@ export function composeRoutePlan(
   // tease stays generic (owedUnnamed): a debt acknowledged,
   // no title promised.
   const protectedSubjects = new Set(
-    sequence.filter(e => entryProtected(e)).map(e => normalizePlaceName(e.unit.placeName)),
+    sequence.filter(e => e.kidPool !== true && entryProtected(e)).map(e => normalizePlaceName(e.unit.placeName)),
   );
   const owedKept = (priorDrive?.stillOwedSubjects ?? []).filter(s =>
     protectedSubjects.has(normalizePlaceName(s)),
@@ -5281,6 +5567,7 @@ export function composeRoutePlan(
     ? sequence.filter(
         e =>
           e.unit.angle !== 'filler_hosted' &&
+          e.kidPool !== true &&
           // Base-id keying: memberIds are base ids; a swapped
           // member's unit id is its twin's (see entryProtected).
           thread.memberIds.includes(e.baseUnitId ?? e.unit.id) &&
@@ -5311,6 +5598,7 @@ export function composeRoutePlan(
           threadSell,
           audience,
           riderAck: opts.riderAck ?? null,
+          kidsInCar,
         })
       : null;
   const previewText = previewCtx ? previewTextFor(previewCtx) : null;
@@ -5360,7 +5648,9 @@ export function composeRoutePlan(
       u.angle !== 'filler_hosted' &&
       sequence[i - 1].unit.angle !== 'filler_hosted' &&
       entry.dayBank !== true &&
-      sequence[i - 1].dayBank !== true
+      sequence[i - 1].dayBank !== true &&
+      entry.kidPool !== true &&
+      sequence[i - 1].kidPool !== true
     ) {
       const prev = sequence[i - 1].unit;
       // Elastic target: the expected travel time from the
@@ -5398,12 +5688,14 @@ export function composeRoutePlan(
             // the plan did not predict.
             nextUncommitted: !entryProtected(entry),
             audience,
+            kidsInCar,
           });
       const text = bridgeTextFor(prev, u, {
         targetSec: target,
         portalTopic: entry.portal ? entry.sharedTopic : undefined,
         context,
         episode: bridgeLedger,
+        kidsInCar,
       });
       items.push({
         kind: 'bridge',
@@ -5417,7 +5709,7 @@ export function composeRoutePlan(
         targetDurationSec: target,
       });
     }
-    const isFiller = u.angle === 'filler_hosted' || entry.dayBank === true;
+    const isFiller = u.angle === 'filler_hosted' || entry.dayBank === true || entry.kidPool === true;
     // On This Day (Dec 5, 2026): the anniversary serve stamp —
     // the keyed date (year + the seed's own label) and whether
     // the serve is named under the loudness policy (named at
@@ -5444,9 +5736,11 @@ export function composeRoutePlan(
     // the expected-time map — and no release window at all.
     const anchor = entry.portalClimax
       ? Math.min(0.98, Math.max(CLIMAX_ZONE_START, 1 - u.durationSec / driveDur))
-      : isClimax && climaxSequenced && climaxAnchor !== null
-        ? climaxAnchor
-        : prog(u);
+      : entry.kidPool === true && entry.kidAnchorProgress !== undefined
+        ? entry.kidAnchorProgress
+        : isClimax && climaxSequenced && climaxAnchor !== null
+          ? climaxAnchor
+          : prog(u);
     const win =
       !isFiller && !entry.portal && !entry.portalClimax ? storyWindow(anchor, u.durationSec, driveDur) : null;
     items.push({
@@ -5460,6 +5754,7 @@ export function composeRoutePlan(
       ...(win ? { releaseProgress: win.release, expireProgress: win.expire } : {}),
       ...(isClimax ? { climax: true } : {}),
       ...(entry.portal ? { portal: true, portalParentId: entry.portalParentId } : {}),
+      ...(entry.kidPool ? { kidPool: true, kidKind: entry.kidKind } : {}),
       ...(entry.portalClimax ? { portalClimax: true } : {}),
       ...(!isFiller && lateTwinMaterial.get(entry) ? { lateTwin: lateTwinMaterial.get(entry) } : {}),
       ...(entry.shortCut ? { shortCut: true, versionOf: entry.baseUnitId } : {}),
@@ -5507,17 +5802,36 @@ export function composeRoutePlan(
         silencesSeated += 1;
       }
     }
-    storiesSinceReaction += 1;
+    if (!isFiller) storiesSinceReaction += 1;
     if (storiesSinceReaction >= 3 && i < sequence.length - 1) {
-      const reaction = spokenFormText(REACTION_BANK[Math.floor(i / 3) % REACTION_BANK.length]);
-      items.push({
-        kind: 'reaction',
-        id: `reaction:${i}`,
-        label: 'Reaction',
-        durationSec: estimateDurationSec(reaction),
-        text: reaction,
-        ready: true,
-      });
+      const reactionIndex = Math.floor(i / 3);
+      if (kidsInCar && (opts.kidReactionUnits?.length ?? 0) > 0) {
+        const clips = opts.kidReactionUnits as LibraryUnit[];
+        const dayOffset = Math.floor(opts.nowMs / 86400000);
+        const clip = clips[(dayOffset + reactionIndex) % clips.length];
+        items.push({
+          kind: 'reaction',
+          id: `reaction:${i}`,
+          label: clip.placeName,
+          durationSec: clip.durationSec,
+          text: clip.storyText ?? undefined,
+          unit: clip,
+          kidPool: true,
+          kidKind: 'reaction',
+          ready: true,
+        });
+      } else {
+        const bank = kidsInCar ? KID_REACTION_BANK : REACTION_BANK;
+        const reaction = spokenFormText(bank[reactionIndex % bank.length]);
+        items.push({
+          kind: 'reaction',
+          id: `reaction:${i}`,
+          label: 'Reaction',
+          durationSec: estimateDurationSec(reaction),
+          text: reaction,
+          ready: true,
+        });
+      }
       storiesSinceReaction = 0;
     }
   });
@@ -5650,7 +5964,9 @@ export function composeRoutePlan(
     // staging does, post-guarantee (assessThreadCarried).
     threadCarried: null,
     previewFacts,
-    previewContext: previewCtx ?? null,
+    // Preset-blind storage (◆3): kid register shaped the text above;
+    // the retained context must not label the server episode row.
+    previewContext: previewCtx ? { ...previewCtx, kidsInCar: undefined } : null,
     openingSubject: openingUnit?.placeName ?? null,
     actsSummary,
     corridorRetiredStretches: opts.corridorTellingCounts ? retiredStretches.size : null,
@@ -5667,6 +5983,7 @@ export function composeRoutePlan(
       dayBankUnitIds,
       namedUnitIds: items.filter(it => it.onThisDay?.named).map(it => it.id),
     },
+    kidPoolUnitIds,
   };
 }
 
@@ -5742,6 +6059,7 @@ function geoCoverageOfItems(items: PlanItem[], driveSec: number): number {
     // behaves as if the seasoning weren't there. A date
     // fact never closes a coverage gap.
     if (span.item.onThisDay?.role === 'filler') continue;
+    if (span.item.kidPool) continue;
     if (span.end <= cursor) continue;
     covered += span.end - Math.max(span.start, cursor);
     cursor = Math.max(cursor, span.end);
@@ -6104,12 +6422,13 @@ export function wovenMemberCandidates(
      * Absent/'standard' = the standing candidacy exactly.
      */
     audience?: RouteAudience;
+    kidsInCar?: boolean;
   },
 ): LibraryUnit[] {
   const inCorridor = (u: LibraryUnit): boolean =>
     haversineM({ lat: u.lat, lng: u.lng }, args.destination) <= DESTINATION_RADIUS_M ||
     distanceToPathM({ lat: u.lat, lng: u.lng }, args.path) <= LANDMARK_PATH_RADIUS_M;
-  const famRank = (u: LibraryUnit): number => (args.audience === 'family' ? familyRankOf(u) : 0);
+  const famRank = (u: LibraryUnit): number => (u.generatedKid ? (args.kidsInCar ? -1 : 2) : args.audience === 'family' ? familyRankOf(u) : 0);
   return units
     .filter(
       u =>
@@ -6242,7 +6561,7 @@ export function wovenMemberCandidates(
 export function seatWovenMembers(
   plan: RoutePlan,
   units: LibraryUnit[],
-  opts: { heardKeys: Set<string>; maxMembers?: number; threadCarried?: boolean },
+  opts: { heardKeys: Set<string>; maxMembers?: number; threadCarried?: boolean; kidsInCar?: boolean },
 ): RoutePlan {
   const thread = plan.thread;
   if (!thread) return plan;
@@ -6275,6 +6594,7 @@ export function seatWovenMembers(
     path: plan.path,
     destination: plan.destination,
     audience: plan.audience,
+    kidsInCar: opts.kidsInCar === true,
   });
   // Members the plan already carries (the normal pass's
   // seats, when this is the thread-carried top-up call):
@@ -6507,6 +6827,7 @@ export function seatWovenMembers(
             promiseMade: true,
             offRoute: true,
             audience: plan.audience,
+            kidsInCar: opts.kidsInCar === true,
           })
         : buildBridgeContext({
             earlier: earlierUnits(gap.next),
@@ -6517,6 +6838,7 @@ export function seatWovenMembers(
             promiseMade: false,
             nextWoven: true,
             audience: plan.audience,
+            kidsInCar: opts.kidsInCar === true,
           });
       const target = bridgeTarget(
         (gap.prev.anchorProgress ?? 0) * driveSec,
@@ -6578,6 +6900,7 @@ export function seatWovenMembers(
         prevWoven: true,
         nextUncommitted: nextDoomed,
         audience: plan.audience,
+        kidsInCar: opts.kidsInCar === true,
       });
       const target = bridgeTarget(
         memberAnchorSec,
@@ -6893,10 +7216,11 @@ export function seatWovenMembers(
         threadCarried: true,
         audience: plan.audience,
         riderAck: previewContext?.riderAck ?? null,
+        kidsInCar: opts.kidsInCar === true,
       });
       const text = ctx ? previewTextFor(ctx) : null;
       if (ctx && text !== null) {
-        previewContext = ctx;
+        previewContext = { ...ctx, kidsInCar: undefined };
         previewFacts = {
           threadPromised: true,
           previouslyDrive: ctx.priorDrive != null,
@@ -7012,6 +7336,7 @@ export function buildBridgeContext(args: {
    * the standing context exactly.
    */
   audience?: RouteAudience;
+  kidsInCar?: boolean;
 }): BridgeContext {
   const { earlier, prev, next, thread, isClimaxBridge, climaxLast, promiseMade, offRoute, nextWoven } = args;
   // The bridge into a SEQUENCED climax is the payoff, thread
@@ -7045,6 +7370,7 @@ export function buildBridgeContext(args: {
     segDistanceM: haversineM({ lat: prev.lat, lng: prev.lng }, { lat: next.lat, lng: next.lng }),
     ...(args.prevWoven ? { prevWoven: true } : {}),
     ...(args.nextUncommitted ? { nextUncommitted: true } : {}),
+    ...(args.kidsInCar ? { kidsInCar: true } : {}),
   };
   if (role === 'payoff') {
     ctx.promiseMade = promiseMade;
@@ -7142,6 +7468,7 @@ export function buildPreviewContext(args: {
   audience?: RouteAudience;
   /** Spoken rider acknowledgment (◆7): one line, preview only. */
   riderAck?: string | null;
+  kidsInCar?: boolean;
 }): PreviewContext | null {
   const { thread, destinationName, storyCount, closing, climax, mid, previouslyHeardSubject, priorDrive } = args;
   if (!closing) return null;
@@ -7166,11 +7493,12 @@ export function buildPreviewContext(args: {
   if (thread && mid && mid.placeName !== ctx.closingSubject) {
     ctx.midSubject = mid.placeName;
     const gist =
-      args.audience === 'family' && familyClassOf(mid) === 'gray' ? null : storyGist(mid);
+      args.kidsInCar || (args.audience === 'family' && familyClassOf(mid) === 'gray') ? null : storyGist(mid);
     if (gist && gist.length <= 110) ctx.midGist = gist;
   }
   if (previouslyHeardSubject) ctx.previouslyHeardSubject = previouslyHeardSubject;
   if (args.riderAck) ctx.riderAck = args.riderAck;
+  if (args.kidsInCar) ctx.kidsInCar = true;
   if (priorDrive && (priorDrive.threadTopic !== null || priorDrive.stillOwedSubjects.length > 0)) {
     ctx.priorDrive = priorDrive;
   }
@@ -7307,7 +7635,7 @@ export function decideCloseout(args: {
  * is authored in the narration layer (narration.wrapUpTextFor)
  * from this context.
  */
-export function buildWrapUpContext(plan: RoutePlan): WrapUpContext {
+export function buildWrapUpContext(plan: RoutePlan, opts?: { kidsInCar?: boolean }): WrapUpContext {
   return {
     destinationName: plan.destinationName,
     threadTopic: plan.thread?.topic ?? null,
@@ -7317,6 +7645,7 @@ export function buildWrapUpContext(plan: RoutePlan): WrapUpContext {
     threadAnchorKind: plan.thread?.anchorKind ?? null,
     climaxMode: plan.climaxMode ?? 'natural',
     climaxSubject: plan.climaxSubject ?? null,
+    ...(opts?.kidsInCar ? { kidsInCar: true } : {}),
   };
 }
 

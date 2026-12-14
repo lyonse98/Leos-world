@@ -812,7 +812,7 @@ export function placeKeyForName(index: LibraryIndexEntry[], name: string): strin
 
 const SHORT_CUT_SUFFIX = ' (short cut)';
 const isIntroAngle = (angle: string) => angle.startsWith('neighborhood_intro');
-const isFillerAngle = (angle: string) => angle === 'filler' || angle === 'filler_hosted';
+const isFillerAngle = (angle: string) => angle === 'filler' || angle === 'filler_hosted' || angle.startsWith('kids_');
 const baseAngleOf = (angle: string) =>
   angle.endsWith(SHORT_CUT_SUFFIX) ? angle.slice(0, -SHORT_CUT_SUFFIX.length) : angle;
 

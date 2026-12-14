@@ -289,7 +289,7 @@ const INTRO_ANGLES = new Set(['neighborhood_intro', 'neighborhood_intro_greet', 
  * Family-generated story is promoted under. Both name the
  * same provenance: a Coverage Guarantee generation.
  */
-const GAP_AUDIO_MARKERS = ['-route-gap-v1', '-route-gap-fam-v1'];
+const GAP_AUDIO_MARKERS = ['-route-gap-v1', '-route-gap-fam-v1', '-route-gap-kid-v1'];
 
 /**
  * The normalized kind. Derivations, all from durable markers

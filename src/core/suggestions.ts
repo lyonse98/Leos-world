@@ -87,6 +87,7 @@
 
 import { FRESHNESS_STANDARD } from './freshness';
 import {
+  kidStopCandidateOk,
   matchedTasteIds,
   typesSurviveConstraints,
   type EventCandidate,
@@ -126,6 +127,7 @@ export type SuggestionReasonCode =
   | 'top-rated'
   | 'nearby'
   | 'open-now'
+  | 'kid-friendly'
   // The place-memory callback flavor's reason (v16.2 Slice
   // 6, placeMemory.ts): filed as a callback proposal's
   // primary reason so its acceptance reads in the same
@@ -190,6 +192,8 @@ export interface ComposeSuggestionOptions {
    * ready before any sponsored candidate can exist.
    */
   sponsoredPlaceIds?: ReadonlySet<string>;
+  /** Kids preset (◆4): only kid-plausible stop categories may pick. */
+  kidsInCar?: boolean;
 }
 
 const NEUTRAL_MATCH: MatchInputs = { topics: [], cuisines: [], drinks: [], activities: [], dietary: [] };
@@ -244,6 +248,8 @@ function reasonClause(primary: SuggestionReasonCode, tasteLabels: string[]): str
       return "it's the best-rated stop around here";
     case 'nearby':
       return "it's right nearby";
+    case 'kid-friendly':
+      return "it's a good stop with kids in the car";
     default:
       return "it's open right now";
   }
@@ -311,6 +317,7 @@ export function composeSuggestion(
   const detourOf = (c: EventCandidate): number | null =>
     opts.detourMinutesFor ? opts.detourMinutesFor(c) : c.detourMinutes;
   const constraintOk = fresh.filter(c => {
+    if (opts.kidsInCar && !kidStopCandidateOk(c)) return false;
     if (!typesSurviveConstraints(c.types, constraints)) return false;
     const detour = detourOf(c);
     if (detour !== null && constraints.maxDetourMinutes !== null && detour > constraints.maxDetourMinutes) {
@@ -336,6 +343,7 @@ export function composeSuggestion(
   const tasteLabels = tasteIds.map(id => OPTION_LABELS[id] ?? id);
 
   const reasonCodes: SuggestionReasonCode[] = [];
+  if (opts.kidsInCar) reasonCodes.push('kid-friendly');
   if (tasteIds.length > 0) reasonCodes.push('profile-match');
   if (candidate.closesAtMs !== null && candidate.closesAtMs - nowMs <= CLOSES_SOON_MS) {
     reasonCodes.push('closes-soon');

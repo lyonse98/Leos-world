@@ -737,6 +737,10 @@ export interface RouteRunnerDeps {
    * weight with provenance. Absent = full weight (parity).
    */
   inferenceScale?: { scale: number; provenanceSuffix: string };
+  /** Kids+Family build: live re-bridges keep kid register (and Family gist fence). */
+  kidsInCar?: boolean;
+  /** Kids occupants regardless of audience override: stop suggestions kid-filtered. */
+  kidsStopFilter?: boolean;
   /** Best-effort heard recording for a sounded story (App wires backend.recordHeard). */
   onStoryHeard?: (unit: LibraryUnit) => void;
   /**
@@ -3298,6 +3302,8 @@ export class RoutePlanRunner {
       promiseMade: isClimaxBridge && plan.previewFacts !== null,
       offRoute: next.portalClimax === true,
       nextWoven: next.woven === true && !nextIsClimax,
+      audience: plan.audience,
+      kidsInCar: this.deps.kidsInCar === true,
     });
     if (next.portal === true && context.role === 'mid') {
       // A portal hop's composed bridge names the connection
@@ -3656,6 +3662,21 @@ export class RoutePlanRunner {
         return null; // unplayable story: skipped, never wedged
       }
     }
+    // Kid reaction clip (Dec 14, 2026): pre-rendered shelf
+    // audio rides the reaction seat — play the bucket file,
+    // never re-synthesize its text.
+    if (it.kind === 'reaction' && it.unit?.audioPath) {
+      return {
+        id,
+        kind: 'commentary',
+        label: it.label,
+        source: { kind: 'url', url: bucketUrl(it.unit.audioPath) },
+        durationSec: it.durationSec,
+        attempts: 0,
+        settled: false,
+        onSettle,
+      };
+    }
     // Bridge / reaction: Miles-solo voice lines, rendered at plan
     // time. A render failure drops the line (skip-fallback).
     // Duo items (Slice 9) take the Earl seam instead — and with
@@ -3798,6 +3819,13 @@ export class RoutePlanRunner {
         next_id: nextItem?.id ?? null,
         mode: 'route',
       });
+    }
+    // Kid pool heard (Dec 14, 2026): unlike hosted filler, a
+    // sounded kid unit IS heard-recorded — per-kind replay /
+    // dead-on-repeat rules read the ledger next build. No
+    // profile inference: a game is not a taste signal.
+    if (it.kind === 'filler' && it.kidPool && it.unit && sounded) {
+      this.deps.onStoryHeard?.(it.unit);
     }
     // Duo split (Slice 9.5, Nov 18, 2026): a split member is
     // ONE story in two items, and its settle semantics are
@@ -4528,6 +4556,7 @@ export class RoutePlanRunner {
       constraints: getConstraints(),
       excludePlaceIds: this.suggestedPlaceIds,
       picksUsed: this.suggestionPicksUsed,
+      kidsInCar: this.deps.kidsStopFilter === true,
     });
     this.deps.onEvent?.('suggestion_answered', {
       outcome: answer.kind,
@@ -4869,6 +4898,7 @@ export class RoutePlanRunner {
         // channel's accounting; the proposal cap is the
         // seam judge's (see evaluateProposalSeam).
         picksUsed: 0,
+        kidsInCar: this.deps.kidsStopFilter === true,
       });
       if (answer.kind === 'pick') {
         const url = await this.deps.synthUrl(answer.recommendation);
@@ -4878,7 +4908,7 @@ export class RoutePlanRunner {
         // Family mode; a failed render arms without him.
         let earlUrl: string | null = null;
         let earlText: string | null = null;
-        if (!answer.sponsored && this.deps.synthEarlUrl && this.plan?.audience !== 'family') {
+        if (!answer.sponsored && this.deps.synthEarlUrl && this.plan?.audience !== 'family' && !this.deps.kidsStopFilter) {
           const beat = earlSuggestionBeat('any', false, this.duoBeatCount);
           if (beat) {
             try {

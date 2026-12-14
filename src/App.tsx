@@ -29,6 +29,7 @@ import {
   estimateDurationSec,
   familyHardExcluded,
   fetchHeardAwareCandidates,
+  generatedKidForAudioPath,
   generatedRatingForAudioPath,
   haversineM,
   heardKeysForStories,
@@ -123,8 +124,10 @@ import {
   deviceKey,
   emitEvent,
   fetchHeardStoryTexts,
+  fetchHeardTellings,
   fetchHeardTopics,
   fetchHostedFillerRows,
+  fetchKidPoolRows,
   fetchLibraryIndex,
   fetchLibraryRow,
   ingestRouteGapStory,
@@ -1659,10 +1662,17 @@ function MilesApp() {
     latchRideMode(tourMode);
     setAskOpen(false);
     let captureFailureFiled = false;
+    const planAudience = (episode.meta?.audience as RouteAudience | undefined) ?? plan.audience;
+    const planHasKidSurfaces =
+      (plan.kidPoolUnitIds?.length ?? 0) > 0 ||
+      plan.items.some(it => it.kidPool) ||
+      plan.items.some(it => it.kind === 'preview' && it.text?.startsWith('Back seat, our adventure'));
     const runner = makeRouteRunner({
       sessionId,
       mode: tourMode,
-      audience: (episode.meta?.audience as RouteAudience | undefined) ?? plan.audience,
+      audience: planAudience,
+      kidsInCar: planHasKidSurfaces && planAudience === 'family',
+      kidsStopFilter: planHasKidSurfaces,
       getDestPlaceKey: () => null,
       narration: {
         voice: DEFAULT_NARRATION_VOICE,
@@ -1890,6 +1900,9 @@ function MilesApp() {
     narration: NarrationDeps;
     /** Rider preset snapshot for this build (◆5 inference, stop appetite). */
     rider?: RiderPreset | null;
+    /** Recovered-episode kid gates, derived locally from the plan (server stays preset-blind). */
+    kidsInCar?: boolean;
+    kidsStopFilter?: boolean;
   }): RoutePlanRunner => {
     const { sessionId, mode, audience, getDestPlaceKey, fileCaptureFailure, narration } = args;
     const rider = args.rider ?? null;
@@ -1933,6 +1946,7 @@ function MilesApp() {
         ? {
             suggestionCandidates: async (anchors: EventAnchor[]) =>
               discoverEventCandidates(anchors, {
+                kidsInCar: args.kidsStopFilter ?? rider?.occupants === 'kids',
                 // Events feed opt-in (Nov 18, 2026 integration):
                 // gated feed events ride the supply pool as
                 // candidates; the composer's verifiably-open-now
@@ -1967,7 +1981,7 @@ function MilesApp() {
       // notes + the duration verification gate) — a segment
       // that fails verification throws here and the runner
       // drops it, per the skip-fallback doctrine.
-      ...(duoGateOpen(ROUTE_MODE_ENABLED, audience)
+      ...(duoGateOpen(ROUTE_MODE_ENABLED, audience) && rider?.occupants !== 'kids' && !args.kidsStopFilter
         ? {
             synthEarlUrl: async (text: string) => {
               const blob = await synthesizeEarlSpeech(text);
@@ -1976,6 +1990,8 @@ function MilesApp() {
           }
         : {}),
       inferenceScale: inferenceScaleFor(rider),
+      kidsInCar: args.kidsInCar ?? (rider?.occupants === 'kids' && audience === 'family'),
+      kidsStopFilter: args.kidsStopFilter ?? rider?.occupants === 'kids',
       onStoryHeard: unit => {
         void recordHeard(sessionId, deviceKey(), unit.placeName, unit.storyText, unit.lat, unit.lng);
       },
@@ -2095,6 +2111,7 @@ function MilesApp() {
     // Build tap composes this drive; later chip taps belong to
     // the next build. Paused profile ⇒ presets inert (spec §7).
     const rider: RiderPreset | null = profilePaused ? null : riderPreset;
+    const kidsInCar = rider?.occupants === 'kids' && routeAudience === 'family';
     // Telemetry (◆6): anonymous preset class only — never the
     // label, never field values.
     void emitEvent(
@@ -2541,6 +2558,7 @@ function MilesApp() {
           // reads it as a preference at equal fit.
           anniversary: datesFor(row.place_key, row.angle),
           generatedRating: generatedRatingForAudioPath(row.audio_path),
+            generatedKid: generatedKidForAudioPath(row.audio_path),
         });
       }
       // Story-level heard (composer v3.1): a unit is excluded
@@ -2579,20 +2597,94 @@ function MilesApp() {
           { fetchedIds: fetchedIdSet, heardIds: heardKeys },
         );
       const hosted = await fetchHostedFillerRows();
-      const fillerUnits: LibraryUnit[] = hosted.slice(0, 10).map(f => ({
-        id: `${f.place_key}|filler_hosted`,
-        placeKey: f.place_key,
-        placeName: f.place_name,
-        angle: 'filler_hosted',
-        lat: geocoded.location.lat,
-        lng: geocoded.location.lng,
-        durationSec: estimateDurationSec(f.story_text),
-        topics: [],
-        tone: null,
-        toneSecondary: null,
-        audioPath: f.audio_path,
-        storyText: f.story_text,
-      }));
+      // Hosted-filler fence (Dec 14, 2026): bake the real
+      // classification signals and heard state BEFORE any cap —
+      // slicing an arbitrary DB order first could discard every
+      // clean candidate and left the composer blind to somber/
+      // Protected rows. Deterministic order; composer fences.
+      const fillerUnits: LibraryUnit[] = hosted
+        .filter(f => !heardTexts.has(f.story_text))
+        .sort((a, b) => (a.place_key < b.place_key ? -1 : a.place_key > b.place_key ? 1 : 0))
+        .map(f => {
+          const tags = tagsFor(f.place_key, 'filler_hosted');
+          return {
+            id: `${f.place_key}|filler_hosted`,
+            placeKey: f.place_key,
+            placeName: f.place_name,
+            angle: 'filler_hosted',
+            lat: geocoded.location.lat,
+            lng: geocoded.location.lng,
+            durationSec: estimateDurationSec(f.story_text),
+            topics: tags.topics,
+            tone: tags.tone,
+            toneSecondary: tags.toneSecondary,
+            audioPath: f.audio_path,
+            storyText: f.story_text,
+            protectedRegister: presenceFor(f.place_key, 'filler_hosted')?.protected ?? false,
+            memorial: memorialFor(f.place_key, 'filler_hosted'),
+            generatedRating: generatedRatingForAudioPath(f.audio_path),
+            generatedKid: generatedKidForAudioPath(f.audio_path),
+          };
+        });
+      // Non-location kid pool (Dec 14, 2026): fetched only for
+      // Kids+Family. Heard ages drive per-kind rules in the
+      // composer — games short cooldown, riddles long decay,
+      // wonder 45 days, calm/reaction replay.
+      let kidUnits: LibraryUnit[] = [];
+      let kidReactionUnits: LibraryUnit[] = [];
+      const kidRecentIds = new Set<string>();
+      const kidDeadIds = new Set<string>();
+      if (kidsInCar) {
+        const [kidRows, heardTellings] = await Promise.all([
+          fetchKidPoolRows(),
+          fetchHeardTellings(deviceKey()),
+        ]);
+        const heardAtByText = new Map<string, number | null>();
+        for (const h of heardTellings) {
+          if (!h.storyText) continue;
+          const prev = heardAtByText.get(h.storyText);
+          if (prev === undefined || (h.toldAt !== null && (prev === null || h.toldAt > prev))) {
+            heardAtByText.set(h.storyText, h.toldAt);
+          }
+        }
+        const bakedKid = kidRows.map(row => {
+          const tags = tagsFor(row.place_key, row.angle);
+          return {
+            id: `${row.place_key}|${row.angle}`,
+            placeKey: row.place_key,
+            placeName: row.place_name,
+            angle: row.angle,
+            lat: row.lat,
+            lng: row.lng,
+            // Shaped kid scripts carry performed pauses; text-only
+            // 150wpm understates them. Reactions stay near text rate.
+            durationSec: Math.round(estimateDurationSec(row.story_text) * (row.angle === 'kids_reaction' ? 1.1 : 1.25)),
+            topics: tags.topics,
+            tone: tags.tone,
+            toneSecondary: tags.toneSecondary,
+            audioPath: row.audio_path,
+            storyText: row.story_text,
+            protectedRegister: presenceFor(row.place_key, row.angle)?.protected ?? false,
+            memorial: memorialFor(row.place_key, row.angle),
+            generatedRating: generatedRatingForAudioPath(row.audio_path),
+            generatedKid: generatedKidForAudioPath(row.audio_path),
+          } satisfies LibraryUnit;
+        });
+        kidUnits = bakedKid.filter(u => u.angle !== 'kids_reaction');
+        kidReactionUnits = bakedKid.filter(u => u.angle === 'kids_reaction');
+        for (const u of kidUnits) {
+          if (!u.storyText || !heardTexts.has(u.storyText)) continue;
+          const toldAt = heardAtByText.get(u.storyText) ?? null;
+          const ageMs = toldAt === null ? 0 : Math.max(0, nowMs - toldAt);
+          if (u.angle.startsWith('kids_spot_') || u.angle.startsWith('kids_counting_')) {
+            if (ageMs < 48 * 60 * 60 * 1000) kidRecentIds.add(u.id);
+          } else if (u.angle === 'kids_riddle') {
+            if (ageMs < 180 * 24 * 60 * 60 * 1000) kidDeadIds.add(u.id);
+          } else if (u.angle === 'kids_wonder') {
+            if (ageMs < 45 * 24 * 60 * 60 * 1000) kidDeadIds.add(u.id);
+          }
+        }
+      }
       // "Previously on Miles" (addendum 2): derive the
       // destination's library place_key (a fetched unit that IS
       // the destination, by name) and load the stored prior
@@ -2848,6 +2940,10 @@ function MilesApp() {
         riderLength: rider?.lengthAppetite,
         riderAck: riderAckLine(rider),
         riderOccupants: rider?.occupants,
+        kidUnits,
+        kidReactionUnits,
+        kidRecentIds,
+        kidDeadIds,
         ...(threadChoice ? { threadChoice } : {}),
         toneMenu,
       };
@@ -2897,6 +2993,7 @@ function MilesApp() {
             anniversary: datesFor(row.place_key, row.angle),
             dayBank: entry.date,
             generatedRating: generatedRatingForAudioPath(row.audio_path),
+            generatedKid: generatedKidForAudioPath(row.audio_path),
           });
         }
       }
@@ -2967,6 +3064,7 @@ function MilesApp() {
             memorial: memorialFor(row.place_key, row.angle),
             anniversary: datesFor(row.place_key, row.angle),
             generatedRating: generatedRatingForAudioPath(row.audio_path),
+            generatedKid: generatedKidForAudioPath(row.audio_path),
           });
         }
         if (climaxOnlyUnits.length > 0) {
@@ -3054,6 +3152,7 @@ function MilesApp() {
               memorial: memorialFor(row.place_key, row.angle),
               anniversary: datesFor(row.place_key, row.angle),
               generatedRating: generatedRatingForAudioPath(row.audio_path),
+            generatedKid: generatedKidForAudioPath(row.audio_path),
             });
           }
         }
@@ -3096,6 +3195,7 @@ function MilesApp() {
         input,
         driveSec: route.durationSec,
         profileTopics: composeOpts.profileTopics,
+        kidsInCar,
       };
       const gapDeps: GapFillDeps = {
         discoverSubjects: points => discoverGapSubjects(points, googleKeys),
@@ -3118,7 +3218,7 @@ function MilesApp() {
             // (never written — the fill pass stamps
             // 'standard' itself) would still read
             // 'standard' here (humor layer, Nov 6, 2026).
-            rating: unit.generatedRating === 'family' ? 'family' : 'standard',
+            rating: unit.generatedKid ? 'kid' : unit.generatedRating === 'family' ? 'family' : 'standard',
           }),
         onEvent: event => {
           void emitEvent(
@@ -3148,7 +3248,7 @@ function MilesApp() {
       // climax), heard exclusion is the build's own story-
       // level set, and the pass is a no-op when the plan has
       // no thread or no eligible candidate fits a real gap.
-      plan = seatWovenMembers(plan, [...units, ...memberUnits], { heardKeys });
+      plan = seatWovenMembers(plan, [...units, ...memberUnits], { heardKeys, kidsInCar });
       // Thread-carried episodes (Nov 4, 2026): the
       // assessment runs on the guaranteed plan — geo-
       // anchored coverage (stories + guarantee fills,
@@ -3169,6 +3269,7 @@ function MilesApp() {
           heardKeys,
           maxMembers: threadCarried.memberCap,
           threadCarried: true,
+          kidsInCar,
         });
       }
       // Color Puck (audience coloring, Nov 5, 2026): the plan
@@ -3196,7 +3297,9 @@ function MilesApp() {
       // plan the deferred stage allocates against — the same
       // plan the single pass would have read.
       const composedPlan = plan;
-      const bankStaging = await stageHumorBankDraws(plan, {
+      const bankStaging = rider?.occupants === 'kids'
+        ? { plan, takenSlotKeys: new Set<string>(), pieceCount: 0 }
+        : await stageHumorBankDraws(plan, {
         generateColor: prompt => narration.generateStory(prompt),
         // Humor layer (Nov 6, 2026): the Unfiltered bank
         // draw's cooldown — line ids drawn within the last
@@ -3222,7 +3325,7 @@ function MilesApp() {
       // when nothing is eligible the plan returns UNCHANGED —
       // solo mode reproduces today's episode exactly. Family
       // builds never enter (the gate is the audience).
-      if (duoGateOpen(ROUTE_MODE_ENABLED, routeAudience)) {
+      if (duoGateOpen(ROUTE_MODE_ENABLED, routeAudience) && rider?.occupants !== 'kids') {
         plan = await applyDuoToPlan(plan, {
           enabled: true,
           // Earl rework R2: the intro-variant rotation rides
@@ -3267,7 +3370,8 @@ function MilesApp() {
             // seatable under the build's rating: never tease
             // a story the Family build itself could not tell
             // (the hard class can never be owed).
-            !(input.audience === 'family' && familyHardExcluded(u)),
+            !(input.audience === 'family' && familyHardExcluded(u)) &&
+            !(!kidsInCar && u.generatedKid),
         ) ?? null;
       // The fetch's read accounting rides the plan into the
       // runner's route_plan_started telemetry (v3.1, commit B) —
@@ -3307,7 +3411,7 @@ function MilesApp() {
       setRouteBuildStage(s => advanceRouteBuildStage(s, 'recording'));
       setRouteStatus(ROUTE_BUILD_STAGE_LABELS.recording);
       try {
-        const wrapReq = narrationRequest('wrapup', buildWrapUpContext(plan));
+        const wrapReq = narrationRequest('wrapup', buildWrapUpContext(plan, { kidsInCar }));
         const wrapText = wrapUpTextFor(wrapReq.context);
         plan.wrapUp = { text: wrapText, audioUrl: null };
       } catch {
@@ -3369,7 +3473,7 @@ function MilesApp() {
           destinationText: input.destinationText,
           declaredMode: tourMode,
         },
-        colorPending: plan.audience !== 'family',
+        colorPending: plan.audience !== 'family' && rider?.occupants !== 'kids',
       });
       // Episode-path telemetry (Dec 13, 2026): create outcome
       // either way — a silent null here is the on-device
@@ -3405,7 +3509,7 @@ function MilesApp() {
             { lat: origin.lat, lng: origin.lng, movementMode: tourMode },
           );
         });
-        if (plan.audience !== 'family') {
+        if (plan.audience !== 'family' && rider?.occupants !== 'kids') {
           serverColorPromise = (async () => {
             try {
               const generated = await generateColorPiecesOnly(composedPlan, {
@@ -3594,7 +3698,9 @@ function MilesApp() {
           // the episode waiter) instead of generating twice.
           const generated = serverColorPromise
             ? await serverColorPromise
-            : await generateColorPiecesOnly(composedPlan, {
+            : rider?.occupants === 'kids'
+              ? { pieces: [] as PlanItem[] }
+              : await generateColorPiecesOnly(composedPlan, {
                 generateColor: prompt => narration.generateStory(prompt),
                 humorCooldownIds: humorCooldownLineIds(driveRecords),
                 skipSlotKeys: bankStaging.takenSlotKeys,

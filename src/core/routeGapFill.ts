@@ -67,7 +67,7 @@ import {
   type RoutePlan,
 } from './routeMode';
 import { isKidAngle } from './kidAngles';
-import { FAMILY_GAP_STORY_RULES } from './narration';
+import { FAMILY_GAP_STORY_RULES, KID_GAP_STORY_RULES } from './narration';
 import { profileRankOf, profileWeightMap } from './profileRank';
 import { registryNear } from './facts';
 import { isHousePlaceName } from './houseClass';
@@ -505,6 +505,8 @@ export interface GapFillContext {
    * signal rides (profileRank.ts owns the doctrine).
    */
   profileTopics?: readonly { topic: string; weight: number }[];
+  /** Kids+Family build (Dec 14, 2026, ◆5): kid-form gap generation + kid marker. */
+  kidsInCar?: boolean;
 }
 
 export interface GapFillDeps {
@@ -654,8 +656,11 @@ function gapStoryPrompt(
   plan: RoutePlan,
   sub: StoryGap,
   toldLabels: string[],
+  kidsInCar = false,
 ): string {
-  const targetSec = Math.max(60, Math.min(150, Math.round(sub.gapSec * 0.8)));
+  const targetSec = kidsInCar
+    ? Math.max(60, Math.min(90, Math.round(sub.gapSec * 0.8)))
+    : Math.max(60, Math.min(150, Math.round(sub.gapSec * 0.8)));
   const sentences = Math.max(8, Math.min(18, Math.round(targetSec / 7)));
   const pack: string[] = [
     `PLACE: ${subject.name}`,
@@ -685,7 +690,9 @@ function gapStoryPrompt(
   // coloring bites. It rides in the USER prompt (the parts
   // here), never the persona system instruction. A Standard
   // prompt carries none of it, byte for byte.
-  if (plan.audience === 'family') {
+  if (kidsInCar) {
+    parts.push(KID_GAP_STORY_RULES);
+  } else if (plan.audience === 'family') {
     parts.push(FAMILY_GAP_STORY_RULES);
   }
   return parts.join('\n\n');
@@ -797,7 +804,7 @@ export async function fillRouteGaps(
   const steerTone = effectiveRouteTone(ctx.input);
   const toneRank = (u: LibraryUnit): number =>
     steerTone && (u.tone === steerTone || u.toneSecondary === steerTone) ? 0 : 1;
-  const famRank = (u: LibraryUnit): number => (family ? familyRankOf(u) : 0);
+  const famRank = (u: LibraryUnit): number => (u.generatedKid ? (ctx.kidsInCar ? -1 : 2) : family ? familyRankOf(u) : 0);
   // Profile signal (v16.2 Slice 3, Nov 16, 2026): the stored
   // taste profile as a soft rank term, seated directly under
   // toneRank exactly as in the composer's chains — a stored
@@ -836,7 +843,8 @@ export async function fillRouteGaps(
       // at any gate. Under the Kids preset they seat through
       // the composer's own tiling, ranked first at their
       // ground; a gap they did not win stays the adult
-      // shelf's (or generation's) to fill.
+      // shelf's (or generation's) to fill. isKidAngle covers
+      // the kids_* pool angles too (kidAngles.ts).
       if (isKidAngle(u.angle)) continue;
       // Short cuts (Nov 12, 2026): a twin row is version
       // material for its base, never a fill candidate in its
@@ -958,7 +966,7 @@ export async function fillRouteGaps(
         }
         const toldLabels = items.filter(i => i.unit).map(i => (i.unit as LibraryUnit).placeName);
         const text = await withTimeout(
-          deps.generateStory(gapStoryPrompt(subject, plan, sub, toldLabels)),
+          deps.generateStory(gapStoryPrompt(subject, plan, sub, toldLabels, ctx.kidsInCar === true)),
           timeoutMs,
         );
         const gate = deps.styleGate ?? gapStoryStyleGate;
@@ -988,6 +996,7 @@ export async function fillRouteGaps(
             // the byte-identical Standard prompt, so it is
             // stamped 'standard' (humor layer, Nov 6, 2026).
             generatedRating: ctx.input.audience === 'family' ? 'family' : 'standard',
+            ...(ctx.kidsInCar ? { generatedKid: true } : {}),
           };
           // Shelf promotion: synthesize once for the bucket; the
           // unit then plays from its stored audio (stored first),

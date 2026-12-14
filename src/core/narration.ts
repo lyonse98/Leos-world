@@ -153,6 +153,8 @@ export interface WrapUpContext {
   climaxMode: 'destination' | 'late' | 'natural' | 'portal' | 'thread';
   /** The climax story's subject, when the plan has one. */
   climaxSubject: string | null;
+  /** Kids in the back seat (Dec 14, 2026): kid-register arrival payoff. */
+  kidsInCar?: boolean;
 }
 
 /**
@@ -166,6 +168,16 @@ export interface WrapUpContext {
  * story dropped. ~30–45 s spoken.
  */
 export function wrapUpTextFor(ctx: WrapUpContext): string {
+  if (ctx.kidsInCar) {
+    // Kid wrap-up: arrival is the payoff, spoken to the back
+    // seat. No played-set or climax claim — a story that dropped
+    // is never recapped as heard.
+    return spokenFormText(
+      `Back seat, we made it — ${ctx.destinationName}. ` +
+        `That was our adventure getting here. ` +
+        `Thanks for riding with me, explorers. This is Miles — I'll be here for the next one.`,
+    );
+  }
   const arrival = `And here we are — ${ctx.destinationName}. `;
   // Thread re-anchor (Nov 5, 2026): an anchored thread ties
   // off WHERE it lived — a destination anchor at the arrival
@@ -296,6 +308,8 @@ export interface PreviewContext {
    * parity car (solo) — Miles does not announce an empty seat.
    */
   riderAck?: string | null;
+  /** Kids in the back seat (Dec 14, 2026): adventure/treasure preview register. */
+  kidsInCar?: boolean;
 }
 
 /**
@@ -320,6 +334,33 @@ export function previewTextFor(ctx: PreviewContext): string {
   // The thread's spoken name: the anchor label when the
   // thread is anchored to a place or feature, else its topic.
   const threadName = ctx.threadTopic ?? ctx.threadLabel;
+  if (ctx.kidsInCar) {
+    // Kid preview: destination as the adventure, stories as
+    // treasure stops. Promise discipline is unchanged — only a
+    // protected subject is named — and no adult gist is quoted.
+    let kidText =
+      ctx.storyCount === 1
+        ? `Back seat, our adventure is headed to ${ctx.destinationName} — with one treasure stop on the way.`
+        : `Back seat, our adventure is headed to ${ctx.destinationName} — with ${ctx.storyCount} treasure stops on the way.`;
+    if (promiseSubject) {
+      kidText += ` Keep your ears open for ${promiseSubject}. That is one of the big treasures.`;
+    }
+    if (ctx.midSubject) {
+      kidText += ` Halfway there, listen for ${ctx.midSubject}.`;
+    }
+    if (ctx.owedUnnamed && !(ctx.priorDrive && ctx.priorDrive.stillOwedSubjects.length > 0)) {
+      kidText += ` And Miles still owes you a story from the last time we came this way.`;
+    }
+    if (ctx.priorDrive) {
+      const owed = ctx.priorDrive.stillOwedSubjects;
+      const owedList = owed.length === 2 ? `${owed[0]} and ${owed[1]}` : owed[0];
+      if (owed.length > 0) kidText += ` And Miles still owes you ${owedList} from last time we came this way.`;
+    } else if (ctx.previouslyHeardSubject) {
+      kidText += ` Last time we came this way, you heard about ${ctx.previouslyHeardSubject} — today, new treasure.`;
+    }
+    if (ctx.riderAck) kidText += ` ${ctx.riderAck}`;
+    return spokenFormText(kidText);
+  }
   // Thread sell (F4, Nov 12, 2026): the cold-open close for
   // threaded previews — the thread's depth and span, drawn
   // ONLY from its window-protected members (the composer
@@ -511,6 +552,28 @@ export const REACTION_BANK: string[] = [
   'I could drive these roads every day and still find something new.',
 ];
 
+/**
+ * Kid reaction bank (Dec 14, 2026): the text floor for the
+ * twelve pre-rendered kid reaction clips. Miles is playing
+ * with the back seat, never hosting a kids' show — no prizes,
+ * points, streaks, or sibling ranking, and nothing asks the
+ * driver to do anything.
+ */
+export const KID_REACTION_BANK: string[] = [
+  'Back seat, still with me? Good. The road is hiding more treasure.',
+  'Eyes up, explorers. This county loves a surprise.',
+  'That one was a good treasure. Let us see what the road hides next.',
+  'Plenty of road left, and plenty of stories riding with us.',
+  'If you spot something wonderful, shout it out. I will keep driving the story.',
+  'Every explorer gets to win this one. Just keep looking.',
+  'The road is doing its magic trick again. Watch closely.',
+  'I could drive this way every day and still find a new secret.',
+  'Back seat crew, you are doing the important job: noticing things.',
+  'One more bend, one more chance for the road to surprise us.',
+  'That story is riding in the car with us now. Where to next?',
+  'Keep your ears open. The next treasure is already on its way.',
+];
+
 // ------------------------------------------------------------ Color Puck (audience coloring, Nov 5, 2026)
 
 /**
@@ -662,6 +725,23 @@ export const FAMILY_GAP_STORY_RULES = [
   '- Alcohol and Prohibition: civic and economic history — the ban, the smuggling routes, the patrol boats, repeal. Adventure framing; no speakeasy glamour, no drinking detail.',
   '- Fear: no haunting framing. Legends are told as documented history, or not told.',
   '- Never falsify: a place where something sad happened does not become a place where nothing happened. Choose what to tell; do not rewrite what happened.',
+].join('\n');
+
+/**
+ * Kid gap-story rules (Dec 14, 2026, ◆5): Family safety plus
+ * the kid form. A gap telling generated for the Kids preset is
+ * not merely G-rated adult prose — it is retold from a kid's
+ * point of view, at kid scale, with one wonder nugget and one
+ * participation beat that never needs the driver.
+ */
+export const KID_GAP_STORY_RULES = [
+  FAMILY_GAP_STORY_RULES,
+  'AUDIENCE: KIDS IN THE BACK SEAT — the kid form governs the telling:',
+  '- Point of view: frame the place through a kid’s eyes. Miles is still the storyteller; do not pretend to be a child.',
+  '- Scale: translate size, height, age, and distance into kid-true comparisons (a bus, a classroom, a grown-up, a birthday) without inventing facts.',
+  '- Shape: wonder first, one clear educational nugget, and one gentle participation beat addressed to the back seat (spot, count, imagine, or shout an answer). Participation never requires the driver, a tap, a prize, points, or judging one child against another.',
+  '- Register: Campfire coat, warm and playful, never baby talk and never a kids’-show host. Short sentences are welcome; condescension is not.',
+  '- Length: a 60–90 second telling. End on the wonder, not a lesson summary.',
 ].join('\n');
 
 /**
@@ -883,6 +963,8 @@ export interface BridgeContext {
    * marker speaks only this, in honest bands.
    */
   segDistanceM?: number | null;
+  /** Kids in the back seat (Dec 14, 2026): short kid-POV bridge, no adult gist. */
+  kidsInCar?: boolean;
 }
 
 /**
@@ -1120,10 +1202,53 @@ export function bridgeTextFor(
      * restricted set decides, commission or not.
      */
     commission?: boolean;
+    /** Kids in the back seat when no BridgeContext rides along (portal hops). */
+    kidsInCar?: boolean;
   } = {},
 ): string {
   const ctx = opts.context;
   const episode = opts.episode ?? newBridgeEpisodeState();
+  if (ctx?.kidsInCar || opts.kidsInCar) {
+    // Kid bridge (Dec 14, 2026): shorter, kid-POV, subject name
+    // + kid hook only. Adult gist sentences never sound here.
+    // Promise discipline, memorial quiet, and off-route honesty
+    // all stand exactly as in the adult bridge.
+    let text: string;
+    let move: BridgeMove = 'anchor';
+    if (ctx?.nextUncommitted) {
+      text = `From ${prev.placeName}, we roll on, back seat.`;
+      move = 'quiet-handoff';
+      episode.openings.push('rolling');
+    } else if (ctx?.memorialPair || ctx?.somberPair) {
+      text = `From ${prev.placeName}, we roll on quietly. Next is ${next.placeName}.`;
+      move = 'quiet-handoff';
+      episode.openings.push('rolling');
+    } else if (opts.portalTopic) {
+      text = `Back seat, we are ranging off our road for a treasure — ${next.placeName}, clear across the county. The ${opts.portalTopic} thread ties it to ${prev.placeName}.`;
+      episode.openings.push('portal');
+    } else if (ctx?.wovenSubject || ctx?.offRouteSubject) {
+      const subject = ctx.wovenSubject ?? ctx.offRouteSubject ?? next.placeName;
+      text = `Back seat, this next treasure is not on our road — it is ${subject}, clear across the county. We are following the story thread to it.`;
+      episode.openings.push('rolling');
+      move = ctx.wovenSubject ? 'thread-stitch' : 'anchor';
+    } else if (ctx?.role === 'payoff') {
+      text = `Back seat, here comes the big treasure — ${next.placeName}. Keep your ears open.`;
+      episode.openings.push('ahead');
+      move = 'forward-tease';
+    } else {
+      const heads = [
+        `Back seat, from ${prev.placeName} we roll on. Next treasure: ${next.placeName}.`,
+        `Eyes up, explorers — ${next.placeName} is coming, and it has a story to tell.`,
+        `From ${prev.placeName}, the road carries us to ${next.placeName}. Listen for the wonder.`,
+      ];
+      const shapes: BridgeOpeningShape[] = ['next', 'ahead', 'carries'];
+      const idx = episode.openings.length % heads.length;
+      text = heads[idx];
+      episode.openings.push(shapes[idx]);
+    }
+    episode.moves.push(move);
+    return spokenFormText(text);
+  }
   const sentences: string[] = [];
   // An off-route climax gets no "just ahead" head — the story
   // is not ahead, it is across the county, and the bridge
