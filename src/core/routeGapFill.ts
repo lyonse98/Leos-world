@@ -66,6 +66,7 @@ import {
   type PlanItem,
   type RoutePlan,
 } from './routeMode';
+import { isKidAngle } from './kidAngles';
 import { FAMILY_GAP_STORY_RULES } from './narration';
 import { profileRankOf, profileWeightMap } from './profileRank';
 import { registryNear } from './facts';
@@ -756,7 +757,9 @@ export async function fillRouteGaps(
   // a discovered subject on covered ground is never generated —
   // the shelf owns that place, heard or not.
   const coveredPlaceKeys = new Set<string>([
-    ...[...ctx.fetchedUnits].map(u => u.placeKey),
+    // Kid rows cover nothing here (Dec 14, 2026): they never
+    // fill, so their ground does not block a generated fill.
+    ...[...ctx.fetchedUnits].filter(u => !isKidAngle(u.angle)).map(u => u.placeKey),
     ...items.filter(i => i.unit).map(i => (i.unit as LibraryUnit).placeKey),
   ]);
   // The composer's corridor membership, same class-aware
@@ -783,6 +786,7 @@ export async function fillRouteGaps(
   const fillTwins = new Map<string, LibraryUnit>();
   const fillSupply: number[] = new Array(FAIRNESS_BUCKETS).fill(0);
   for (const u of ctx.fetchedUnits) {
+    if (isKidAngle(u.angle)) continue; // never fill supply, never a fill twin
     if (isShortCutAngle(u.angle)) {
       fillTwins.set(`${u.placeKey}|${u.angle.slice(0, -SHORT_CUT_SUFFIX.length)}`, u);
       continue;
@@ -827,6 +831,13 @@ export async function fillRouteGaps(
     for (const u of ctx.fetchedUnits) {
       if (plannedIds.has(u.id) || ctx.heardKeys.has(u.id)) continue;
       if (u.angle === 'neighborhood_intro_greet' || u.angle === 'filler' || u.angle === 'filler_hosted') continue;
+      // Kid tranche (Dec 14, 2026): kid rows never take a
+      // filler seat — the Coverage Guarantee's fill included,
+      // at any gate. Under the Kids preset they seat through
+      // the composer's own tiling, ranked first at their
+      // ground; a gap they did not win stays the adult
+      // shelf's (or generation's) to fill.
+      if (isKidAngle(u.angle)) continue;
       // Short cuts (Nov 12, 2026): a twin row is version
       // material for its base, never a fill candidate in its
       // own right — the version decision happens at the

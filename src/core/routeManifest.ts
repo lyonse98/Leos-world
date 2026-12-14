@@ -9,6 +9,7 @@
 // the harness proves the builder offline.
 
 import { haversineM, type GeoPoint, type LibraryUnit, type RoutePlan } from './routeMode';
+import { isKidAngle } from './kidAngles';
 
 /**
  * Human-readable episode titles for the routeTags topic
@@ -88,6 +89,8 @@ export interface ManifestRider {
   label: string;
   interests: readonly string[];
   familiarity: string;
+  /** Occupants class (Dec 14, 2026): 'kids' earns kid tellings their why-line. */
+  occupants?: string;
 }
 
 /** The ride estimate in plain words, minus rideEstimateLine's tail clause (the card carries its own lines). */
@@ -144,7 +147,9 @@ function whyLinesFor(
     if (it.kind !== 'story' || !it.unit) continue;
     const unit = it.unit;
     const interest = rider.interests.find(t => unit.topics.includes(t));
-    if (interest) {
+    if (rider.occupants === 'kids' && isKidAngle(unit.angle)) {
+      lines.push({ storyName: unit.placeName, why: 'For the kids in back' });
+    } else if (interest) {
       lines.push({ storyName: unit.placeName, why: `For ${rider.label} — ${threadTitle(interest)}` });
     } else if (visitor && !unit.memorial && unit.angle.startsWith('landmark')) {
       lines.push({ storyName: unit.placeName, why: 'A name your guests will know' });

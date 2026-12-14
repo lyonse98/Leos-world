@@ -27,6 +27,7 @@
 
 import { memorialFor } from '../data/routeMemorial';
 import { tagsFor } from '../data/routeTags';
+import { isKidAngle } from './kidAngles';
 
 export type TellingRegister = 'campfire' | 'newspaperman' | 'long-lens' | 'night-watch';
 
@@ -63,6 +64,11 @@ const NEWSPAPERMAN_TOPICS = new Set(['Rail', 'Highway', 'How It Works', 'Sport']
  * positive evidence.
  */
 export function registerFor(placeKey: string, angle: string): TellingRegister {
+  // Kid form wears the Campfire coat (Dec 14, 2026, ◆5) —
+  // pinned by angle so corridor_kids does not read as
+  // Newspaperman transit material and a regen's topic tags
+  // (Coast, Rail) cannot re-coat a kid telling.
+  if (isKidAngle(angle)) return 'campfire';
   const base = baseAngleOf(angle);
   if (memorialFor(placeKey, base)) return 'night-watch';
   const own = tagsFor(placeKey, angle);

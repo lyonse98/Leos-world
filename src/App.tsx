@@ -15,6 +15,7 @@ import {
   type RiderPresetState,
 } from './core/riderPresets';
 import { RiderChips, RiderPresetEditor } from './riderPresetUi';
+import { isKidAngle, kidGateOpen } from './core/kidAngles';
 import { SeedCard, YourMilesScreen } from './profileUi';
 import { LookupSeat } from './lookupUi';
 import { usePosition, useWakeLock } from './hooks';
@@ -2477,6 +2478,9 @@ function MilesApp() {
       // ceilings bound the worst case (see routeMode).
       const fetchOrder = orderFetchCandidates(index, route.path, geocoded.location, (pk, ang) => tagsFor(pk, ang), {
         userTopics: input.topics,
+        // Kid tranche (Dec 14, 2026): kid rows enter the fetch
+        // only under the Kids preset at its Family audience.
+        kidsInBack: kidGateOpen(rider?.occupants, input.audience),
       });
       const fetched = await fetchHeardAwareCandidates({
         geoOrder: fetchOrder.geo,
@@ -2652,6 +2656,7 @@ function MilesApp() {
         heardKeys,
         corridorTellingCounts,
         audience: input.audience,
+        riderOccupants: rider?.occupants,
       });
       const threadResolution = resolveThreadCandidates({
         geoPool: menuPools.geoAll,
@@ -2842,6 +2847,7 @@ function MilesApp() {
         riderFamiliarity: rider?.familiarity,
         riderLength: rider?.lengthAppetite,
         riderAck: riderAckLine(rider),
+        riderOccupants: rider?.occupants,
         ...(threadChoice ? { threadChoice } : {}),
         toneMenu,
       };
@@ -2864,6 +2870,7 @@ function MilesApp() {
         for (const entry of dayBankFor(md.month, md.day)) {
           const cut = entry.id.indexOf('|');
           if (cut < 0) continue;
+          if (isKidAngle(entry.id.slice(cut + 1))) continue; // kid rows never bank-seat
           const row = await fetchLibraryRow(entry.id.slice(0, cut), entry.id.slice(cut + 1));
           if (
             !row ||
@@ -2913,6 +2920,9 @@ function MilesApp() {
           .filter(
             e =>
               e.angle.startsWith('landmark') &&
+              // Kid rows are ground material only — never the
+              // off-route portal climax.
+              !isKidAngle(e.angle) &&
               // Short cuts are version material, never a
               // climax candidate in their own right.
               !isShortCutAngle(e.angle) &&
@@ -3339,7 +3349,12 @@ function MilesApp() {
         ? buildManifest(plan, manifestHeardKeys, {
             originName: manifestOrigin,
             rider: rider
-              ? { label: rider.label, interests: rider.interests, familiarity: rider.familiarity }
+              ? {
+                  label: rider.label,
+                  interests: rider.interests,
+                  familiarity: rider.familiarity,
+                  occupants: rider.occupants,
+                }
               : null,
           })
         : null;

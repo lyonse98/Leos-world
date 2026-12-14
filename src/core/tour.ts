@@ -20,6 +20,7 @@ import {
 import * as backend from './backend';
 import { isHousePlaceName, isHouseStory } from './houseClass';
 import { findPortalTarget, type PortalStoryRef } from './housePortal';
+import { isKidAngle } from './kidAngles';
 import {
   imagabilityVerdict,
   type ImagabilityContext,
@@ -515,6 +516,14 @@ const INTRO_ANGLES: ReadonlySet<string> = new Set([
   'neighborhood_intro_greet',
   'neighborhood_intro_entry',
 ]);
+// Kid tranche (Dec 14, 2026): freeform has no Kids-preset
+// surface until rider W3, so kid-class rows
+// (landmark_kids / welcome_kids / corridor_kids —
+// kidAngles.isKidAngle) are excluded from EVERY freeform
+// lane below: the library find, the corridor family, the
+// junction row, the portal payload pool, the day bank, and
+// the supply/signal counts that price adult serves. The
+// route composer is their only seat, under its kid gate.
 /**
  * The entry-anchored welcome variant (Nov 28, 2026 — Erik's
  * ruling, the welcome-fix program's Half-2 contract). The
@@ -2063,7 +2072,8 @@ export class Tour {
             e.angle !== 'filler' &&
             !INTRO_ANGLES.has(e.angle) &&
             !isWovenTwinAngle(e.angle) &&
-            !isShortCutAngle(e.angle),
+            !isShortCutAngle(e.angle) &&
+            !isKidAngle(e.angle),
         )
         .map(e => e.place_key),
     );
@@ -2217,6 +2227,14 @@ export class Tour {
     if (!this.heardLedgerHydrated) return Promise.resolve();
     const work = (async () => {
       if (this.heardStoryTexts.size === 0) return;
+      // Kid rows DO derive (Dec 14, 2026): a kid telling heard
+      // on a Kids-preset route drive files its text + place
+      // topic in the ledger, and derivation must mark the kid
+      // base angle — otherwise no angle matches, the place
+      // never reads derived, and the place-level block would
+      // silence the ADULT tellings here. Heard independence
+      // cuts both ways; fully-heard below still excludes kid
+      // angles from its count.
       const entries = this.libraryIndex.filter(
         e => e.place_key === placeKey && e.angle !== 'filler' && !isWovenTwinAngle(e.angle),
       );
@@ -2315,7 +2333,12 @@ export class Tour {
         e.angle !== 'filler' &&
         !INTRO_ANGLES.has(e.angle) &&
         !isWovenTwinAngle(e.angle) &&
-        !isShortCutAngle(e.angle),
+        !isShortCutAngle(e.angle) &&
+        // Kid angles never count toward fully-heard in a
+        // non-kids context (Dec 14, 2026): a place whose only
+        // unheard angle is a kid telling IS fully heard for
+        // this drive — the kid row could not seat here anyway.
+        !isKidAngle(e.angle),
     );
     if (seatable.length === 0) return true;
     if (!this.heardAnglesDerived.has(subject)) return true;
@@ -4923,6 +4946,7 @@ export class Tour {
     const entry = this.libraryIndex.find(
       e =>
         isJunctionKey(e.place_key) &&
+        !isKidAngle(e.angle) &&
         !this.entryGeoFenced(e) &&
         !this.entryTaleLocked(e) &&
         !this.junctionServed.has(e.place_key) &&
@@ -5047,6 +5071,7 @@ export class Tour {
           e.place_key === backend.placeKeyOf(segment.displayName) &&
           e.angle !== 'filler' &&
           !INTRO_ANGLES.has(e.angle) &&
+          !isKidAngle(e.angle) &&
           !this.entryGeoFenced(e) && // geo-fence (Dec 2, 2026)
           !isWovenTwinAngle(e.angle) &&
           !isShortCutAngle(e.angle),
@@ -5526,7 +5551,9 @@ export class Tour {
     }
     this.eventPoolAt = now;
     this.eventPoolPos = { lat: this.position.lat, lng: this.position.lng };
-    const shelfKeys = new Set(this.libraryIndex.map(e => e.place_key));
+    const shelfKeys = new Set(
+      this.libraryIndex.filter(e => !isKidAngle(e.angle)).map(e => e.place_key),
+    );
     void this.seams
       .discoverEventCandidates([{ lat: this.position.lat, lng: this.position.lng, kind: 'position' }], {
         shelfKeys,
@@ -5971,6 +5998,7 @@ export class Tour {
     const seen = new Set<string>();
     for (const e of this.libraryIndex) {
       if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle) || isWovenTwinAngle(e.angle)) continue;
+      if (isKidAngle(e.angle)) continue; // kid rows are not freeform supply
       if (this.entryGeoFenced(e)) continue; // fenced rows are not servable supply (Dec 2, 2026)
       if (this.entryHeardCrossDay(e)) continue; // angle level (Dec 7, 2026): unheard angles of heard places still supply
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
@@ -6088,7 +6116,7 @@ export class Tour {
   private candidateIsHouse(candidate: facts.Candidate): boolean {
     if (isHousePlaceName(candidate.name)) return true;
     const key = backend.placeKeyOf(candidate.name);
-    return this.libraryIndex.some(e => e.place_key === key && this.isHouseEntry(e));
+    return this.libraryIndex.some(e => e.place_key === key && !isKidAngle(e.angle) && this.isHouseEntry(e));
   }
 
   /** Is a committed item a house story (name signal, or its shelf row's Architecture tag)? */
@@ -6096,7 +6124,9 @@ export class Tour {
     if (isHousePlaceName(item.label)) return true;
     return (
       !!item.subject &&
-      this.libraryIndex.some(e => e.place_key === item.subject && this.isHouseEntry(e))
+      this.libraryIndex.some(
+        e => e.place_key === item.subject && !isKidAngle(e.angle) && this.isHouseEntry(e),
+      )
     );
   }
 
@@ -6137,6 +6167,7 @@ export class Tour {
     const registryNames = REGISTRY_NAMES;
     const byKey = new Map<string, backend.LibraryIndexEntry[]>();
     for (const e of this.libraryIndex) {
+      if (isKidAngle(e.angle)) continue; // kid rows cast no register shadow
       const list = byKey.get(e.place_key) ?? [];
       list.push(e);
       byKey.set(e.place_key, list);
@@ -6190,7 +6221,7 @@ export class Tour {
     // unless the standing shelf knows a stronger angle for
     // it (then the shelf's story is the claim, and the
     // candidate is ordinary material).
-    if (!this.libraryIndex.some(e => e.place_key === key)) {
+    if (!this.libraryIndex.some(e => e.place_key === key && !isKidAngle(e.angle))) {
       if (STRONGER_TAGGED_KEYS.has(key)) return false;
       if (REGISTRY_NAMES.has(normalizeRegistryName(candidate.name))) return true;
     }
@@ -6278,6 +6309,7 @@ export class Tour {
         return entry;
       };
       for (const e of this.libraryIndex) {
+        if (isKidAngle(e.angle)) continue; // kid breadth is not adult recognition
         const entry = slot(e.place_key);
         entry.angles.add(e.angle);
         for (const t of tagsFor(e.place_key, e.angle).topics) entry.topics.add(t);
@@ -6285,6 +6317,7 @@ export class Tour {
       for (const id of Object.keys(ROUTE_TAGS)) {
         const cut = id.lastIndexOf('|');
         if (cut < 0) continue;
+        if (isKidAngle(id.slice(cut + 1))) continue;
         const entry = slot(id.slice(0, cut));
         entry.angles.add(id.slice(cut + 1));
         for (const t of ROUTE_TAGS[id].topics) entry.topics.add(t);
@@ -6422,7 +6455,8 @@ export class Tour {
         e.angle === 'filler' ||
         INTRO_ANGLES.has(e.angle) ||
         isWovenTwinAngle(e.angle) ||
-        isShortCutAngle(e.angle)
+        isShortCutAngle(e.angle) ||
+        isKidAngle(e.angle)
       )
         continue;
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
@@ -6538,6 +6572,10 @@ export class Tour {
       e.place_key === key &&
       e.angle !== 'filler' &&
       !INTRO_ANGLES.has(e.angle) &&
+      // Kid tranche (Dec 14, 2026): freeform excludes kid
+      // rows entirely until rider W3 wires a preset surface
+      // here — safe default, no fence fork.
+      !isKidAngle(e.angle) &&
       !this.entryGeoFenced(e) && // geo-fence (Dec 2, 2026): home rows never serve abroad
       !isWovenTwinAngle(e.angle) &&
       // A short cut is never picked AS an angle: left in
@@ -9033,7 +9071,7 @@ export class Tour {
           // serve path as a standalone serve, which is exactly
           // what the ruling forbids.
           if (isHousePlaceName(candidate.name)) continue;
-          if (this.libraryIndex.some(e => e.place_key === key && !this.entryGeoFenced(e))) continue; // banked beats generated — unless the banked row is geo-fenced here (Dec 2, 2026)
+          if (this.libraryIndex.some(e => e.place_key === key && !isKidAngle(e.angle) && !this.entryGeoFenced(e))) continue; // banked beats generated — unless the banked row is geo-fenced here (Dec 2, 2026)
           // Fit check (Nov 1): banked text is a generation spend
           // too — do not bank a story whose projected start (one
           // story deeper than the serve path, S9's depth) already
@@ -9201,6 +9239,7 @@ export class Tour {
       for (const entry of dayBankFor(md.month, md.day)) {
         const cut = entry.id.indexOf('|');
         if (cut < 0) continue;
+        if (isKidAngle(entry.id.slice(cut + 1))) continue; // kid rows never bank-seat
         const row = await this.seams.fetchLibraryRow(entry.id.slice(0, cut), entry.id.slice(cut + 1));
         if (!row || !row.audio_path) continue;
         const f: DayBankFillerEntry = {

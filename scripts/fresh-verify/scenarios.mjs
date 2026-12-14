@@ -16137,4 +16137,125 @@ export async function runScenarios(Tour, extras) {
       !capped.some(e => e.name === 'Place 0'));
   }
 
+  // ---------------------------------------------------------- DF-14 kid tranche (Dec 14, 2026)
+  // Erik's ◆ rulings: kid angles seat only under the
+  // Kids-in-back preset (route); freeform excludes them
+  // entirely until rider W3; heard-independent both ways.
+  suite('DF-14 kid angles: own base, Campfire coat, tag machinery safe pre-regen');
+  {
+    check('kid angles are their own base (heard independence by construction)',
+      tellingTags.baseAngleOf('landmark_kids') === 'landmark_kids' &&
+        tellingTags.baseAngleOf('welcome_kids') === 'welcome_kids' &&
+        tellingTags.baseAngleOf('corridor_kids') === 'corridor_kids');
+    check('kid tellings wear the Campfire coat at any ground',
+      tellingTags.registerFor('some segment', 'corridor_kids') === 'campfire' &&
+        tellingTags.registerFor('balboa park', 'landmark_kids') === 'campfire' &&
+        tellingTags.registerFor('university city', 'welcome_kids') === 'campfire' &&
+        tellingTags.tempoRateFor('some segment', 'corridor_kids') === 1);
+    check('unregistered kid rows read neutral tags, never crash',
+      routeMode.familyClassOf({
+        id: 'x|landmark_kids', placeKey: 'x', placeName: 'x', angle: 'landmark_kids',
+        lat: 0, lng: 0, durationSec: 55, topics: [], tone: null, toneSecondary: null,
+        audioPath: null, storyText: null,
+      }) === 'clean');
+  }
+
+  suite('DF-14 freeform leak: kid rows never serve, adult telling still does');
+  {
+    resetLocalStorage();
+    const world = makeWorld(Tour, {
+      candidates: [makeCandidate('Kid Museum')],
+      // Kid row FIRST in index order: an unguarded find would
+      // deal it before the adult telling.
+      library: [{ name: 'Kid Museum', angles: ['landmark_kids', 'landmark_origin'] }],
+    });
+    const audio = new FakeAudio(world.clock, okPolicy());
+    const tour = await startAt(world, audio, UTC);
+    for (let i = 0; i < 40; i++) await world.clock.advance(5_000);
+    const played = world
+      .eventsOf('story_played')
+      .filter(e => e.payload.subject === 'kid museum' && e.payload.source === 'library');
+    check('the adult telling serves from the shelf',
+      played.some(e => e.payload.angle === 'landmark_origin'),
+      JSON.stringify(played.map(e => e.payload.angle)));
+    check('the kid telling never commits in freeform',
+      !played.some(e => e.payload.angle === 'landmark_kids'),
+      JSON.stringify(played.map(e => e.payload.angle)));
+    tour.endTour();
+  }
+
+  suite('DF-14 heard independence: kid heard ≠ adult blocked; adult heard + kid unheard = fully heard');
+  {
+    const KID_TEXT = (name, angle) => `The library story of ${name} (${angle}). `.repeat(40);
+    const runKidWorld = async heardTexts => {
+      resetLocalStorage();
+      const world = makeWorld(Tour, {
+        candidates: [makeCandidate('Kid Museum')],
+        library: [{ name: 'Kid Museum', angles: ['landmark_origin', 'landmark_kids'] }],
+      });
+      world.seams.fetchHeardTopics = async () => ['Kid Museum'];
+      world.seams.fetchHeardStoryTexts = async () => heardTexts;
+      const audio = new FakeAudio(world.clock, okPolicy());
+      const tour = await startAt(world, audio, UTC);
+      for (let i = 0; i < 40; i++) await world.clock.advance(5_000);
+      const played = world
+        .eventsOf('story_played')
+        .filter(e => e.payload.subject === 'kid museum' && e.payload.source === 'library');
+      tour.endTour();
+      return played;
+    };
+    const kidHeard = await runKidWorld([KID_TEXT('Kid Museum', 'landmark_kids')]);
+    check('kid telling heard on a Kids drive: the adult telling still serves',
+      kidHeard.some(e => e.payload.angle === 'landmark_origin'),
+      JSON.stringify(kidHeard.map(e => e.payload.angle)));
+    const adultHeard = await runKidWorld([KID_TEXT('Kid Museum', 'landmark_origin')]);
+    check('adult heard, kid unheard: place reads fully heard, nothing serves',
+      adultHeard.length === 0,
+      JSON.stringify(adultHeard.map(e => e.payload.angle)));
+  }
+
+  suite('DF-14 lookup + manifest: kid rows never answer; kid why-line under Kids');
+  {
+    const rows = [
+      { place_key: 'zoo', place_name: 'Zoo', angle: 'landmark_kids', lat: 32.7, lng: -117.25 },
+      { place_key: 'zoo', place_name: 'Zoo', angle: 'landmark_origin', lat: 32.7, lng: -117.25 },
+    ];
+    const places = lookup.groupShelfPlaces(rows);
+    check('lookup primary row is the adult telling, not landmark_kids',
+      lookup.primaryShelfRow(places.get('zoo')).angle === 'landmark_origin');
+    check('a kid row is not lookup depth',
+      lookup.shelfHasDepth(places.get('zoo'), 'landmark_origin') === false &&
+        lookup.nextShelfRow(places.get('zoo'), 'landmark_origin') === null);
+    const kidOnly = lookup.groupShelfPlaces([rows[0]]);
+    check('kid-only shelf: no primary row — the lookup stands down',
+      lookup.primaryShelfRow(kidOnly.get('zoo')) === null);
+    const plan = {
+      items: [
+        {
+          kind: 'story',
+          id: 'zoo|landmark_kids',
+          label: 'Zoo',
+          durationSec: 55,
+          unit: {
+            id: 'zoo|landmark_kids', placeKey: 'zoo', placeName: 'Zoo', angle: 'landmark_kids',
+            lat: 32.7, lng: -117.25, durationSec: 55, topics: [], tone: 'light',
+            toneSecondary: null, audioPath: 'x.wav', storyText: 't',
+          },
+        },
+      ],
+      destinationName: 'Dest',
+      driveSec: 1200,
+      budgetSec: 1200,
+      thread: null,
+    };
+    const manifest = routeManifest.buildManifest(plan, new Set(), {
+      originName: 'Home',
+      rider: { label: 'Kids in back', interests: [], familiarity: 'local', occupants: 'kids' },
+    });
+    check('kid telling earns its why-line under the Kids preset',
+      manifest.whyLines.some(l => l.storyName === 'Zoo' && l.why === 'For the kids in back'),
+      JSON.stringify(manifest.whyLines));
+  }
+
+
 }

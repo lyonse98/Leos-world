@@ -176,6 +176,7 @@ import {
   type LibraryRow,
 } from './backend';
 import { generateAnswerText, generateVisionText, synthesizeSpeech, ttsQuotaTripped } from './gemini';
+import { isKidAngle } from './kidAngles';
 import { geoFenceVerdict, type GeoFenceVerdict } from './geoFence';
 import {
   candidateTopics,
@@ -831,8 +832,13 @@ function angleRank(angle: string): number {
  * held. Deterministic: rank, then angle name.
  */
 export function primaryShelfRow(place: ShelfPlace): LibraryIndexEntry | null {
-  const full = place.rows.filter(r => !r.angle.endsWith(SHORT_CUT_SUFFIX) && !isFillerAngle(r.angle));
-  const pool = full.length > 0 ? full : place.rows;
+  // Kid rows never answer a lookup (Dec 14, 2026): the seat
+  // has no Kids preset, and 'landmark_kids' would otherwise
+  // win the angle-name tiebreak over the adult telling.
+  const full = place.rows.filter(
+    r => !r.angle.endsWith(SHORT_CUT_SUFFIX) && !isFillerAngle(r.angle) && !isKidAngle(r.angle),
+  );
+  const pool = full.length > 0 ? full : place.rows.filter(r => !isKidAngle(r.angle));
   if (pool.length === 0) return null;
   return [...pool].sort((a, b) => angleRank(a.angle) - angleRank(b.angle) || a.angle.localeCompare(b.angle))[0];
 }
@@ -841,7 +847,11 @@ export function primaryShelfRow(place: ShelfPlace): LibraryIndexEntry | null {
 export function nextShelfRow(place: ShelfPlace, usedAngle: string): LibraryIndexEntry | null {
   const usedBase = baseAngleOf(usedAngle);
   const others = place.rows.filter(
-    r => !r.angle.endsWith(SHORT_CUT_SUFFIX) && !isFillerAngle(r.angle) && baseAngleOf(r.angle) !== usedBase,
+    r =>
+      !r.angle.endsWith(SHORT_CUT_SUFFIX) &&
+      !isFillerAngle(r.angle) &&
+      !isKidAngle(r.angle) &&
+      baseAngleOf(r.angle) !== usedBase,
   );
   if (others.length === 0) return null;
   return [...others].sort((a, b) => angleRank(a.angle) - angleRank(b.angle) || a.angle.localeCompare(b.angle))[0];
@@ -2693,7 +2703,13 @@ export class LookupSession {
    */
   private untoldShelfRow(place: ShelfPlace, used: LibraryIndexEntry): LibraryIndexEntry | null {
     const pool = place.rows
-      .filter(r => !r.angle.endsWith(SHORT_CUT_SUFFIX) && !isFillerAngle(r.angle) && r.angle !== used.angle)
+      .filter(
+        r =>
+          !r.angle.endsWith(SHORT_CUT_SUFFIX) &&
+          !isFillerAngle(r.angle) &&
+          !isKidAngle(r.angle) &&
+          r.angle !== used.angle,
+      )
       .sort((a, b) => angleRank(a.angle) - angleRank(b.angle) || a.angle.localeCompare(b.angle));
     const usedBase = baseAngleOf(used.angle);
     const ordered = [

@@ -26,7 +26,10 @@ import { houseRank, houseRankForPlaceKey, isHouseStory } from './houseClass';
 import { isPortalTarget } from './housePortal';
 import { activePartners, partnerForUnit, PARTNERS, type Partner } from '../data/partners';
 import { profileRankOf, profileWeightMap } from './profileRank';
-import type { RiderFamiliarity, RiderLengthAppetite } from './riderPresets';
+import type { RiderFamiliarity, RiderLengthAppetite, RiderOccupants } from './riderPresets';
+import { isKidAngle, kidAngleRank, kidGateOpen } from './kidAngles';
+
+export { isKidAngle, kidGateOpen } from './kidAngles';
 import {
   anniversaryOn,
   DATE_FILLER_CAP,
@@ -691,6 +694,10 @@ export function parseRouteInputLocal(raw: string, nowMs: number): ParsedRouteInp
 /** Angles that are NOT tileable route stories (welcomes + filler lanes). */
 export const NON_STORY_ANGLES = new Set([
   'neighborhood_intro',
+  // Kid welcome (Dec 14, 2026): welcome-lane material like the
+  // intro family — it tiles ONLY through the composer's kid
+  // gate (partitionRoutePools), never as an ordinary story.
+  'welcome_kids',
   'neighborhood_intro_greet',
   // The entry-anchored welcome variant (Nov 28, 2026 — the
   // Half-2 contract in tour.ts): welcome-lane material, never
@@ -985,7 +992,7 @@ export function progressBucket(progress: number): number {
  * narration last.
  */
 export function angleClassRank(angle: string): number {
-  return isCorridorAngle(angle) ? 1 : 0;
+  return isCorridorClassAngle(angle) ? 1 : 0;
 }
 
 // ------------------------------------------------------------ composer v3: acts (commit B)
@@ -1156,6 +1163,23 @@ export function isShortCutAngle(angle: string): boolean {
  */
 export function isCorridorAngle(angle: string): boolean {
   return angle === 'corridor' || /^corridor-\d+$/.test(angle);
+}
+
+/**
+ * Corridor CLASS (Dec 14, 2026 — kid tranche): the adult
+ * corridor family plus 'corridor_kids', the kid corridor
+ * telling under the same segment/junction place_key. Class
+ * membership is what angle-class rank, the act quality floor,
+ * the lifetime telling cap, span dedupe, the presence wall
+ * and the acts summary read — a kid corridor telling is
+ * corridor narration in every one of those rules, preferred
+ * at the corridor seat only through the kid rank term under
+ * the Kids preset. isCorridorAngle itself stays the adult
+ * family (the freeform lane's deal order reads its own copy;
+ * kid rows never deal there).
+ */
+export function isCorridorClassAngle(angle: string): boolean {
+  return isCorridorAngle(angle) || angle === 'corridor_kids';
 }
 
 /** "placeKey|baseAngle" → the short-cut unit a pool carries for it, when it carries one. */
@@ -1355,7 +1379,7 @@ export function orderFetchCandidates(
   path: GeoPoint[],
   destination: GeoPoint,
   tagsOf: (placeKey: string, angle: string) => { topics: string[] },
-  opts: { userTopics?: string[] } = {},
+  opts: { userTopics?: string[]; kidsInBack?: boolean } = {},
 ): { geo: FetchIndexEntry[]; portals: FetchIndexEntry[] } {
   const near = (e: FetchIndexEntry) =>
     haversineM({ lat: e.lat, lng: e.lng }, destination) <= DESTINATION_RADIUS_M ||
@@ -1365,6 +1389,20 @@ export function orderFetchCandidates(
   const offPath: FetchIndexEntry[] = [];
   for (const e of entries) {
     if (FETCH_EXCLUDED_ANGLES.has(e.angle)) continue;
+    // Kid tranche (Dec 14, 2026): kid rows are fetched ONLY
+    // when the kid gate is open (Kids preset + Family
+    // audience — kidAngles.kidGateOpen, judged by the caller).
+    // Gate closed, they leave the fetch order entirely, so a
+    // non-Kids build's reads and composition are exactly the
+    // pre-tranche build's even with kid rows on the shelf.
+    // Gate open, a kid row is geographic material at its own
+    // ground only — never a portal candidate off its ground.
+    if (isKidAngle(e.angle)) {
+      if (opts.kidsInBack === true && near(e)) {
+        geo.push({ e, p: progressAlongPath({ lat: e.lat, lng: e.lng }, path) });
+      }
+      continue;
+    }
     if (near(e)) geo.push({ e, p: progressAlongPath({ lat: e.lat, lng: e.lng }, path) });
     else if (e.angle !== 'neighborhood_intro') offPath.push(e);
   }
@@ -1378,6 +1416,11 @@ export function orderFetchCandidates(
   for (const list of buckets.values())
     list.sort(
       (a, b) =>
+        // Kid rows read first in their decile (gate open only —
+        // they are absent otherwise): the preset's point is the
+        // kid tellings, and the heard-aware caps must not spend
+        // the decile's reads before reaching them.
+        (isKidAngle(a.e.angle) ? 0 : 1) - (isKidAngle(b.e.angle) ? 0 : 1) ||
         houseRankForPlaceKey(a.e.place_key, tagsOf(a.e.place_key, a.e.angle).topics) -
           houseRankForPlaceKey(b.e.place_key, tagsOf(b.e.place_key, b.e.angle).topics) ||
         a.p - b.p,
@@ -1425,7 +1468,7 @@ export function selectFetchCandidates(
   path: GeoPoint[],
   destination: GeoPoint,
   tagsOf: (placeKey: string, angle: string) => { topics: string[] },
-  opts: { geoLimit?: number; portalLimit?: number; userTopics?: string[] } = {},
+  opts: { geoLimit?: number; portalLimit?: number; userTopics?: string[]; kidsInBack?: boolean } = {},
 ): FetchIndexEntry[] {
   const { geo, portals } = orderFetchCandidates(entries, path, destination, tagsOf, opts);
   return [
@@ -1683,6 +1726,10 @@ export function wovenIndexSupportByTopic(
   const support = new Map<string, number>();
   for (const e of entries) {
     if (!e.angle.startsWith('landmark')) continue;
+    // Kid rows are ground material only — never woven support
+    // (a member seats OFF its ground), whatever a presence
+    // regen stamps them.
+    if (isKidAngle(e.angle)) continue;
     const id = `${e.place_key}|${e.angle}`;
     if (opts.fetchedIds.has(id) || opts.heardIds.has(id)) continue;
     if (!eligibleOf(e.place_key, e.angle)) continue;
@@ -1722,6 +1769,8 @@ export function selectMemberFetchEntries(
   for (const e of entries) {
     if (out.length >= cap) break;
     if (!e.angle.startsWith('landmark')) continue;
+    if (isKidAngle(e.angle)) continue; // kid rows never seat as members (above)
+
     if (args.fetchedIds.has(`${e.place_key}|${e.angle}`)) continue;
     if (!args.eligibleOf(e.place_key, e.angle)) continue;
     if (!args.tagsOf(e.place_key, e.angle).topics.includes(args.topic)) continue;
@@ -2498,9 +2547,12 @@ export function partitionRoutePools(
     heardKeys: ReadonlySet<string>;
     corridorTellingCounts?: ReadonlyMap<string, number>;
     audience?: RouteAudience;
+    /** Rider preset occupants (Dec 14, 2026 — kid tranche): with audience 'family', opens the kid gate. */
+    riderOccupants?: RiderOccupants;
   },
 ): RoutePools {
   const family = opts.audience === 'family';
+  const kids = kidGateOpen(opts.riderOccupants, opts.audience);
   const inCorridor = (u: LibraryUnit): boolean =>
     haversineM({ lat: u.lat, lng: u.lng }, destination) <= DESTINATION_RADIUS_M ||
     distanceToPathM({ lat: u.lat, lng: u.lng }, path) <=
@@ -2511,7 +2563,7 @@ export function partitionRoutePools(
   const retiredStretches = new Set<string>();
   if (opts.corridorTellingCounts) {
     for (const u of units) {
-      if (!isCorridorAngle(u.angle)) continue;
+      if (!isCorridorClassAngle(u.angle)) continue;
       if ((opts.corridorTellingCounts.get(normalizePlaceName(u.placeName)) ?? 0) >= CORRIDOR_TELLING_CAP) {
         retiredStretches.add(u.placeKey);
       }
@@ -2541,6 +2593,15 @@ export function partitionRoutePools(
     CORRIDOR_SEGMENTS.find(s => s.displayName === u.placeName) ?? null;
   for (const u of units) {
     if (u.angle === 'neighborhood_intro_greet' || u.angle === 'filler' || u.angle === 'filler_hosted') continue;
+    // Kid tranche (Dec 14, 2026): the partition is the fence.
+    // Gate closed (every non-Kids build, and Kids overridden
+    // off Family), kid rows leave candidacy entirely — geo,
+    // portal and prior-heard alike — so adult composition is
+    // provably unchanged by their presence on the shelf.
+    // Gate open, they are geographic material at their own
+    // ground only (below): a kid telling heard OFF its ground
+    // as a portal/member is not a seat this tranche offers.
+    if (isKidAngle(u.angle) && !kids) continue;
     // Short cuts (Nov 12, 2026): a twin row is version
     // material for its base, never a candidate in its own
     // right — excluded before the heard branch, so a heard
@@ -2554,8 +2615,34 @@ export function partitionRoutePools(
       continue;
     }
     if (u.angle === 'neighborhood_intro') continue;
-    if (isCorridorAngle(u.angle) && retiredStretches.has(u.placeKey)) continue;
+    if (isCorridorClassAngle(u.angle) && retiredStretches.has(u.placeKey)) continue;
     if (family && familyHardExcluded(u)) continue;
+    if (isKidAngle(u.angle)) {
+      // Gate open (closed returned above): geo pool at its
+      // own ground, else nothing. The kid welcome tiles here
+      // as the welcome seat — adult intro/greet rows never
+      // tile in route at all, so the kid welcome is preferred
+      // at that seat by construction; the kid corridor joins
+      // the span dedupe with its adult family below.
+      if (!inCorridor(u)) continue;
+      if (isCorridorClassAngle(u.angle)) {
+        const segment = corridorSegmentOf(u);
+        if (segment) {
+          if (
+            selectedCorridorSpans.some(
+              s => s.id !== segment.id && corridorSpansIntersect(segment, s),
+            )
+          ) {
+            continue;
+          }
+          if (!selectedCorridorSpans.some(s => s.id === segment.id)) {
+            selectedCorridorSpans.push(segment);
+          }
+        }
+      }
+      geoAll.push(u);
+      continue;
+    }
     if (inCorridor(u)) {
       if (isCorridorAngle(u.angle)) {
         const segment = corridorSegmentOf(u);
@@ -2781,7 +2868,7 @@ export function resolveThreadCandidates(args: {
   for (const [placeKey, group] of byPlaceAll) {
     if (group.length < THREAD_MIN_SCORE) continue;
     if (placeKey === args.destinationPlaceKey) continue;
-    if (group.every(u => isCorridorAngle(u.angle))) continue;
+    if (group.every(u => isCorridorClassAngle(u.angle))) continue;
     const anchor = groupAnchorPoint(group);
     if (haversineM(anchor, destination) <= DESTINATION_AREA_M) continue;
     if (haversineM(anchor, origin) <= DESTINATION_AREA_M) continue;
@@ -2833,7 +2920,7 @@ export function resolveThreadCandidates(args: {
   {
     const byRoad = new Map<string, LibraryUnit[]>();
     for (const u of geoPool) {
-      if (!isCorridorAngle(u.angle)) continue;
+      if (!isCorridorClassAngle(u.angle)) continue;
       const road = u.placeName.split(':')[0].trim();
       if (!road) continue;
       const list = byRoad.get(road) ?? [];
@@ -3260,6 +3347,16 @@ export interface ComposeOptions {
   /** Spoken rider acknowledgment for the preview (◆7), one line. */
   riderAck?: string | null;
   /**
+   * Rider preset occupants (Dec 14, 2026 — kid tranche):
+   * 'kids' composing under the Family audience opens the kid
+   * gate (kidAngles.kidGateOpen) — kid tellings seat, ranked
+   * first at their ground. Absent or any other occupants (and
+   * 'kids' overridden to Standard/Unfiltered) the gate is
+   * closed and composition is exactly the pre-tranche
+   * composer's, kid rows on the shelf notwithstanding.
+   */
+  riderOccupants?: RiderOccupants;
+  /**
    * Prior route drives (addendum 2), newest first, with each
    * record's owed subjects ALREADY filtered against the current
    * heard ledger by the caller (routeHistory.stillOwedSubjects)
@@ -3503,7 +3600,12 @@ export function composeRoutePlan(
   const allUnits = units;
   const placeUnits = units.filter(u => u.dayBank == null);
   const placeUnitIds = new Set(placeUnits.map(u => u.id));
-  const bankUnits = units.filter(u => u.dayBank != null && !placeUnitIds.has(u.id));
+  // Kid rows never take the bank seat (Dec 14, 2026), at any
+  // gate — a bank registry that ever names a kid angle finds
+  // the seat shut here, whatever the caller fetched.
+  const bankUnits = units.filter(
+    u => u.dayBank != null && !placeUnitIds.has(u.id) && !isKidAngle(u.angle),
+  );
   units = placeUnits;
   // Audience coloring (Nov 5, 2026): the rating this build
   // composes under. 'family' engages the class machinery
@@ -3536,15 +3638,25 @@ export function composeRoutePlan(
   // Family hard-exclusion rung (Nov 5, 2026: a hard-class
   // unit is out of EVERY lane, because every pool draws from
   // geoAll / portalAll).
+  const kids = kidGateOpen(opts.riderOccupants, audience);
   const { geoAll, portalAll, priorHeard, skippedHeard, retiredStretches } = partitionRoutePools(units, path, destination, {
     heardKeys: opts.heardKeys,
     corridorTellingCounts: opts.corridorTellingCounts,
     audience,
+    riderOccupants: opts.riderOccupants,
   });
 
   const topicSet = new Set(input.topics);
   const topicMatches = topicSet.size > 0 ? geoAll.filter(u => u.topics.some(t => topicSet.has(t))) : [];
-  const pool = topicMatches.length > 0 ? topicMatches : geoAll;
+  // Kid tellings are the Kids preset's point, not a topic
+  // pick: a topic restriction never pools them out (their
+  // tags may also be unregistered until the tranche regen).
+  const pool =
+    topicMatches.length > 0
+      ? kids
+        ? [...topicMatches, ...geoAll.filter(u => isKidAngle(u.angle) && !topicMatches.includes(u))]
+        : topicMatches
+      : geoAll;
   const topicsMatched = topicMatches.length > 0;
 
   // Through-line (differentiator 2): detect the thread on the
@@ -3576,7 +3688,7 @@ export function composeRoutePlan(
   // exhausted-corridor case (see detectRouteThread).
   const wovenSupport = [
     ...portalAll.filter(u => u.wovenEligible === true),
-    ...(opts.memberUnits ?? []).filter(u => u.wovenEligible === true),
+    ...(opts.memberUnits ?? []).filter(u => u.wovenEligible === true && !isKidAngle(u.angle)),
   ];
 
   // Thread determination (thread re-anchor, Nov 5, 2026).
@@ -3793,6 +3905,17 @@ export function composeRoutePlan(
     return 1;
   };
   const threadRank = (u: LibraryUnit): number => (threadMemberIds.has(u.id) ? 0 : 1);
+  // Kid rank (Dec 14, 2026): under the Kids preset a kid
+  // telling ranks FIRST at its ground — ahead of partner,
+  // house, tone, profile and thread terms, behind only the
+  // Family boundary (adult-clean fill behind kid tellings;
+  // a gray adult telling still yields to a clean one). The
+  // kid-vs-kid sub-order (landmark, welcome, corridor) rides
+  // directly beneath it. Gate closed the partition holds no
+  // kid rows and both terms read their neutral value for
+  // every unit — arithmetically parity.
+  const kidRank = (u: LibraryUnit): number => (kids && isKidAngle(u.angle) ? 0 : 1);
+  const kidSubRank = (u: LibraryUnit): number => (kids ? kidAngleRank(u.angle) : 1);
   // On This Day (Dec 5, 2026): the GPS-triggered shape as a
   // rank term — at its own ground on its own date, the
   // anniversary telling outranks an undated telling of EQUAL
@@ -3813,6 +3936,8 @@ export function composeRoutePlan(
   // house still seats when nothing stronger competes.
   const byRank = (a: LibraryUnit, b: LibraryUnit): number =>
     familyRank(a) - familyRank(b) ||
+    kidRank(a) - kidRank(b) ||
+    kidSubRank(a) - kidSubRank(b) ||
     partnerRank(a) - partnerRank(b) ||
     houseRank(a) - houseRank(b) ||
     toneRank(a) - toneRank(b) ||
@@ -4134,8 +4259,12 @@ export function composeRoutePlan(
   // destination unit can anchor the drive's start and still
   // be its climax (sequencing moves it last; the next story
   // opens instead).
+  // A kid telling is never the climax (Dec 14, 2026): 45–60 s
+  // rapid-fire is the tranche's form, and the close belongs to
+  // a full telling. Kid rows seat at their ground in natural
+  // order; the climax rung simply does not see them.
   const climaxCandidates = chosen.filter(
-    u => prog(u) >= CLIMAX_ZONE_START || isDestinationArea(u, destination),
+    u => !isKidAngle(u.angle) && (prog(u) >= CLIMAX_ZONE_START || isDestinationArea(u, destination)),
   );
   let climaxWinner: LibraryUnit | null = null;
   // Rotation rule 4 (climax scarcity): for each candidate,
@@ -4251,6 +4380,9 @@ export function composeRoutePlan(
             // sequence's tail, and nothing follows the tail
             // to be a house's payload.
             !isHouseStory(u) &&
+            // Kid rows never take the portal climax (off-ground
+            // seat; climax-only fetches bypass the partition).
+            !isKidAngle(u.angle) &&
             u.angle.startsWith('landmark') &&
             u.topics.includes(portalTopic) &&
             // Family (Nov 5, 2026): climax-only candidates
@@ -4387,7 +4519,7 @@ export function composeRoutePlan(
       // woven twin stands in the pool is shadowed above and
       // the TWIN is scored in its place: woven register is
       // told ABOUT the place and may honestly travel.
-      if (isCorridorAngle(cand.angle) && !corridorPinInDrivenSpan(cand, path)) continue;
+      if (isCorridorClassAngle(cand.angle) && !corridorPinInDrivenSpan(cand, path)) continue;
       // The portal climax is never ALSO a hop: it already holds
       // the tail slot (consolidation §4).
       if (climaxUnitId !== null && cand.id === climaxUnitId) continue;
@@ -4458,7 +4590,9 @@ export function composeRoutePlan(
   // Hosted-filler spackle: a remainder under 60 s gets one filler
   // rather than a story that cannot fit — never dead air, never a
   // clipped story.
-  const fillers = (opts.fillerUnits ?? []).filter(f => !opts.heardKeys.has(f.id));
+  const fillers = (opts.fillerUnits ?? []).filter(
+    f => !opts.heardKeys.has(f.id) && !isKidAngle(f.angle),
+  );
   if (Number.isFinite(budgetSec) && fillers.length > 0 && total < budgetSec && budgetSec - total < 60) {
     const f = fillers[0];
     sequence.push({ unit: f });
@@ -4736,6 +4870,9 @@ export function composeRoutePlan(
       .filter(
         u =>
           dateRank(u) === 0 &&
+          // Kid rows never take a filler seat (Dec 14, 2026) —
+          // the date seat included, anniversary or not.
+          !isKidAngle(u.angle) &&
           !chosenIds.has(u.id) &&
           !chosenPlaces.has(u.placeKey) &&
           !u.memorial &&
@@ -5419,7 +5556,7 @@ export function composeRoutePlan(
     const line = actLines[actIndexForProgress(it.anchorProgress ?? 0)];
     line.stories += 1;
     if (it.unit.angle.startsWith('landmark')) line.landmark += 1;
-    else if (isCorridorAngle(it.unit.angle)) line.corridor += 1;
+    else if (isCorridorClassAngle(it.unit.angle)) line.corridor += 1;
   }
 
   // Member seeking (the member-fetch lever): the plan asks
@@ -5977,6 +6114,10 @@ export function wovenMemberCandidates(
     .filter(
       u =>
         u.angle.startsWith('landmark') &&
+        // Kid rows are never members (Dec 14, 2026): a member
+        // seats off its ground, and kid tellings seat only at
+        // theirs, under the Kids preset's own tiling.
+        !isKidAngle(u.angle) &&
         // Short cuts are never members (defense in depth:
         // candidacy already requires wovenEligible, which a
         // twin never carries — the explicit predicate keeps
@@ -6672,7 +6813,7 @@ export function seatWovenMembers(
     const line = actLines[actIndexForProgress(it.anchorProgress ?? 0)];
     line.stories += 1;
     if (it.unit.angle.startsWith('landmark')) line.landmark += 1;
-    else if (isCorridorAngle(it.unit.angle)) line.corridor += 1;
+    else if (isCorridorClassAngle(it.unit.angle)) line.corridor += 1;
   }
   const unitIds = items.filter(i => i.woven && i.unit).map(i => (i.unit as LibraryUnit).id);
 

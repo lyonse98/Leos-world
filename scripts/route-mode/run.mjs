@@ -208,7 +208,7 @@ const pf = await import(pathToFileURL(pfOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 504;
+const MIN_CHECKS = 512;
 
 let passed = 0;
 let failed = 0;
@@ -8959,6 +8959,338 @@ check('coloring battery: no hard-class story is ever seated under Family across 
     }
   }
   assert.ok(standardHardSeated > 0, 'non-vacuous: Standard builds seat hard-class stories in these worlds');
+});
+
+// ── Kid tranche seating/partition (Dec 14, 2026) ──────────
+// Erik's ◆ rulings: landmark_kids / welcome_kids /
+// corridor_kids seat ONLY under the Kids-in-back preset at
+// its Family audience; kid first at their ground, adult-clean
+// fill behind; never day-bank/filler/portal/member/climax
+// seats; adult composition unchanged when the gate is shut.
+
+const kidUnit = (place, angle, lat, extra = {}) =>
+  unit(`${place}|${angle}`, lat, { angle, placeName: place, durationSec: 55, tone: 'light', ...extra });
+const kidShelf = () => [
+  unit('zoo|landmark_origin', 32.74, { topics: ['Coast'] }),
+  kidUnit('zoo', 'landmark_kids', 32.74),
+  unit('nb|neighborhood_intro', 32.78, { angle: 'neighborhood_intro' }),
+  unit('nb|neighborhood_intro_greet', 32.78, { angle: 'neighborhood_intro_greet' }),
+  kidUnit('nb', 'welcome_kids', 32.78),
+  unit('seg|corridor', 32.82, { angle: 'corridor', placeName: 'Seg' }),
+  kidUnit('seg', 'corridor_kids', 32.82, { placeName: 'Seg' }),
+  unit('pier|landmark_origin', 32.86, { topics: ['Coast'] }),
+];
+const KID_IDS = ['zoo|landmark_kids', 'nb|welcome_kids', 'seg|corridor_kids'];
+const kidInput = audience => ({ destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [], audience });
+const kidOpts = occupants => ({
+  nowMs: NOW,
+  heardKeys: new Set(),
+  budgetSecOverride: 100000,
+  driveSec: 2000,
+  riderOccupants: occupants,
+});
+
+check('kid: the gate is two facts — kids occupants AND family audience, nothing else', () => {
+  assert.equal(rm.kidGateOpen('kids', 'family'), true);
+  for (const [occ, aud] of [
+    ['kids', 'standard'],
+    ['kids', 'unfiltered'],
+    ['family', 'family'],
+    ['solo', 'family'],
+    ['solo', 'standard'],
+    ['spouse', 'family'],
+    ['guests', 'standard'],
+    ['guests', 'family'],
+    [undefined, 'family'],
+    [null, null],
+  ]) {
+    assert.equal(rm.kidGateOpen(occ, aud), false, `${occ}/${aud} must stay shut`);
+  }
+  for (const a of ['landmark_kids', 'welcome_kids', 'corridor_kids', 'landmark_kids (short cut)', 'welcome_kids-woven-v1']) {
+    assert.equal(rm.isKidAngle(a), true, a);
+  }
+  for (const a of ['landmark_origin', 'corridor', 'corridor-2', 'neighborhood_intro', 'filler']) {
+    assert.equal(rm.isKidAngle(a), false, a);
+  }
+  assert.equal(rm.angleClassRank('corridor_kids'), 1, 'kid corridor is corridor class');
+  assert.equal(rm.isCorridorClassAngle('corridor_kids'), true);
+  assert.equal(rm.isCorridorAngle('corridor_kids'), false, 'adult family predicate unchanged');
+});
+
+check('kid: partition leak — no kid row in any pool unless the gate is open', () => {
+  const shelf = [
+    ...kidShelf(),
+    kidUnit('far', 'landmark_kids', 32.8, { lng: -117.05, topics: ['Coast'] }),
+  ];
+  for (const [occ, aud] of [
+    ['solo', 'standard'],
+    ['family', 'family'],
+    ['guests', 'standard'],
+    ['spouse', 'family'],
+    ['kids', 'standard'],
+    ['kids', 'unfiltered'],
+    [undefined, 'family'],
+    [undefined, 'standard'],
+  ]) {
+    const pools = rm.partitionRoutePools(shelf, path, dest, {
+      heardKeys: new Set(KID_IDS),
+      audience: aud,
+      riderOccupants: occ,
+    });
+    const all = [...pools.geoAll, ...pools.portalAll, ...pools.priorHeard].map(u => u.id);
+    for (const id of [...KID_IDS, 'far|landmark_kids']) {
+      assert.ok(!all.includes(id), `${occ}/${aud} leaked ${id}`);
+    }
+    assert.ok(pools.geoAll.some(u => u.id === 'zoo|landmark_origin'), 'adult shelf still partitions');
+  }
+  const open = rm.partitionRoutePools(shelf, path, dest, {
+    heardKeys: new Set(),
+    audience: 'family',
+    riderOccupants: 'kids',
+  });
+  for (const id of KID_IDS) {
+    assert.ok(open.geoAll.some(u => u.id === id), `gate open: ${id} in geo pool`);
+  }
+  assert.ok(
+    !open.portalAll.some(u => rm.isKidAngle(u.angle)),
+    'off-ground kid row is never a portal candidate',
+  );
+  assert.ok(!open.geoAll.some(u => u.id === 'far|landmark_kids'), 'off-ground kid row does not tile');
+});
+
+check('kid: compose leak + parity — adult composition identical with kid rows present, gate shut', () => {
+  const withKids = kidShelf();
+  const withoutKids = withKids.filter(u => !rm.isKidAngle(u.angle));
+  for (const [occ, aud] of [
+    ['solo', 'standard'],
+    ['family', 'family'],
+    ['guests', 'standard'],
+    ['kids', 'standard'],
+    ['kids', 'unfiltered'],
+    [undefined, 'family'],
+  ]) {
+    const a = rm.composeRoutePlan(withKids, path, dest, 'Dest', kidInput(aud), kidOpts(occ));
+    const b = rm.composeRoutePlan(withoutKids, path, dest, 'Dest', kidInput(aud), kidOpts(occ));
+    const ids = p => p.items.filter(i => i.unit).map(i => i.id);
+    assert.deepEqual(ids(a), ids(b), `${occ}/${aud}: kid rows changed adult composition`);
+    assert.ok(!ids(a).some(id => KID_IDS.includes(id)), `${occ}/${aud} seated a kid row`);
+  }
+  const open = rm.composeRoutePlan(withKids, path, dest, 'Dest', kidInput('family'), kidOpts('kids'));
+  const openIds = open.items.filter(i => i.kind === 'story').map(i => i.id);
+  for (const id of KID_IDS) assert.ok(openIds.includes(id), `gate open seats ${id}`);
+  assert.ok(!openIds.includes('nb|neighborhood_intro'), 'adult intro never tiles beside kid welcome');
+  assert.ok(!openIds.includes('nb|neighborhood_intro_greet'), 'adult greet never tiles');
+  assert.ok(!openIds.includes('seg|corridor'), 'kid corridor preferred at the corridor seat');
+  assert.ok(!openIds.includes('zoo|landmark_origin'), 'one telling per place: kid telling takes the ground');
+  // Walking seats included: composition carries no speed/mode
+  // gate — a kid story item holds an ordinary anchored
+  // release window, so a passenger-walking route releases it
+  // at its ground exactly like a driving one.
+  for (const it of open.items.filter(i => KID_IDS.includes(i.id))) {
+    assert.ok(it.releaseProgress !== undefined && it.expireProgress !== undefined && it.anchorProgress !== undefined, `${it.id} carries a release window`);
+  }
+});
+
+check('kid: ranks first at its ground — tone, thread and house terms cannot outrank it', () => {
+  // Same decile, one budget slot: the adult matches the tone
+  // pick, the kid telling does not — only the kid rank term
+  // can seat the kid row.
+  const adult = unit('zoo|landmark_origin', 32.751, { tone: 'reflective', durationSec: 120 });
+  const kid = kidUnit('zoo', 'landmark_kids', 32.754);
+  const plan = rm.composeRoutePlan(
+    [adult, kid],
+    path,
+    dest,
+    'Dest',
+    { ...kidInput('family'), tone: 'reflective' },
+    { ...kidOpts('kids'), budgetSecOverride: 100 },
+  );
+  const ids = plan.items.filter(i => i.kind === 'story').map(i => i.id);
+  assert.deepEqual(ids, ['zoo|landmark_kids']);
+  // Adult-clean fill behind: two slots, kid + clean + gray
+  // (gray tone-matched) in one decile — kid and clean seat.
+  const clean = unit('pier|landmark_origin', 32.752, { durationSec: 60 });
+  const gray = unit('cove|landmark_origin', 32.753, { tone: 'reflective', topics: ['folklore'], durationSec: 60 });
+  const kidShort = kidUnit('zoo', 'landmark_kids', 32.751, { durationSec: 60 });
+  const plan2 = rm.composeRoutePlan(
+    [gray, clean, kidShort],
+    path,
+    dest,
+    'Dest',
+    { ...kidInput('family'), tone: 'reflective' },
+    { ...kidOpts('kids'), budgetSecOverride: 100 },
+  );
+  const ids2 = plan2.items.filter(i => i.kind === 'story').map(i => i.id);
+  assert.ok(ids2.includes('zoo|landmark_kids') && ids2.includes('pier|landmark_origin'), `kid+clean seat: ${ids2}`);
+  assert.ok(!ids2.includes('cove|landmark_origin'), 'gray adult fill stays behind clean');
+});
+
+check('kid: welcome and corridor preference at their seats; corridor cap retires kid corridor', () => {
+  // Welcome seat: kid welcome vs adult intro/greet, same ground.
+  const welcomePlan = rm.composeRoutePlan(
+    [
+      unit('nb|neighborhood_intro', 32.78, { angle: 'neighborhood_intro' }),
+      unit('nb|neighborhood_intro_greet', 32.78, { angle: 'neighborhood_intro_greet' }),
+      kidUnit('nb', 'welcome_kids', 32.78),
+      unit('pier|landmark_origin', 32.86),
+    ],
+    path,
+    dest,
+    'Dest',
+    kidInput('family'),
+    kidOpts('kids'),
+  );
+  const wIds = welcomePlan.items.filter(i => i.kind === 'story').map(i => i.id);
+  assert.ok(wIds.includes('nb|welcome_kids'), 'kid welcome seats');
+  assert.ok(!wIds.some(id => id.includes('neighborhood_intro')), 'adult intro/greet stood down');
+  // Corridor seat: kid corridor vs adult corridor family.
+  const corridorPlan = rm.composeRoutePlan(
+    [
+      unit('seg|corridor', 32.82, { angle: 'corridor', placeName: 'Seg' }),
+      unit('seg|corridor-2', 32.82, { angle: 'corridor-2', placeName: 'Seg' }),
+      kidUnit('seg', 'corridor_kids', 32.82, { placeName: 'Seg' }),
+      unit('pier|landmark_origin', 32.86),
+    ],
+    path,
+    dest,
+    'Dest',
+    kidInput('family'),
+    kidOpts('kids'),
+  );
+  const cIds = corridorPlan.items.filter(i => i.kind === 'story').map(i => i.id);
+  assert.ok(cIds.includes('seg|corridor_kids'), 'kid corridor seats');
+  assert.ok(!cIds.includes('seg|corridor') && !cIds.includes('seg|corridor-2'), 'adult corridor stood down');
+  // Lifetime cap: a retired stretch retires its kid row too.
+  const pools = rm.partitionRoutePools(
+    [kidUnit('seg', 'corridor_kids', 32.82, { placeName: 'Seg' })],
+    path,
+    dest,
+    {
+      heardKeys: new Set(),
+      audience: 'family',
+      riderOccupants: 'kids',
+      corridorTellingCounts: new Map([['seg', rm.CORRIDOR_TELLING_CAP]]),
+    },
+  );
+  assert.equal(pools.geoAll.length, 0, 'retired stretch: kid corridor out of candidacy');
+});
+
+check('kid: never day-bank, filler, climax, portal-climax or member seats', () => {
+  const bankKid = kidUnit('bankplace', 'landmark_kids', 32.8, {
+    dayBank: { month: 11, day: 2, year: 1900, label: 'x' },
+  });
+  const fillerKid = kidUnit('fillplace', 'landmark_kids', 32.8, { durationSec: 30 });
+  const lateKid = kidUnit('latezoo', 'landmark_kids', 32.88, { topics: ['Coast'] });
+  const lateAdult = unit('latepier|landmark_origin', 32.87, { topics: ['Coast'], durationSec: 200 });
+  const early = unit('early|landmark_origin', 32.72, { topics: ['Coast'] });
+  const climaxOnlyKid = kidUnit('county', 'landmark_kids', 32.6, {
+    lng: -117.0,
+    topics: ['Coast'],
+    durationSec: 900,
+  });
+  const plan = rm.composeRoutePlan(
+    [early, lateAdult, lateKid, bankKid],
+    path,
+    dest,
+    'Dest',
+    kidInput('family'),
+    { ...kidOpts('kids'), fillerUnits: [fillerKid], climaxOnlyUnits: [climaxOnlyKid], budgetSecOverride: 400 },
+  );
+  const ids = plan.items.filter(i => i.unit).map(i => i.id);
+  assert.ok(!ids.includes('bankplace|landmark_kids'), 'kid row never bank-seats');
+  assert.ok(!(plan.dayBankUnitIds ?? []).includes('bankplace|landmark_kids'));
+  assert.ok(!ids.includes('fillplace|landmark_kids'), 'kid row never filler-spackles');
+  assert.ok(!ids.includes('county|landmark_kids'), 'kid row never portal-climaxes');
+  assert.notEqual(plan.climaxUnitId, 'latezoo|landmark_kids', 'kid row never climaxes');
+  // Member candidacy / fetch / index support refuse kid rows
+  // even when a presence regen stamps them woven-eligible.
+  const memberKid = kidUnit('county', 'landmark_kids', 32.6, {
+    lng: -117.0,
+    topics: ['Coast'],
+    wovenEligible: true,
+  });
+  const cands = rm.wovenMemberCandidates([memberKid], {
+    topic: 'Coast',
+    heardKeys: new Set(),
+    climaxUnitId: null,
+    usedIds: new Set(),
+    usedPlaces: new Set(),
+    path,
+    destination: dest,
+    audience: 'family',
+  });
+  assert.equal(cands.length, 0, 'kid row is never a woven member candidate');
+  const entries = [{ place_key: 'county', angle: 'landmark_kids', lat: 32.6, lng: -117.0 }];
+  assert.equal(
+    rm.selectMemberFetchEntries(entries, {
+      topic: 'Coast',
+      fetchedIds: new Set(),
+      path,
+      destination: dest,
+      tagsOf: () => ({ topics: ['Coast'] }),
+      eligibleOf: () => true,
+    }).length,
+    0,
+    'member fetch never reads a kid row',
+  );
+  assert.equal(
+    rm.wovenIndexSupportByTopic(entries, path, dest, () => ({ topics: ['Coast'] }), () => true, {
+      fetchedIds: new Set(),
+      heardIds: new Set(),
+    }).size,
+    0,
+    'kid rows lend no woven index support',
+  );
+});
+
+check('kid: fetch order — gate shut reads no kid rows; gate open reads them geo-first', () => {
+  const entries = [
+    { place_key: 'zoo', angle: 'landmark_origin', lat: 32.74, lng: -117.25 },
+    { place_key: 'zoo', angle: 'landmark_kids', lat: 32.74, lng: -117.25 },
+    { place_key: 'nb', angle: 'welcome_kids', lat: 32.78, lng: -117.25 },
+    { place_key: 'far', angle: 'landmark_kids', lat: 32.8, lng: -117.05 },
+    { place_key: 'pier', angle: 'landmark_origin', lat: 32.86, lng: -117.25 },
+  ];
+  const tagsOf = () => ({ topics: ['Coast'] });
+  const shut = rm.orderFetchCandidates(entries, path, dest, tagsOf, {});
+  assert.ok(
+    ![...shut.geo, ...shut.portals].some(e => rm.isKidAngle(e.angle)),
+    'gate shut: kid rows leave the fetch order entirely',
+  );
+  const open = rm.orderFetchCandidates(entries, path, dest, tagsOf, { kidsInBack: true });
+  const openIds = open.geo.map(e => `${e.place_key}|${e.angle}`);
+  assert.ok(openIds.includes('zoo|landmark_kids') && openIds.includes('nb|welcome_kids'));
+  assert.ok(!openIds.includes('far|landmark_kids'), 'off-ground kid row is not fetched');
+  assert.ok(!open.portals.some(e => rm.isKidAngle(e.angle)), 'kid rows are never portal fetches');
+  assert.ok(
+    openIds.indexOf('zoo|landmark_kids') < openIds.indexOf('zoo|landmark_origin'),
+    'kid row reads before its adult sibling in the decile',
+  );
+});
+
+await checkAsync('kid: coverage-guarantee fill refuses kid rows at any gate', async () => {
+  const drive = 2000;
+  const mk = () => {
+    const p = mkPlan([storyAtSec('s1|x', 200, 100, drive), storyAtSec('s2|x', 1800, 100, drive)]);
+    p.driveSec = drive;
+    p.budgetSec = drive;
+    return p;
+  };
+  const kid = kidUnit('nb', 'welcome_kids', 32.8, { durationSec: 200 });
+  const intro = unit('nb|neighborhood_intro', 32.8, { angle: 'neighborhood_intro', durationSec: 200 });
+  const both = await gf.fillRouteGaps(
+    mk(),
+    { fetchedUnits: [kid, intro], heardKeys: new Set(), input: { ...noInput, audience: 'family' }, driveSec: drive },
+    { onEvent: () => {} },
+  );
+  assert.ok(!both.items.some(i => i.id === 'nb|welcome_kids'), 'kid welcome never gap-fills');
+  assert.ok(both.items.some(i => i.id === 'nb|neighborhood_intro'), 'adult intro still fills (non-vacuous)');
+  const kidOnly = await gf.fillRouteGaps(
+    mk(),
+    { fetchedUnits: [kid], heardKeys: new Set(), input: { ...noInput, audience: 'family' }, driveSec: drive },
+    { onEvent: () => {} },
+  );
+  assert.ok(!kidOnly.items.some(i => i.id === 'nb|welcome_kids'), 'kid-only shelf leaves the gap bare');
 });
 
 check('coloring: gray de-preference — the family rank term flips a contested slot; gray alone still seats', () => {
