@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-presence.mjs from
-// presence-classes.csv (5502 rows, the Nov 4, 2026
+// presence-classes.csv (5521 rows, the Nov 4, 2026
 // presence audit). The route build joins library rows to this
 // map at runtime, so no DB change is needed for route mode to
 // know a story's presence register.
@@ -5247,6 +5247,25 @@ export const ROUTE_PRESENCE: Record<string, RoutePresenceEntry> = {
   "sr-56 east: carmel valley to rancho peñasquitos|corridor_kids": { presence: "mixed", protected: false },
   "sr-75 north: coronado to downtown san diego|corridor_kids": { presence: "mixed", protected: false },
   "sr-67 north: lakeside to san vicente reservoir|corridor_kids": { presence: "mixed", protected: false },
+  "star of india|landmark_kids": { presence: "mixed", protected: false },
+  "san vicente dam and reservoir|landmark_kids": { presence: "mixed", protected: false },
+  "museum of us|landmark_kids": { presence: "mixed", protected: false },
+  "balboa stadium|landmark_kids": { presence: "mixed", protected: false },
+  "giant dipper|landmark_kids": { presence: "mixed", protected: false },
+  "mission san diego de alcalá|landmark_kids": { presence: "mixed", protected: false },
+  "coronado ferry landing|landmark_kids": { presence: "mixed", protected: false },
+  "west hills high school|landmark_kids": { presence: "mixed", protected: false },
+  "el capitan dam and reservoir|landmark_kids": { presence: "mixed", protected: false },
+  "balboa park|landmark_kids": { presence: "mixed", protected: false },
+  "carlsbad high school|landmark_kids": { presence: "mixed", protected: false },
+  "zoro garden|landmark_kids": { presence: "mixed", protected: false },
+  "bay park|welcome_kids": { presence: "mixed", protected: false },
+  "liberty station|welcome_kids": { presence: "mixed", protected: false },
+  "little italy|welcome_kids": { presence: "mixed", protected: false },
+  "poway|welcome_kids": { presence: "mixed", protected: false },
+  "sabre springs|welcome_kids": { presence: "mixed", protected: false },
+  "sherman heights|welcome_kids": { presence: "mixed", protected: false },
+  "south park|welcome_kids": { presence: "mixed", protected: false },
   "sr-75 north: imperial beach to coronado cays|corridor-woven-v1": { presence: "safe", protected: false },
   "sr-75 north: coronado cays to coronado|corridor-woven-v1": { presence: "safe", protected: false },
   "coronado ferry landing|landmark_event-woven-v1": { presence: "safe", protected: false },

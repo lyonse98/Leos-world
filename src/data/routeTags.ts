@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6233 rows, Nov 1 tone/topic tagging). The route
+// (6252 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6245,6 +6245,25 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "sr-56 east: carmel valley to rancho peñasquitos|corridor_kids": { topics: [], tone: "warm", toneSecondary: "light" },
   "sr-75 north: coronado to downtown san diego|corridor_kids": { topics: [], tone: "warm", toneSecondary: "light" },
   "sr-67 north: lakeside to san vicente reservoir|corridor_kids": { topics: [], tone: "warm", toneSecondary: "light" },
+  "star of india|landmark_kids": { topics: ["Rail"], tone: "warm", toneSecondary: "light" },
+  "san vicente dam and reservoir|landmark_kids": { topics: ["Deep Time"], tone: "warm", toneSecondary: "light" },
+  "museum of us|landmark_kids": { topics: ["How It Works"], tone: "warm", toneSecondary: "light" },
+  "balboa stadium|landmark_kids": { topics: ["Sport"], tone: "light", toneSecondary: "warm" },
+  "giant dipper|landmark_kids": { topics: ["Coast"], tone: "warm", toneSecondary: "light" },
+  "mission san diego de alcalá|landmark_kids": { topics: ["Mission Chain"], tone: "warm", toneSecondary: "light" },
+  "coronado ferry landing|landmark_kids": { topics: ["Rail"], tone: "warm", toneSecondary: "light" },
+  "west hills high school|landmark_kids": { topics: ["Sport"], tone: "light", toneSecondary: "warm" },
+  "el capitan dam and reservoir|landmark_kids": { topics: ["Deep Time"], tone: "warm", toneSecondary: "light" },
+  "balboa park|landmark_kids": { topics: ["Coast"], tone: "warm", toneSecondary: "light" },
+  "carlsbad high school|landmark_kids": { topics: ["Sport"], tone: "light", toneSecondary: "warm" },
+  "zoro garden|landmark_kids": { topics: ["Coast"], tone: "warm", toneSecondary: "light" },
+  "bay park|welcome_kids": { topics: [], tone: "warm", toneSecondary: "light" },
+  "liberty station|welcome_kids": { topics: [], tone: "warm", toneSecondary: "light" },
+  "little italy|welcome_kids": { topics: [], tone: "warm", toneSecondary: "light" },
+  "poway|welcome_kids": { topics: [], tone: "warm", toneSecondary: "light" },
+  "sabre springs|welcome_kids": { topics: [], tone: "warm", toneSecondary: "light" },
+  "sherman heights|welcome_kids": { topics: [], tone: "warm", toneSecondary: "light" },
+  "south park|welcome_kids": { topics: [], tone: "warm", toneSecondary: "light" },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
