@@ -79,7 +79,7 @@ import { partnerApprovedAngleFor } from '../data/partners';
 import * as gemini from './gemini';
 import * as facts from './facts';
 import * as currentEvents from './currentEvents';
-import { icalEventsFeed } from './eventsFeed';
+import { combinedEventsFeed } from './ticketmasterFeed';
 import {
   GREETINGS_FRESH,
   GREETINGS_RESUME,
@@ -5562,7 +5562,7 @@ export class Tour {
         // candidates. They are supply and color only — the
         // suggestion composer's verifiably-open-now pick can
         // never select one (a feed candidate has no hours).
-        eventsFeed: icalEventsFeed,
+        eventsFeed: combinedEventsFeed,
         // Live-spend telemetry (v16.2 Slice 8): the refresh's
         // Places ask, any cap-trip, and any degraded serve
         // file on this engine's emit path.
