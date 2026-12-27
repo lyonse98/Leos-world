@@ -28,6 +28,7 @@ import { activePartners, partnerForUnit, PARTNERS, type Partner } from '../data/
 import { profileRankOf, profileWeightMap } from './profileRank';
 import type { RiderFamiliarity, RiderLengthAppetite, RiderOccupants } from './riderPresets';
 import { isKidAngle, kidAngleRank, kidGateOpen } from './kidAngles';
+import { LEO_QA_MODEL_ID } from '../services/leoPersona';
 
 export { isKidAngle, kidGateOpen } from './kidAngles';
 import {
@@ -8223,7 +8224,9 @@ export async function parseRouteInput(
   if (!geminiApiKey) return fallback;
   try {
     const res = await fetchFn(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
+      // LEO_QA_MODEL_ID (gemini-3.6-flash): gemini-2.5-flash retired
+      // for new users — 404 on the rotated key (Dec 26, 2026).
+      `https://generativelanguage.googleapis.com/v1beta/models/${LEO_QA_MODEL_ID}:generateContent?key=${encodeURIComponent(geminiApiKey)}`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
