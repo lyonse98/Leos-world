@@ -10101,7 +10101,7 @@ export class Tour {
    * availability, so no proposal arms or speaks either).
    */
   suggestionAvailable(): boolean {
-    return !suggestionsParked() && this.declaredModeFn?.() === 'passenger';
+    return !suggestionsParked() && this.declaredModeFn?.() != null; // fence lifted Dec 27, 2026 (Erik): Driving allowed, caps unchanged
   }
 
   /**

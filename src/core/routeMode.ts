@@ -281,7 +281,12 @@ export interface SeatContextCarry {
  *  depends on the question pipeline. The gate reads the
  *  DECLARED mode only, exactly like its sibling above. */
 export function routeSuggestionsAvailable(mode: TourMode): boolean {
-  return mode === 'passenger';
+  // FENCE LIFTED Dec 27, 2026 (Erik): editorial suggestions allowed
+  // while Driving too. Caps unchanged (proposals.ts: 1 unsolicited/
+  // drive, no first 60s/last 2min/solemn adjacency). Q&A fence
+  // (routeQaAvailable) is separate and unchanged.
+  void mode;
+  return true;
 }
 
 /** The full suggestion gate, mirroring qaGateOpen: flag on AND

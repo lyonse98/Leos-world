@@ -4491,7 +4491,7 @@ export class RoutePlanRunner {
     // seam engine (evaluateProposalSeam keys off this same
     // availability). Un-parking is the one-line flip there.
     return (
-      !suggestionsParked() && !!this.deps.suggestionCandidates && this.deps.bed?.declaredMode === 'passenger'
+      !suggestionsParked() && !!this.deps.suggestionCandidates && this.deps.bed?.declaredMode != null // fence lifted Dec 27, 2026 (Erik)
     );
   }
 
