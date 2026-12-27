@@ -8579,8 +8579,9 @@ export async function runScenarios(Tour, extras) {
   // pinned in the route harness (scripts/route-mode/run.mjs).
   suite('PK-1 the park: shipped on, the App gate closed for every mode, and a Passenger freeform tour produces no suggestion — while the Q&A machinery stands intact behind its own gate');
   {
-    check('the park ships ON (the shipped default is the parked state)',
-      routeMode.suggestionPark.parked === true && routeMode.suggestionsParked() === true);
+    check('the park ships OFF (un-parked Dec 27, 2026, Erik solicited ruling)',
+      routeMode.suggestionPark.parked === false && routeMode.suggestionsParked() === false);
+    routeMode.suggestionPark.parked = true; // PK suite exercises parked behavior explicitly
     check('the App gate is closed for Passenger/Walking and Driving alike while parked',
       routeMode.suggestionGateOpen(true, 'passenger') === false &&
       routeMode.suggestionGateOpen(true, 'driving') === false &&

@@ -2410,7 +2410,8 @@ await checkAsync('pk runner: THE PARK — supply wired and a Passenger bed, yet 
   // declaring Passenger — still produce nothing: the ask is
   // refused and files nothing, and across a full driven plan
   // no proposal arms, speaks, or trays.
-  assert.equal(rp.routeMode.suggestionsParked(), true, 'the park ships on');
+  assert.equal(rp.routeMode.suggestionsParked(), false, 'the park ships off (un-parked Dec 27, 2026)');
+  rp.routeMode.suggestionPark.parked = true; // pk block exercises parked behavior explicitly
   assert.equal(rp.routeMode.suggestionGateOpen(true, 'passenger'), false, 'the App gate is closed while parked');
   const audio = new RealFakeAudio(400);
   const events = [];

@@ -179,7 +179,10 @@ export function qaGateOpen(flagEnabled: boolean, mode: TourMode): boolean {
  *  channel: THIS switch never governed it — in-tour Q&A has
  *  its own park (inTourQaPark, below, Dec 3, 2026), and the
  *  two parks stand or fall independently. */
-export const suggestionPark: { parked: boolean } = { parked: true };
+// UN-PARKED Dec 27, 2026 (Erik): solicited suggestions allowed;
+// Places-based editorial layer live in freeform (rare caps in
+// proposals.ts/suggestions.ts). No paid ranking/sponsored picks.
+export const suggestionPark: { parked: boolean } = { parked: false };
 
 /** Is the mid-tour suggestion channel parked? (See suggestionPark.) */
 export function suggestionsParked(): boolean {

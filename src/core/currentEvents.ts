@@ -229,7 +229,7 @@ const CANDIDATE_TYPES = [
   'restaurant', 'cafe', 'bakery', 'meal_takeaway', 'ice_cream_shop', 'fast_food_restaurant',
   'bar', 'pub', 'wine_bar', 'brewery', 'coffee_shop', 'tea_house', 'night_club',
   'tourist_attraction', 'museum', 'art_gallery', 'performing_arts_theater', 'movie_theater',
-  'park', 'zoo', 'aquarium', 'stadium', 'shopping_mall', 'book_store', 'library', 'marina',
+  'park', 'zoo', 'aquarium', 'stadium', 'shopping_mall', 'book_store', 'library', 'marina', 'event_venue',
 ];
 
 interface PlacesHoursWire {
