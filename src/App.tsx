@@ -448,7 +448,7 @@ function SuggestionPanel({
             <button
               type="button"
               onClick={() => onResolve('accepted')}
-              className="flex-1 whitespace-nowrap rounded-full bg-ink px-3 py-2 text-sm font-bold text-cream transition hover:bg-sagedeep active:scale-[0.99]"
+              className="min-w-0 flex-1 whitespace-nowrap rounded-full bg-ink px-2 py-2 text-sm font-bold text-cream transition hover:bg-sagedeep active:scale-[0.99]"
             >
               Sounds good
             </button>
@@ -456,14 +456,14 @@ function SuggestionPanel({
               type="button"
               disabled={busy}
               onClick={() => suggestion.pending && onAsk(suggestion.pending.intent)}
-              className="flex-1 whitespace-nowrap rounded-full bg-sage/25 px-3 py-2 text-sm font-bold text-ink transition hover:bg-sage/40 active:scale-[0.99] disabled:opacity-50"
+              className="min-w-0 flex-1 whitespace-nowrap rounded-full bg-sage/25 px-2 py-2 text-sm font-bold text-ink transition hover:bg-sage/40 active:scale-[0.99] disabled:opacity-50"
             >
               Another
             </button>
             <button
               type="button"
               onClick={() => onResolve('dismissed')}
-              className="flex-1 whitespace-nowrap rounded-full bg-cream px-3 py-2 text-sm font-bold text-ink transition hover:bg-sage/25 active:scale-[0.99]"
+              className="min-w-0 flex-1 whitespace-nowrap rounded-full bg-cream px-2 py-2 text-sm font-bold text-ink transition hover:bg-sage/25 active:scale-[0.99]"
             >
               No thanks
             </button>
@@ -662,7 +662,7 @@ function LegalLinks() {
         href="https://trymiles.app/terms"
         target="_blank"
         rel="noreferrer"
-        className="underline underline-offset-2"
+        className="inline-block px-1.5 py-3.5 underline underline-offset-2"
       >
         Terms
       </a>
@@ -671,7 +671,7 @@ function LegalLinks() {
         href="https://trymiles.app/privacy"
         target="_blank"
         rel="noreferrer"
-        className="underline underline-offset-2"
+        className="inline-block px-1.5 py-3.5 underline underline-offset-2"
       >
         Privacy
       </a>
@@ -680,7 +680,7 @@ function LegalLinks() {
         href="https://trymiles.app/feedback"
         target="_blank"
         rel="noreferrer"
-        className="underline underline-offset-2"
+        className="inline-block px-1.5 py-3.5 underline underline-offset-2"
       >
         Feedback
       </a>
@@ -935,10 +935,18 @@ function MilesApp() {
   // park retires the embedded channel, this door replaces it.
   const seatDoorAvailable = seatDoorGateOpen(ROUTE_MODE_ENABLED, rideMode);
   // Solicited suggestions (v16.2 Slice 4): the sibling gate —
-  // same fence (flag + declared Passenger/Walking), separate
-  // channel. In Driving, suggestionsOpen is false and no
-  // suggestion surface mounts anywhere.
+  // separate channel. Fence lifted Dec 27, 2026 (Erik):
+  // editorial suggestions ride Driving too (audio proposals,
+  // caps in proposals.ts).
   const suggestionsOpen = suggestionGateOpen(ROUTE_MODE_ENABLED, rideMode);
+  // The Ask pill (Erik, Dec 29, 2026 drive notes): Q&A is
+  // Passenger-only, so no "Ask" surface in Driving — the pill
+  // had leaked in through suggestionsOpen after the Dec 27
+  // fence lift. Suggestions themselves stay (unsolicited audio
+  // proposals in Driving; the solicited sheet behind this pill
+  // in Passenger/Walking). The seat door above is already
+  // Passenger-only by its own gate.
+  const askPillAvailable = qaOpen || (suggestionsOpen && rideMode === 'passenger');
   const [routeFormOpen, setRouteFormOpen] = useState(false);
   // Landing steps (Nov 3, 2026 restructure, flag-on only): 'mode'
   // (Driving vs Passenger/Walking) → 'choice' (Freeform vs Route,
@@ -5204,7 +5212,7 @@ function MilesApp() {
                 Tap to hear Miles
               </button>
             )}
-            {askOpen && (qaOpen || suggestionsOpen) && (
+            {askOpen && askPillAvailable && (
               <div className="mb-2 rounded-[2rem] bg-white/80 p-4 shadow-xl shadow-ink/15 backdrop-blur">
                 {suggestionsOpen && rView && (
                   <SuggestionPanel
@@ -5273,7 +5281,7 @@ function MilesApp() {
                   </button>
                 ),
               )}
-              {(qaOpen || suggestionsOpen) && (
+              {askPillAvailable && (
                 <button
                   type="button"
                   onClick={() => setAskOpen(v => !v)}
@@ -5375,7 +5383,7 @@ function MilesApp() {
             safe-area padding lives on <main> (.safe-bottom), so
             the bar clears the home indicator. */}
         <div className="w-full max-w-xl pb-1" onPointerDown={e => e.stopPropagation()}>
-          {askOpen && (qaOpen || suggestionsOpen) && (
+          {askOpen && askPillAvailable && (
             <div className="mb-2 rounded-[2rem] bg-white/80 p-4 shadow-xl shadow-ink/15 backdrop-blur">
               {suggestionsOpen && (
                 <SuggestionPanel
@@ -5413,7 +5421,7 @@ function MilesApp() {
               {transportNeedsResume ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
               {transportNeedsResume ? 'Resume' : 'Pause'}
             </button>
-            {(qaOpen || suggestionsOpen) && (
+            {askPillAvailable && (
               <button
                 type="button"
                 onClick={() => setAskOpen(v => !v)}

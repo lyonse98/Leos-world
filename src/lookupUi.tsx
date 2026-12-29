@@ -688,7 +688,7 @@ export function LookupSeat(props: {
             value={draft}
             onChange={e => setDraft(e.target.value)}
             placeholder={dictating ? 'Listening…' : 'Ask Miles about a place…'}
-            className="w-full bg-transparent text-sm text-ink placeholder:text-inksoft/50 focus:outline-none"
+            className="min-h-[44px] w-full bg-transparent py-2.5 text-sm text-ink placeholder:text-inksoft/50 focus:outline-none"
             maxLength={300}
           />
           <button

@@ -69,6 +69,10 @@
 // not carry; it was enforced at discovery and is not
 // re-judged here — named, not papered over.
 //
+// ZEST (Dec 29, 2026): template clauses carry more spice —
+// every clause remains checkable against the candidate; no
+// clause claims a fact the gates did not verify.
+//
 // LOGGING (the engines file these; the vocabulary is fixed
 // here so both engines file identical shapes):
 //   suggestion_asked    { intent, turn }
@@ -241,25 +245,25 @@ function reasonClause(primary: SuggestionReasonCode, tasteLabels: string[]): str
       return `it matches your ${labels} ${tasteLabels.length > 1 ? 'picks' : 'pick'}`;
     }
     case 'closes-soon':
-      return "it's open now, but not for long";
+      return "it's open now, but the clock is not sentimental about it";
     case 'shelf-story':
-      return "it's a place I have a story about";
+      return "it's a place I have a story about — and I do not say that about just anywhere";
     case 'top-rated':
-      return "it's the best-rated stop around here";
+      return "it's the best-rated stop around here, and for once the crowd is right";
     case 'nearby':
-      return "it's right nearby";
+      return "it's right nearby — barely a detour, practically a rumor of one";
     case 'kid-friendly':
       return "it's a good stop with kids in the car";
     default:
-      return "it's open right now";
+      return "it's open right now, which around here counts as a personality trait";
   }
 }
 
 /** The off-ramp: present in EVERY pick, worded by which pick this is. */
 function offRamp(turn: number): string {
   return turn >= MAX_SUGGESTION_PICKS
-    ? "That's the other one I'd stand behind around here."
-    : 'Not the one? Ask for another and I\'ll find a different one — or just keep rolling.';
+    ? "That's the other one I'd stand behind around here — after that, I plead the fifth."
+    : 'Not the one? Ask for another and I\'ll dig up a different one — or keep rolling, I won\'t take it personally. Much.';
 }
 
 const NONE_TEXT: Record<string, string> = {

@@ -193,3 +193,13 @@ body {
   animation: leo-mouth 0.35s ease-in-out infinite;
   will-change: transform;
 }
+
+/* Button fit / tap targets (Dec 29, 2026 drive notes): every
+   button gets a 44px minimum tap height/width on mobile —
+   chips, back pills, icon buttons, and text buttons were
+   landing at 16–36px. No horizontal overflow was found at
+   320–430px; this floor is about fingers, not fit. */
+button {
+  min-height: 44px;
+  min-width: 44px;
+}

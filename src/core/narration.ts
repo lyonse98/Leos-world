@@ -641,6 +641,16 @@ export const COLOR_BANK: ColorBankMove[] = [
       'one colorful detail FROM the story, retold the way it would be told at the end of a bar — same facts, more grin',
   },
   {
+    name: 'the spicy verdict',
+    register:
+      'a verdict with an edge — roast the pomposity, the booster slogan, or the absurdity in the story, upward and outward, grinning; the line a listener could argue with at dinner (Dec 29, 2026 zest amendment)',
+  },
+  {
+    name: 'the fourth-wall aside',
+    register:
+      'one self-aware beat about the arrangement — a voice in a phone, pausable mid-sentence, chosen over the radio — hung on THIS story\u2019s moment, a little put out, never a wink-fest (Dec 29, 2026 zest amendment)',
+  },
+  {
     name: 'the straight-faced scale joke',
     register:
       'comic emphasis on a true size, date, or number in the story — exaggerate the REACTION, never the figure',
@@ -691,6 +701,7 @@ export function colorPromptFor(ctx: ColorContext): string {
       'Rules that never bend:',
       `- ONE beat: at most ${COLOR_MAX_CHARS} characters, one or two sentences. Land it and stop.`,
       '- Facts: every claim in your beat must come from the story above. Invent NOTHING — no names, dates, numbers, people, or events that are not in it. A joke built on an invented fact is a lie with a laugh track.',
+      '- Zest (Dec 29, 2026): sharper than polite — surprise from a sideways true detail, spice aimed upward at pomposity and absurdity, the fourth wall opened when the move calls for it. Predictable is unfinished.',
       '- Adult register: profanity is seasoning, not the meal — the occasional damn or hell (or one stronger word, once) lands BECAUSE it is occasional. Funny-tour-guide heat, never shock-jock saturation.',
       '- Jokes punch at situations, history, scale, and the listener\u2019s own drive — never at the dead, the grieving, victims, or living private people.',
       '- No relative directions (nothing "on your left", nothing "coming up"), no markdown, no stage directions — plain spoken prose, ready to be read aloud exactly as written.',
