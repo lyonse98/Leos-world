@@ -367,7 +367,7 @@ function OverlayShell({
   children: React.ReactNode;
 }) {
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-cream text-ink">
+    <div className="miles-scroll fixed inset-0 z-50 bg-cream text-ink">
       <main className="safe-top safe-bottom mx-auto w-full max-w-xl px-6 py-6">
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-black tracking-tight">{title}</h2>
@@ -522,7 +522,7 @@ export function YourMilesScreen({
       )}
 
       {confirmClearHistory && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/45 px-6">
+        <div className="miles-scroll fixed inset-0 z-[60] flex items-start justify-center bg-ink/45 px-6 py-6 sm:items-center">
           <div className="w-full max-w-sm rounded-[2rem] bg-cream p-6 text-ink shadow-2xl shadow-ink/30">
             <p className="text-base font-extrabold">Clear listening history?</p>
             <p className="mt-2 text-sm leading-relaxed text-inksoft">
@@ -577,7 +577,7 @@ export function YourMilesScreen({
       )}
 
       {confirmClearLookups && (
-        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-ink/45 px-6">
+        <div className="miles-scroll fixed inset-0 z-[60] flex items-start justify-center bg-ink/45 px-6 py-6 sm:items-center">
           <div className="w-full max-w-sm rounded-[2rem] bg-cream p-6 text-ink shadow-2xl shadow-ink/30">
             <p className="text-base font-extrabold">Clear lookup history?</p>
             <p className="mt-2 text-sm leading-relaxed text-inksoft">

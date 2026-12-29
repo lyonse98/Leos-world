@@ -171,7 +171,7 @@ export function RiderPresetEditor({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-cream text-ink">
+    <div className="miles-scroll fixed inset-0 z-50 bg-cream text-ink">
       <main className="safe-top safe-bottom mx-auto w-full max-w-xl px-6 py-8">
         <div className="flex items-center justify-between">
           <h2 className="text-2xl font-black">Who&rsquo;s riding?</h2>

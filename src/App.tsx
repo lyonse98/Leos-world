@@ -3821,7 +3821,7 @@ function MilesApp() {
   const savedDestinationsBlock = savedDests.length > 0 && (
     <div className="mt-3">
       <p className="text-xs font-bold uppercase tracking-[0.14em] text-sagedeep">Saved places</p>
-      <div className="mt-2 flex flex-col gap-2">
+      <div className="miles-scroll mt-2 flex max-h-48 shrink-0 flex-col gap-2 pr-1">
         {savedDests.map(entry =>
           editingSavedId === entry.id ? (
             <div key={entry.id} className="flex items-center gap-2">
@@ -4102,7 +4102,7 @@ function MilesApp() {
       {seamPicker.candidates.length > 0 && (
         <>
           <p className="text-center text-sm font-bold text-ink">This drive can carry a thread</p>
-          <div className="mt-3 flex flex-col gap-2">
+          <div className="miles-scroll mt-3 flex max-h-[38dvh] shrink-0 flex-col gap-2 pr-1">
             {seamPicker.candidates.map((candidate, i) => (
               <button
                 key={candidate.key}
@@ -4140,7 +4140,7 @@ function MilesApp() {
           >
             {seamPicker.candidates.length > 0 ? 'And a tone to lean on' : 'This drive has a tone'}
           </p>
-          <div className="mt-3 flex flex-col gap-2">
+          <div className="miles-scroll mt-3 flex max-h-[38dvh] shrink-0 flex-col gap-2 pr-1">
             {seamPicker.toneRows.map((row, i) => (
               <button
                 key={row.tone}
@@ -4190,7 +4190,7 @@ function MilesApp() {
   const routePickerBlock = routePicker ? (
     <div className="mt-3 rounded-[1.5rem] bg-white/80 p-4 shadow-lg shadow-ink/10">
       <p className="text-center text-sm font-bold text-ink">Which road are you taking?</p>
-      <div className="mt-3 flex flex-col gap-2">
+      <div className="miles-scroll mt-3 flex max-h-[38dvh] shrink-0 flex-col gap-2 pr-1">
         {routePicker.choices.map((choice, i) => (
           <button
             key={choice.captureIndex}
@@ -4349,7 +4349,7 @@ function MilesApp() {
     return (
       <div className="miles-app-bg relative h-dvh overflow-hidden bg-cream text-ink">
         <PosterBackdrop />
-        <main className="safe-top safe-bottom relative mx-auto flex h-full w-full max-w-xl flex-col px-6 py-4">
+        <main className="miles-scroll safe-top safe-bottom relative mx-auto flex h-full min-h-0 w-full max-w-xl flex-col px-6 py-4">
           <LookupSeat
             position={position}
             accuracyM={accuracyM}
@@ -4373,7 +4373,7 @@ function MilesApp() {
     return (
       <div className="miles-app-bg relative h-dvh overflow-hidden bg-cream text-ink">
         <PosterBackdrop />
-        <main className="safe-top safe-bottom relative mx-auto flex h-full w-full max-w-xl flex-col px-6 py-4">
+        <main className="miles-scroll safe-top safe-bottom relative mx-auto flex h-full min-h-0 w-full max-w-xl flex-col px-6 py-4">
           <LookupSeat
             position={position}
             accuracyM={accuracyM}
@@ -4394,7 +4394,7 @@ function MilesApp() {
     return (
       <div className="miles-app-bg relative h-dvh overflow-hidden bg-cream text-ink">
         <PosterBackdrop />
-        <main className="safe-top safe-bottom relative mx-auto flex h-full w-full max-w-xl flex-col px-6 py-4">
+        <main className="miles-scroll safe-top safe-bottom relative mx-auto flex h-full min-h-0 w-full max-w-xl flex-col px-6 py-4">
           {landingStep !== 'route' && !(landingStep === 'choice' && resumeOffered) && (
             <PreTourHeader granted={granted} position={position} locationError={locationError} />
           )}
@@ -5129,7 +5129,7 @@ function MilesApp() {
                   <p className="text-sm font-semibold text-sagedeep">{routeManifest.riderLine}</p>
                 )}
                 {(routeManifest.whyLines?.length ?? 0) > 0 && (
-                  <div className="mt-1 max-h-28 overflow-y-auto">
+                  <div className="miles-scroll mt-1 max-h-28">
                     {routeManifest.whyLines.map((w, i) => (
                       <p key={i} className="text-xs font-semibold text-ink/60">
                         {w.storyName} — {w.why}

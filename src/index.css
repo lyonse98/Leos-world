@@ -166,6 +166,17 @@ body {
 }
 .leo-glow-amber { animation: leo-glow-amber 3s ease-in-out infinite; }
 
+/* Mobile scrollability (Dec 29, 2026): every scrollable surface
+   gets explicit vertical touch panning + momentum + contained
+   overscroll, so a finger drag on a list/panel scrolls it instead
+   of dying against the h-dvh overflow-hidden shell. */
+.miles-scroll {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+}
+
 /* ── Scrollbar hide for narration ─────────────────────────── */
 .leo-scroll::-webkit-scrollbar { display: none; }
 .leo-scroll { scrollbar-width: none; }
