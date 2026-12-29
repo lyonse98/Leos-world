@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6752 rows, Nov 1 tone/topic tagging). The route
+// (6755 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6764,6 +6764,9 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "ellen browning scripps park|landmark_role": { topics: ["Coast"], tone: "warm", toneSecondary: "reverent" },
   "happyland|landmark_event": { topics: ["The Cure","Faith"], tone: "reflective", toneSecondary: "warm" },
   "yaqui pass|landmark_recent": { topics: ["Desert","Highway"], tone: "reflective", toneSecondary: "grand" },
+  "coronado|neighborhood_intro_greet": { topics: ["Coast","Boom & Bust"], tone: "grand", toneSecondary: "warm" },
+  "pacific beach|neighborhood_intro_greet": { topics: ["Coast","Boom & Bust"], tone: "light", toneSecondary: "warm" },
+  "point loma|neighborhood_intro_greet": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: "grand" },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
