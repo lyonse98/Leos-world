@@ -98,6 +98,7 @@ import {
   type EventCandidateKind,
 } from './currentEvents';
 import { OPTION_LABELS, type MatchInputs, type ResolvedConstraints } from './profile';
+import { curatedPickFor, type CuratedLocalPick } from '../data/curatedLocal';
 
 // ------------------------------------------------------------ vocabulary
 
@@ -125,6 +126,10 @@ export const MAX_SUGGESTION_PICKS = 2;
  * working as designed).
  */
 export type SuggestionReasonCode =
+  // Editorial annotation (curatedLocal.ts, Dec 30, 2026): the
+  // pool's survivor is on Miles' curated local list. Annotation
+  // only — curation never selects or reorders the Places pool.
+  | 'curated-local'
   | 'profile-match'
   | 'closes-soon'
   | 'shelf-story'
@@ -160,6 +165,8 @@ export interface SuggestionPick {
   sponsored: boolean;
   /** Which pick this is: 1 = best pick, 2 = the alternate. */
   turn: number;
+  /** Curated-local annotation when the survivor is on the list, else null. */
+  curated: CuratedLocalPick | null;
 }
 
 export interface SuggestionNone {
@@ -240,6 +247,8 @@ function timeClause(candidate: EventCandidate): string {
 /** The spoken reason clause for the primary reason — every clause is checkable against the candidate. */
 function reasonClause(primary: SuggestionReasonCode, tasteLabels: string[]): string {
   switch (primary) {
+    case 'curated-local':
+      return "it's one of my local picks — the kind of place I'd send a friend, not a tourist";
     case 'profile-match': {
       const labels = tasteLabels.slice(0, 2).join(' and ');
       return `it matches your ${labels} ${tasteLabels.length > 1 ? 'picks' : 'pick'}`;
@@ -346,7 +355,12 @@ export function composeSuggestion(
   const tasteIds = matchedTasteIds(candidate.types, match);
   const tasteLabels = tasteIds.map(id => OPTION_LABELS[id] ?? id);
 
+  // Curated-local annotation: matched AFTER selection, so it
+  // can never influence which candidate survives (curatedLocal.ts).
+  const curated = curatedPickFor(candidate, nowMs);
+
   const reasonCodes: SuggestionReasonCode[] = [];
+  if (curated) reasonCodes.push('curated-local');
   if (opts.kidsInCar) reasonCodes.push('kid-friendly');
   if (tasteIds.length > 0) reasonCodes.push('profile-match');
   if (candidate.closesAtMs !== null && candidate.closesAtMs - nowMs <= CLOSES_SOON_MS) {
@@ -362,7 +376,8 @@ export function composeSuggestion(
   const parts = [reasonClause(primaryReason, tasteLabels)];
   if (detourMinutes !== null) parts.push(`about ${Math.max(1, Math.round(detourMinutes))} minutes off your way`);
   parts.push(timeClause(candidate));
-  const recommendation = `Try ${candidate.name} — ${parts.join(', ')}.`;
+  const recommendation =
+    `Try ${candidate.name} — ${parts.join(', ')}.` + (curated ? ` ${curated.note}` : '');
   const sponsored = opts.sponsoredPlaceIds?.has(candidate.placeId) ?? false;
   const turn = picksUsed + 1;
   const text = `${sponsored ? 'Sponsored — ' : ''}${recommendation} ${offRamp(turn)}`;
@@ -377,5 +392,6 @@ export function composeSuggestion(
     detourMinutes,
     sponsored,
     turn,
+    curated,
   };
 }
