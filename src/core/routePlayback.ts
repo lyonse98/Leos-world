@@ -3304,6 +3304,22 @@ export class RoutePlanRunner {
       nextWoven: next.woven === true && !nextIsClimax,
       audience: plan.audience,
       kidsInCar: this.deps.kidsInCar === true,
+      // Authored arc (stage C): a commission into the
+      // arc's turn/payoff carries the premise-callback
+      // obligation — but only when the premise actually
+      // SOUNDED (callbacks name heard stories only; a
+      // dropped premise is never called back).
+      arcBeat:
+        plan.arcBeats &&
+        (this.playedStoryIds.has(plan.arcBeats.premiseUnitId) ||
+          earlierUnits.some(u => u.id === plan.arcBeats!.premiseUnitId))
+          ? (next.versionOf ?? next.id) === plan.arcBeats.turnUnitId
+            ? ('turn' as const)
+            : (next.versionOf ?? next.id) === plan.arcBeats.payoffUnitId
+              ? ('payoff' as const)
+              : undefined
+          : undefined,
+      premiseSubject: plan.arcBeats?.premiseSubject ?? null,
     });
     if (next.portal === true && context.role === 'mid') {
       // A portal hop's composed bridge names the connection

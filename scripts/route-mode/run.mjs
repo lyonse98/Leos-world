@@ -228,7 +228,7 @@ const ce = await import(pathToFileURL(ceOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 535;
+const MIN_CHECKS = 542;
 
 let passed = 0;
 let failed = 0;
@@ -3330,6 +3330,7 @@ check('wrap-up context: plan facts only — destination + thread + climax, and n
     'climaxMode',
     'climaxSubject',
     'destinationName',
+    'premiseSubject',
     'threadAnchorKind',
     'threadLabel',
     'threadTopic',
@@ -4502,7 +4503,7 @@ await checkAsync('preview item (§2): plays first, is never heard-recorded, and 
   });
   await runner.start(anchorPlan());
   await until(() => heard.length >= 1, 'departure story heard after the preview');
-  assert.ok(audio.played[0].includes("We're%20headed"), 'the preview sounded first');
+  assert.ok(audio.played[0].includes('Welcome%20to%20San'), 'the preview sounded first (situating open leads, stage A)');
   assert.ok(events.some(e => e.t === 'route_preview' && e.p.preview === 'generated'), 'preview generation on the record');
   assert.ok(events.some(e => e.t === 'route_preview' && e.p.preview === 'played'), 'preview play on the record');
   assert.equal(heard[0], 'a|landmark_origin', 'the first heard entry is the departure story — the preview is never heard-recorded');
@@ -4513,7 +4514,7 @@ await checkAsync('preview item (§2): plays first, is never heard-recorded, and 
   const runner2 = new rp.RoutePlanRunner({
     audio: audio2,
     synthUrl: async t => {
-      if (t.includes("We're headed")) throw new Error('synth down');
+      if (t.includes('Welcome to San Diego')) throw new Error('synth down');
       return 'blob:audio/' + encodeURIComponent(t.slice(0, 16));
     },
     onEvent: (t, p) => events2.push({ t, p }),
@@ -4536,6 +4537,7 @@ check('cuts (§3): no fit/pairing fields survive in plan shapes, narration text,
     'climaxMode',
     'climaxSubject',
     'destinationName',
+    'premiseSubject',
     'threadAnchorKind',
     'threadLabel',
     'threadTopic',
@@ -8636,8 +8638,12 @@ await checkAsync('fieldfix lanes 1/1b (runner): the commission inherits the epis
     { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 100000, driveSec: 2000 },
   );
   assert.ok(
-    plan.items.some(i => i.kind === 'bridge' && i.text.includes('two ends of the same story')),
-    'compose spent the callout (fixture sanity)',
+    plan.items.some(
+      i =>
+        i.kind === 'bridge' &&
+        (i.text.includes('two ends of the same story') || i.text.includes('here the thread turns')),
+    ),
+    'compose spent the callout — in arc words since stage C (fixture sanity)',
   );
   const audio = new RealFakeAudio(250);
   const events = [];
@@ -14419,6 +14425,138 @@ check('kid stop filter: kid-plausible categories pass; alcohol, untyped, and adu
   ]) {
     assert.equal(ok(name, types), false, `${name} (${types}) is refused for kids`);
   }
+});
+
+// ---- narrative arc A+B+C (Dec 30, 2026, Erik approved) ----
+// A: situating open (welcome/whittle + origin intro item 2).
+// B: thread-first selection + opening-act rule (no-thread parity).
+// C: authored arc beats (premise/turn/payoff, obligated callbacks,
+// wrap-up premise) + the live-preview seam shipped OFF.
+// Dense path: production paths are dense polylines; the sparse
+// fixture path quantizes progress to segment midpoints, which
+// would hide the opening act entirely.
+const arcPath = Array.from({ length: 21 }, (_, i) => ({ lat: 32.7 + i * 0.01, lng: -117.25 }));
+check('arc A: preview situates — welcome register by familiarity, whittle city→origin→corridor→destination', () => {
+  const base = {
+    threadTopic: 'Coast', destinationName: 'Dest', storyCount: 6,
+    closingSubject: 'Closer', climaxSubject: 'Closer', climaxMode: 'late',
+    originName: 'Hillcrest', corridorName: 'I-5 S', driveMinutes: 34,
+  };
+  const visitor = rn.previewTextFor({ ...base, familiarity: 'visitor' });
+  assert.ok(visitor.startsWith('Welcome to San Diego. We set out from Hillcrest, cross Interstate 5 S to Dest — about 35 minutes of road'), visitor);
+  const local = rn.previewTextFor({ ...base, familiarity: 'local' });
+  assert.ok(local.startsWith('Back on the road. '), local);
+  const repeat = rn.previewTextFor({ ...base, repeatRider: true });
+  assert.ok(repeat.startsWith('Back on the road. '), repeat);
+  const fresh = rn.previewTextFor({ ...base });
+  assert.ok(fresh.startsWith('Welcome to San Diego. '), fresh);
+  // The standing promise beats survive the open untouched.
+  assert.ok(visitor.includes('Closer, where it all comes together'), visitor);
+});
+check('arc A: origin intro seats as item 2 when unheard/window-feasible; heard or far intros never seat', () => {
+  const mk = introLat => [
+    unit('hillcrest|neighborhood_intro', introLat, { angle: 'neighborhood_intro', placeName: 'Hillcrest', durationSec: 90 }),
+    unit('a|landmark_origin', 32.75, { placeName: 'Alpha' }),
+    unit('b|landmark_origin', 32.82, { placeName: 'Beta' }),
+    unit('c|landmark_origin', 32.88, { placeName: 'Gamma' }),
+  ];
+  const input = { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] };
+  const opts = { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 1800, driveSec: 1800 };
+  const plan = rm.composeRoutePlan(mk(32.705), arcPath, dest, 'Dest', input, opts);
+  assert.equal(plan.items[0].kind, 'preview');
+  assert.equal(plan.items[1].id, 'hillcrest|neighborhood_intro', 'intro is item 2');
+  assert.ok(plan.items[0].text.includes('We set out from Hillcrest'), plan.items[0].text);
+  const heard = rm.composeRoutePlan(mk(32.705), arcPath, dest, 'Dest', input, { ...opts, heardKeys: new Set(['hillcrest|neighborhood_intro']) });
+  assert.ok(!heard.items.some(i => i.id === 'hillcrest|neighborhood_intro'), 'heard intro stands down');
+  const far = rm.composeRoutePlan(mk(32.85), arcPath, dest, 'Dest', input, opts);
+  assert.ok(!far.items.some(i => i.id === 'hillcrest|neighborhood_intro'), 'non-origin intro never tiles');
+});
+check('arc B: thread outranks a merely suggested tone; a user-chosen tone keeps precedence', () => {
+  const units = () => [
+    unit('member|landmark_origin', 32.71, { placeName: 'Member', topics: ['Coast'], tone: 'reflective' }),
+    unit('warm|landmark_origin', 32.71, { placeName: 'Warm', tone: 'warm' }),
+    unit('c2|landmark_origin', 32.85, { placeName: 'Coast Two', topics: ['Coast'], tone: 'reflective' }),
+    unit('c3|landmark_origin', 32.88, { placeName: 'Coast Three', topics: ['Coast'], tone: 'reflective' }),
+  ];
+  const input = { destinationText: 'Dest', arrivalTimeMs: null, tone: 'warm', topics: [] };
+  const base = { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 130, driveSec: 1800 };
+  const detected = rm.composeRoutePlan(units(), arcPath, dest, 'Dest', input, {
+    ...base, toneMenu: { offered: [], menuShown: true, source: 'detected', pickedTone: 'warm' },
+  });
+  assert.equal(detected.items.find(i => i.kind === 'story')?.id, 'member|landmark_origin');
+  const chosenTone = rm.composeRoutePlan(units(), arcPath, dest, 'Dest', input, {
+    ...base, toneMenu: { offered: [], menuShown: true, source: 'menu_pick', pickedTone: 'warm' },
+  });
+  assert.equal(chosenTone.items.find(i => i.kind === 'story')?.id, 'warm|landmark_origin');
+});
+check('arc B: opening-act rule — strongest landmark/thread story opens; corridor only if nothing else; no-thread parity', () => {
+  const mk = threaded => [
+    unit('corr|corridor', 32.705, { angle: 'corridor', placeName: 'The Stretch', durationSec: 420 }),
+    unit('open|landmark_origin', 32.715, { placeName: 'Opener', topics: threaded ? ['Coast'] : [] }),
+    unit('m2|landmark_origin', 32.8, { placeName: 'Mid Coast', topics: threaded ? ['Coast'] : [] }),
+    unit('m3|landmark_origin', 32.85, { placeName: 'Late Coast', topics: threaded ? ['Coast'] : [] }),
+    unit('m4|landmark_origin', 32.88, { placeName: 'Last Coast', topics: threaded ? ['Coast'] : [] }),
+  ];
+  const input = { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] };
+  const opts = { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 3600, driveSec: 3600 };
+  const threaded = rm.composeRoutePlan(mk(true), arcPath, dest, 'Dest', input, opts);
+  assert.equal(threaded.items.find(i => i.kind === 'story')?.id, 'open|landmark_origin');
+  const plain = rm.composeRoutePlan(mk(false), arcPath, dest, 'Dest', input, opts);
+  assert.equal(plain.thread, null);
+  assert.equal(plain.items.find(i => i.kind === 'story')?.id, 'corr|corridor', 'no thread: route order stands');
+  assert.equal(plain.arcBeats ?? null, null);
+});
+check('arc C: premise/turn/payoff designated; turn+payoff bridges call back premise; wrap-up closes on it', () => {
+  const units = [
+    unit('p|landmark_origin', 32.72, { placeName: 'Premise Place', topics: ['Coast'] }),
+    unit('x|landmark_origin', 32.76, { placeName: 'Filler One' }),
+    unit('t|landmark_origin', 32.8, { placeName: 'Turn Place', topics: ['Coast'] }),
+    unit('y|landmark_origin', 32.84, { placeName: 'Filler Two' }),
+    unit('z|landmark_origin', 32.88, { placeName: 'Payoff Place', topics: ['Coast'] }),
+  ];
+  const plan = rm.composeRoutePlan(
+    units, arcPath, dest, 'Dest',
+    { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] },
+    { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 3600, driveSec: 3600 },
+  );
+  assert.ok(plan.arcBeats, 'arc designated');
+  assert.equal(plan.arcBeats.premiseSubject, 'Premise Place');
+  assert.equal(plan.arcBeats.turnUnitId, 't|landmark_origin');
+  assert.equal(plan.arcBeats.payoffUnitId, 'z|landmark_origin');
+  const bridgeInto = id => plan.items.find(i => i.kind === 'bridge' && i.nextUnitId === id)?.text ?? '';
+  assert.ok(bridgeInto('t|landmark_origin').includes('here the thread turns'), bridgeInto('t|landmark_origin'));
+  assert.ok(bridgeInto('t|landmark_origin').includes('Premise Place'));
+  assert.ok(bridgeInto('z|landmark_origin').includes('Premise Place'), bridgeInto('z|landmark_origin'));
+  const preview = plan.items.find(i => i.kind === 'preview')?.text ?? '';
+  assert.ok(preview.includes('Premise Place'), preview);
+  assert.ok(preview.includes('Turn Place'), 'preview mid hook is the turn');
+  const wrap = rn.wrapUpTextFor(rm.buildWrapUpContext(plan));
+  assert.ok(wrap.includes('It opened with Premise Place'), wrap);
+});
+await checkAsync('arc C: live-preview seam ships OFF — template floor, no generation attempted', async () => {
+  assert.equal(rn.LIVE_PREVIEW_ENABLED, false);
+  const ctx = {
+    threadTopic: 'Coast', destinationName: 'Dest', storyCount: 3,
+    closingSubject: 'Closer', climaxSubject: 'Closer', climaxMode: 'late',
+  };
+  let called = false;
+  const text = await rn.previewTextWithLiveOption(ctx, {
+    generate: async () => { called = true; return 'generated'; },
+  });
+  assert.equal(called, false);
+  assert.equal(text, rn.previewTextFor(ctx));
+});
+check('arc tags: Tier-1 Dec 30 rows landed in routeTags (8 of 9 units tagged in custody)', () => {
+  const src = readFileSync(join(repoRoot, 'src/data/routeTags.ts'), 'utf8');
+  for (const key of [
+    'east village green|landmark_origin',
+    'east village green|neighborhood_intro_greet',
+    'balboa park|landmark_recent-2',
+    'inez grant parker memorial rose garden|landmark_building',
+  ]) {
+    assert.ok(src.includes(`"${key}"`), key);
+  }
+  assert.ok(src.includes('(6763 rows'), 'header count tracks entries');
 });
 
 console.log(`\nroute-mode harness: ${passed} passed, ${failed} failed`);

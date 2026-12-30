@@ -42,6 +42,7 @@ import {
   type StoryDate,
 } from './onThisDay';
 import { SHORT_CUT_DURATION_SEC } from '../data/shortCuts';
+import { storyShapeFor } from '../data/storyShape';
 import { CORRIDOR_SEGMENTS, corridorSpansIntersect, type CorridorSegment } from '../data/corridors';
 
 export { isHouseStory } from './houseClass';
@@ -1147,8 +1148,8 @@ export const BRIDGE_MAX_SEC = 90;
  * pace is not a placement that works.
  */
 export const SERIAL_PACE_SAFETY = 1.25;
-/** The serial model's tissue estimates, seconds (the preview is ~30 s as authored; a post-lane-1 bridge is its facts at honest length; a reaction is a bank line). */
-export const SERIAL_PREVIEW_EST_SEC = 30;
+/** The serial model's tissue estimates, seconds (the preview is ~45 s as authored since the Dec 30, 2026 situating open — welcome + whittle ahead of the standing promise beats; a post-lane-1 bridge is its facts at honest length; a reaction is a bank line). */
+export const SERIAL_PREVIEW_EST_SEC = 45;
 export const SERIAL_BRIDGE_EST_SEC = 20;
 export const SERIAL_REACTION_EST_SEC = 5;
 /** Portal share cap (item 4): portals ≤ ¼ of the plan's story items ⟺ portals ≤ geoStories / 3. */
@@ -2139,6 +2140,17 @@ export interface OnThisDayPlanRecord {
   namedUnitIds: string[];
 }
 
+/** The authored arc's designated beats (stage C, Dec 30, 2026) — see RoutePlan.arcBeats. */
+export interface ArcBeats {
+  /** The opening thread member's subject — what the preview opens and the wrap-up closes on. */
+  premiseSubject: string;
+  premiseUnitId: string;
+  /** The mid member the preview hooks; its incoming bridge calls back the premise. Null when the arc has no distinct turn. */
+  turnUnitId: string | null;
+  /** The climax / closing member; its incoming bridge calls back the premise. */
+  payoffUnitId: string;
+}
+
 export interface RoutePlan {
   destinationName: string;
   destination: GeoPoint;
@@ -2332,6 +2344,22 @@ export interface RoutePlan {
   onThisDay: OnThisDayPlanRecord;
   /** Kid-pool unit ids seated in this plan (Dec 14, 2026); absent/empty outside Kids+Family. */
   kidPoolUnitIds?: string[];
+  /**
+   * Authored arc beats (Dec 30, 2026, stage C): the
+   * premise / turn / payoff the composer designated from
+   * the thread's window-protected members — premise the
+   * opening member, turn the mid member the preview
+   * hooks, payoff the climax or closing member. Bridges
+   * into the turn and payoff are obligated to call back
+   * the premise subject; the wrap-up names it at the
+   * close. Null/absent when no arc could be designated
+   * (no thread, or fewer than two protected members) —
+   * the plan then carries no arc obligation anywhere.
+   * Unit ids are BASE ids (a short-cut swap serves the
+   * same seat under its twin's id; readers key on
+   * versionOf ?? id, the standing base-id discipline).
+   */
+  arcBeats?: ArcBeats | null;
   /**
    * The duo pass's episode state (v16.2 Slice 9): set ONLY by
    * applyDuoToPlan (duo.ts) when the duo actually spoke in
@@ -3497,6 +3525,22 @@ export interface ComposeOptions {
    * plan's corridorRetiredStretches is null.
    */
   corridorTellingCounts?: Map<string, number>;
+  /**
+   * Situating open (Dec 30, 2026, stage A): the corridor's
+   * road summary as the Routes call returned it ("I-5 S"),
+   * for the preview's whittle. A LABEL only — composition
+   * never reads it; absent/null drops the corridor clause.
+   */
+  corridorName?: string | null;
+  /**
+   * Situating open (stage A): an origin label at
+   * neighborhood/city grain when the caller has one. The
+   * composer prefers the origin intro's own place name
+   * (the ground truth in its cast) and falls back to
+   * this; absent/null with no intro in hand drops the
+   * origin clause.
+   */
+  originName?: string | null;
 }
 
 /**
@@ -3612,6 +3656,32 @@ export interface ComposeOptions {
  * as Coverage Guarantee fill (routeGapFill reads the fetched
  * set directly); the greet variant never tiles anywhere in
  * route. Freeform's welcome system is untouched.
+ *
+ * Narrative arc (Erik, Dec 30, 2026 — stages A+B+C, from the
+ * route narrative-arc audit): route mode situates first and
+ * tells a story with a thread, not a queue. (A) The preview
+ * opens with a familiarity-gated welcome and a whittle
+ * (city → origin neighborhood → corridor → destination →
+ * thread) ahead of the standing promise beats, and the
+ * origin neighborhood intro seats as item 2 when unheard
+ * and window-feasible — the Nov 4 demotion reversed for
+ * the opening only, capped at one, budget-reserved before
+ * the sweep. (B) With a thread, members and landmark-class
+ * stories get first claim on three quarters of the budget
+ * (decile fairness demoted to the dead-stretch floor the
+ * unrestricted sweep + Coverage Guarantee enforce),
+ * threadRank rises above tone/profile for a non-user-chosen
+ * tone, an entertainment quality term (storyShape presence
+ * + shape) joins byRank, and the strongest window-feasible
+ * landmark/thread story in the opening act opens — corridor
+ * only if nothing else, doom try-and-verify on the reorder.
+ * No-thread composition is unchanged (parity guard).
+ * (C) Premise/turn/payoff are designated from protected
+ * members at compose; bridges into turn and payoff are
+ * obligated to call back the premise; the wrap-up closes
+ * on it. The live-authored preview variant sits behind the
+ * narration seam OFF (credits depleted); the template is
+ * the shipped path.
  *
  * Corridor lifetime cap + landmark radius (Erik, Nov 4,
  * 2026, addendum B): a corridor stretch retires after
@@ -3931,6 +4001,61 @@ export function composeRoutePlan(
   const driveDur =
     opts.driveSec ?? (Number.isFinite(budgetSec) ? budgetSec : Math.max(600, pool.reduce((s, u) => s + u.durationSec, 0)));
 
+  // Situating open (Dec 30, 2026, stage A — Erik approved):
+  // the origin neighborhood intro seats as item 2, directly
+  // after the preview, when unheard and window-feasible.
+  // This reverses the Nov 4 welcome demotion for the
+  // OPENING only, capped at one: intros still never tile,
+  // never open chapters, and serve elsewhere only as
+  // Coverage Guarantee fill. The candidate is the nearest
+  // intro to the origin point inside the opening act and
+  // the corridor radius — the ground the drive sets out
+  // from. Its duration is RESERVED against the budget
+  // before the sweep (it displaces the marginal story,
+  // never rides leftover), its place joins the one-telling-
+  // per-place set, and every downstream pass (portal
+  // safety, doom, promise discipline) prices it in the
+  // sequence like any story. Window-feasible means its
+  // window is still open when the preview ends at the
+  // serial model's pace. Fences: a finite budget of at
+  // least ten minutes (a short hop is all preview), the
+  // intro at most a quarter of the budget, never memorial,
+  // never a house, Family hard-exclusion honored, and no
+  // seat under Kids (the kid welcome owns that ground).
+  // The origin NAME for the preview's whittle is read off
+  // the same nearest intro heard or not — where the drive
+  // sets out from is a fact either way — falling back to
+  // the caller's label.
+  const originPoint = path[0] ?? destination;
+  const originIntros = units
+    .filter(
+      u =>
+        u.angle === 'neighborhood_intro' &&
+        prog(u) <= ACT_OPENING_END &&
+        haversineM({ lat: u.lat, lng: u.lng }, originPoint) <= CORRIDOR_PATH_RADIUS_M,
+    )
+    .sort(
+      (a, b) =>
+        haversineM({ lat: a.lat, lng: a.lng }, originPoint) -
+          haversineM({ lat: b.lat, lng: b.lng }, originPoint) ||
+        prog(a) - prog(b) ||
+        (a.id < b.id ? -1 : a.id > b.id ? 1 : 0),
+    );
+  const originName = originIntros[0]?.placeName ?? opts.originName ?? null;
+  const originIntro: LibraryUnit | null =
+    !kidsInCar && Number.isFinite(budgetSec) && budgetSec >= 600
+      ? (originIntros.find(
+          u =>
+            !opts.heardKeys.has(u.id) &&
+            !u.memorial &&
+            !isHouseStory(u) &&
+            !(family && familyHardExcluded(u)) &&
+            u.durationSec <= budgetSec * 0.25 &&
+            storyWindow(prog(u), u.durationSec, driveDur).expire * driveDur >=
+              SERIAL_PREVIEW_EST_SEC * SERIAL_PACE_SAFETY,
+        ) ?? null)
+      : null;
+
   // Rank within a bucket: tone match (user-chosen) → angle class
   // → progress. Two coloring amendments ride this rank (Nov 5,
   // 2026): the tone read is the EFFECTIVE tone (under Family a
@@ -4012,6 +4137,59 @@ export function composeRoutePlan(
     return 1;
   };
   const threadRank = (u: LibraryUnit): number => (threadMemberIds.has(u.id) ? 0 : 1);
+  // Thread-first selection (Dec 30, 2026, stage B — Erik
+  // approved): when the plan has a thread and the tone was
+  // NOT user-chosen (a detected suggestion the listener
+  // merely kept, or no tone at all), thread membership
+  // outranks tone/profile/familiarity in the taste chain —
+  // the thread is the episode's subject, and a suggested
+  // mood does not outvote it. A tone the listener actually
+  // chose (menu pick or their own prose; a tone with no
+  // menu record at all reads as chosen, the conservative
+  // direction for pre-menu callers) keeps its standing
+  // precedence exactly. No thread → the chain is today's,
+  // term for term (the parity guard).
+  const toneUserChosen = opts.toneMenu
+    ? opts.toneMenu.source === 'menu_pick' || opts.toneMenu.source === 'prose'
+    : input.tone !== null;
+  const threadFirst = thread !== null && !toneUserChosen;
+  const tasteRank = (a: LibraryUnit, b: LibraryUnit): number =>
+    threadFirst
+      ? threadRank(a) - threadRank(b) ||
+        toneRank(a) - toneRank(b) ||
+        profileRank(a) - profileRank(b) ||
+        familiarityRank(a) - familiarityRank(b)
+      : toneRank(a) - toneRank(b) ||
+        profileRank(a) - profileRank(b) ||
+        familiarityRank(a) - familiarityRank(b) ||
+        threadRank(a) - threadRank(b);
+  // Entertainment / first-tell quality (stage B): the
+  // shelf's own audited shape data (storyShape — presence
+  // band + narrative shape class per telling) as a rank
+  // term, so thread-first selection draws from compelling
+  // stock instead of merely on-topic stock. Presence leads
+  // (a telling that puts the listener THERE), shape
+  // follows (scene/question-led over chronicle over
+  // plaque). Existing data only — an unregistered telling
+  // reads the registry's neutral middle, and memorial
+  // ground reads neutral too (never boosted as
+  // entertainment, the familiarity term's precedent).
+  // Gated on a thread existing: no-thread composition is
+  // arithmetically today's (parity guard).
+  const qualityRank = (u: LibraryUnit): number => {
+    if (!thread || u.memorial) return 6;
+    const s = storyShapeFor(u.placeKey, u.angle);
+    const presence = s.presenceBand === 'present' ? 0 : s.presenceBand === 'thin' ? 1 : 2;
+    const shape =
+      s.shapeClass === 'scene' || s.shapeClass === 'question-led'
+        ? 0
+        : s.shapeClass === 'then-now'
+          ? 1
+          : s.shapeClass === 'chronicle'
+            ? 2
+            : 3;
+    return presence * 4 + shape;
+  };
   // Kid rank (Dec 14, 2026): under the Kids preset a kid
   // telling ranks FIRST at its ground — ahead of partner,
   // house, tone, profile and thread terms, behind only the
@@ -4047,10 +4225,8 @@ export function composeRoutePlan(
     kidSubRank(a) - kidSubRank(b) ||
     partnerRank(a) - partnerRank(b) ||
     houseRank(a) - houseRank(b) ||
-    toneRank(a) - toneRank(b) ||
-    profileRank(a) - profileRank(b) ||
-    familiarityRank(a) - familiarityRank(b) ||
-    threadRank(a) - threadRank(b) ||
+    tasteRank(a, b) ||
+    qualityRank(a) - qualityRank(b) ||
     angleClassRank(a.angle) - angleClassRank(b.angle) ||
     dateRank(a) - dateRank(b) ||
     prog(a) - prog(b);
@@ -4094,13 +4270,21 @@ export function composeRoutePlan(
   // drive; that rotation across drives is the depth the
   // shelf's angles exist for.
   const chosenPlaces = new Set<string>();
+  // Situating open (stage A): the origin intro's place is
+  // spoken for before the sweep — one telling per place
+  // binds it exactly as it binds a story — and its
+  // duration is reserved in `total` below, so the sweep
+  // tiles around the opening it will actually sound.
+  if (originIntro) chosenPlaces.add(originIntro.placeKey);
   // Fit-skipped candidates are consumed permanently — total
   // only grows, so a candidate that cannot fit now never fits
   // later. This is the pointer sweep's exact semantics,
   // restated as a set so the gates below can pass a candidate
   // over WITHOUT consuming it.
   const consumed = new Set<string>();
-  let total = 0;
+  let total = originIntro ? originIntro.durationSec : 0;
+  // The story cap counts the origin intro's seat (stage A).
+  const sweepCap = Math.max(0, maxStories - (originIntro ? 1 : 0));
   // Drive-level arc (Dec 7, 2026 — the levers build): the
   // length class of the sweep's most recent pick, in sweep
   // order — the unlike-length preference's only memory. It
@@ -4168,11 +4352,18 @@ export function composeRoutePlan(
    * the gates — a runner-up that would only yield is no
    * runner-up. Null when cand stands alone in its act.
    */
-  const bestAlternativeInAct = (cand: LibraryUnit): LibraryUnit | null => {
+  const bestAlternativeInAct = (
+    cand: LibraryUnit,
+    eligible?: (u: LibraryUnit) => boolean,
+  ): LibraryUnit | null => {
     const a = actOf(cand);
     const candPlace = normalizePlaceName(cand.placeName);
     let best: LibraryUnit | null = null;
     for (const alt of pool) {
+      // Thread-first phase (stage B): a runner-up swap may
+      // not smuggle an ineligible candidate into the phase
+      // that exists to give the thread first claim.
+      if (eligible && !eligible(alt)) continue;
       if (alt.id === cand.id || consumed.has(alt.id) || chosenIds.has(alt.id)) continue;
       if (chosenPlaces.has(alt.placeKey)) continue;
       if (actOf(alt) !== a) continue;
@@ -4192,7 +4383,11 @@ export function composeRoutePlan(
    * here. Returns true when the pass picked or consumed
    * anything — passes repeat until one makes no progress.
    */
-  const sweepPass = (gates: boolean): boolean => {
+  const sweepPass = (
+    gates: boolean,
+    eligible?: (u: LibraryUnit) => boolean,
+    budgetCap?: number,
+  ): boolean => {
     let progressMade = false;
     // Yielders passed anywhere earlier in THIS pass: the pick
     // that follows them (usually a later bucket in the same
@@ -4201,7 +4396,12 @@ export function composeRoutePlan(
     // resolving a deferral to the same candidate is not one.
     const passedYielders: LibraryUnit[] = [];
     for (let b = 0; b < FAIRNESS_BUCKETS; b++) {
-      if (chosen.length >= maxStories) break;
+      if (chosen.length >= sweepCap) break;
+      // Thread-first claim cap (stage B): the phase stops
+      // claiming once its share is spent, mid-pass if need
+      // be — the fairness floor's quarter is not negotiable
+      // by round-robin momentum.
+      if (budgetCap !== undefined && total >= budgetCap) break;
       const list = buckets.get(b);
       if (!list) continue;
       // The bucket's first pickable, in the pointer sweep's
@@ -4215,7 +4415,13 @@ export function composeRoutePlan(
       let firstPickIdx = -1;
       for (let i = 0; i < list.length; i++) {
         const cand = list[i];
-        if (chosen.length >= maxStories) break;
+        if (chosen.length >= sweepCap) break;
+        // Thread-first phase (stage B): an ineligible
+        // candidate is passed over WITHOUT consuming it —
+        // no budget/sibling side effects — so the fairness
+        // phase behind it sees the pool exactly as the
+        // standing sweep would have.
+        if (eligible && !eligible(cand)) continue;
         if (consumed.has(cand.id) || chosenIds.has(cand.id)) continue;
         if (chosenPlaces.has(cand.placeKey)) {
           // A sibling angle of a place this plan already tells:
@@ -4250,7 +4456,7 @@ export function composeRoutePlan(
         // still seat later in the plan if budget remains.
         let pick = cand;
         if (gates && playedRecently.has(normalizePlaceName(cand.placeName))) {
-          const runnerUp = bestAlternativeInAct(cand);
+          const runnerUp = bestAlternativeInAct(cand, eligible);
           if (runnerUp && cand.durationSec - runnerUp.durationSec < 0.15 * cand.durationSec) {
             pick = runnerUp;
           }
@@ -4282,6 +4488,7 @@ export function composeRoutePlan(
         const seen = new Set<string>([firstPick.id]);
         for (let i = firstPickIdx + 1; i < list.length; i++) {
           const cand = list[i];
+          if (eligible && !eligible(cand)) continue;
           if (consumed.has(cand.id) || chosenIds.has(cand.id)) continue;
           if (chosenPlaces.has(cand.placeKey) || cand.placeKey === firstPick.placeKey) continue;
           if (Number.isFinite(budgetSec) && total >= budgetSec) continue;
@@ -4294,7 +4501,7 @@ export function composeRoutePlan(
           if (gates && recencyYields(cand)) continue;
           let eff = cand;
           if (gates && playedRecently.has(normalizePlaceName(cand.placeName))) {
-            const runnerUp = bestAlternativeInAct(cand);
+            const runnerUp = bestAlternativeInAct(cand, eligible);
             if (runnerUp && cand.durationSec - runnerUp.durationSec < 0.15 * cand.durationSec) {
               eff = runnerUp;
             }
@@ -4318,15 +4525,46 @@ export function composeRoutePlan(
     }
     return progressMade;
   };
+  // Thread-first selection (Dec 30, 2026, stage B — Erik
+  // approved): when a thread exists, its members and
+  // landmark-class stories get FIRST CLAIM on the budget —
+  // a gated sweep restricted to them, still round-robin
+  // across deciles so the claim spreads along the road —
+  // and decile fairness is demoted from round-robin
+  // equality to a dead-stretch FLOOR: the unrestricted
+  // gated sweep behind it fills what the thread left
+  // quiet, and the Coverage Guarantee enforces the floor
+  // on the settled plan exactly as before. The first claim
+  // is capped at three quarters of a finite budget (the
+  // portal cap's quarter, mirrored): the fairness floor
+  // always keeps budget to fill a stretch the thread
+  // cannot reach, so compulsion never buys a dead zone.
+  // Heard exclusion, windows, the budget, the act floor
+  // and rotation all bind inside the phase exactly as
+  // they bind the standing sweep. No thread → no phase:
+  // the sweep below is the standing sweep, pass for pass
+  // (the parity guard).
+  if (thread) {
+    const threadFirstEligible = (u: LibraryUnit): boolean =>
+      threadMemberIds.has(u.id) || angleClassRank(u.angle) === 0;
+    const firstClaimCap = Number.isFinite(budgetSec) ? budgetSec * 0.75 : Number.POSITIVE_INFINITY;
+    while (
+      chosen.length < sweepCap &&
+      total < firstClaimCap &&
+      sweepPass(true, threadFirstEligible, firstClaimCap)
+    ) {
+      // thread-first rounds
+    }
+  }
   // Gated passes until one makes no progress, then mop-up
   // passes with every gate off: the floor defers a corridor
   // candidate — it never starves the plan of it. On a sparse
   // shelf (a single feasible candidate in an act) nothing
   // yields and the tiling is exactly the pre-acts tiling.
-  while (chosen.length < maxStories && sweepPass(true)) {
+  while (chosen.length < sweepCap && sweepPass(true)) {
     // gated rounds
   }
-  while (chosen.length < maxStories && sweepPass(false)) {
+  while (chosen.length < sweepCap && sweepPass(false)) {
     // mop-up rounds
   }
   // Playback order is route order; rank breaks near-ties.
@@ -4403,10 +4641,11 @@ export function composeRoutePlan(
         angleClassRank(a.angle) - angleClassRank(b.angle) ||
         familyRank(a) - familyRank(b) ||
         houseRank(a) - houseRank(b) ||
-        toneRank(a) - toneRank(b) ||
-        profileRank(a) - profileRank(b) ||
-        familiarityRank(a) - familiarityRank(b) ||
-        threadRank(a) - threadRank(b) ||
+        // Thread-first (stage B): the payoff reads the same
+        // taste order as selection — thread above a merely
+        // suggested tone, a chosen tone's precedence intact.
+        tasteRank(a, b) ||
+        qualityRank(a) - qualityRank(b) ||
         // The date argues for the close (Dec 5, 2026): inside
         // the head chain, below the thread rung — an argument
         // within the standing weight, never an override; the
@@ -4556,11 +4795,15 @@ export function composeRoutePlan(
   // rule 3 already swaps picks and everything downstream
   // prices whatever the sweep seats.)
 
-  // The playback sequence: chosen stories, then portal hops
-  // spliced after their parents. (Chapter openers retired with
-  // the welcome demotion — bridges own the transitions now.)
+  // The playback sequence: the origin intro (stage A, when
+  // seated), chosen stories, then portal hops spliced after
+  // their parents. (Chapter openers stay retired with the
+  // welcome demotion — bridges own the transitions; the
+  // origin intro is the opening's one exception.)
   interface SeqEntry {
     unit: LibraryUnit;
+    /** The situating open's seat (stage A): item 2, after the preview. Windowed like any story. */
+    originIntro?: boolean;
     portal?: boolean;
     portalParentId?: string;
     sharedTopic?: string;
@@ -4595,6 +4838,118 @@ export function composeRoutePlan(
   // tail entry is protected exactly like a sequenced
   // in-corridor winner.
   if (portalClimaxUnit) sequence.push({ unit: portalClimaxUnit, portalClimax: true });
+
+  // The serial sounding model over a sequence (estimated
+  // tissue, SERIAL_PACE_SAFETY pace): the set of windowed
+  // story ids whose windows the serial sounding predictably
+  // burns. Consumers: the opening-act rule and the portal
+  // placement safety pass below (which repairs doom the
+  // portals cause) and the
+  // promise discipline (field fix F2, Nov 12, 2026), for which
+  // this set DEFINES "window-protected" at settle — a story
+  // outside the set is scheduled inside its window with
+  // margin; a story inside it may be seated but may never be
+  // PROMISED (not by the preview, not by a bridge, not by a
+  // suppression commission). One model, one definition, so
+  // the surfaces can never disagree about what was promised.
+  const serialDoom = (seq: SeqEntry[]): Set<string> => {
+      const doomed = new Set<string>();
+      let t = seq.some(e => e.unit.angle !== 'filler_hosted') ? SERIAL_PREVIEW_EST_SEC : 0;
+      let sinceReaction = 0;
+      seq.forEach((e, i) => {
+        if (i > 0 && e.unit.angle !== 'filler_hosted' && seq[i - 1].unit.angle !== 'filler_hosted' && e.dayBank !== true && seq[i - 1].dayBank !== true && e.kidPool !== true && seq[i - 1].kidPool !== true) {
+          t += SERIAL_BRIDGE_EST_SEC;
+        }
+        const windowless = e.portal === true || e.portalClimax === true || e.dayBank === true || e.kidPool === true || e.unit.angle === 'filler_hosted';
+        if (!windowless) {
+          const anchor =
+            climaxUnitId !== null && e.unit.id === climaxUnitId && climaxSequenced && climaxAnchor !== null
+              ? climaxAnchor
+              : prog(e.unit);
+          const win = storyWindow(anchor, e.unit.durationSec, driveDur);
+          if ((t * SERIAL_PACE_SAFETY) / driveDur > win.expire) doomed.add(e.unit.id);
+          t = Math.max(t, win.release * driveDur) + e.unit.durationSec;
+        } else {
+          t += e.unit.durationSec;
+        }
+        sinceReaction += 1;
+        if (sinceReaction >= 3 && i < seq.length - 1) {
+          t += SERIAL_REACTION_EST_SEC;
+          sinceReaction = 0;
+        }
+      });
+      return doomed;
+  };
+
+  // Situating open (stage A): the origin intro takes its
+  // seat at the sequence's head — item 2, directly after
+  // the preview item the item builder unshifts. It seats
+  // only into an episode that exists (a story-less plan
+  // composes exactly as before; the reservation simply
+  // went unspent on a shelf that had nothing to tile).
+  // From here every pass prices it: portal safety, the
+  // owed-protection pass, doom, promise discipline.
+  if (originIntro && chosen.length > 0) {
+    sequence.unshift({ unit: originIntro, originIntro: true });
+  }
+
+  // Opening-act rule (Dec 30, 2026, stage B): with a
+  // thread, the strongest window-feasible landmark/thread
+  // story in the opening act (first 15%) opens the episode
+  // after the preview (and the origin intro, when seated)
+  // — a corridor story opens only when nothing stronger
+  // stands in the act. Playback order is otherwise route
+  // order: this is the one authored exception, and it is
+  // try-and-verify against the serial doom model — the
+  // reorder is refused if it newly dooms ANY entry (the
+  // displaced opener included) or dooms the winner
+  // itself, so the strong open never buys a dropped story
+  // or a dead stretch. The climax never opens (its seat
+  // is the close), kid tellings keep natural order, and
+  // no-thread plans are untouched (parity guard).
+  if (thread && chosen.length >= 2) {
+    const openerIdx = sequence.findIndex(e => e.originIntro !== true);
+    const opener = openerIdx >= 0 ? sequence[openerIdx] : null;
+    const strength = (u: LibraryUnit): number[] => [
+      threadRank(u),
+      qualityRank(u),
+      angleClassRank(u.angle),
+      -u.durationSec,
+      prog(u),
+    ];
+    const stronger = (a: LibraryUnit, b: LibraryUnit): boolean => {
+      const sa = strength(a);
+      const sb = strength(b);
+      for (let i = 0; i < sa.length; i++) {
+        if (sa[i] !== sb[i]) return sa[i] < sb[i];
+      }
+      return false;
+    };
+    const winner = sequence
+      .filter(
+        e =>
+          e.originIntro !== true &&
+          e.portalClimax !== true &&
+          !isKidAngle(e.unit.angle) &&
+          e.unit.id !== climaxUnitId &&
+          prog(e.unit) < ACT_OPENING_END &&
+          (threadMemberIds.has(e.unit.id) || angleClassRank(e.unit.angle) === 0),
+      )
+      .sort((x, y) => (stronger(x.unit, y.unit) ? -1 : stronger(y.unit, x.unit) ? 1 : 0))[0];
+    if (opener && winner && winner !== opener && stronger(winner.unit, opener.unit)) {
+      const doomBefore = serialDoom(sequence);
+      const at = sequence.indexOf(winner);
+      sequence.splice(at, 1);
+      sequence.splice(openerIdx, 0, winner);
+      const doomAfter = serialDoom(sequence);
+      const newlyDoomed = [...doomAfter].some(id => !doomBefore.has(id));
+      if (newlyDoomed || doomAfter.has(winner.unit.id)) {
+        // Refused: restore route order exactly.
+        sequence.splice(openerIdx, 1);
+        sequence.splice(at, 0, winner);
+      }
+    }
+  }
 
   // Portal hops (item 4): connection = shared topics with a
   // chosen geographic story; user-chosen topics strengthen the
@@ -4716,46 +5071,6 @@ export function composeRoutePlan(
     total += f.durationSec;
   }
 
-  // The serial sounding model over a sequence (estimated
-  // tissue, SERIAL_PACE_SAFETY pace): the set of windowed
-  // story ids whose windows the serial sounding predictably
-  // burns. Two consumers: the portal placement safety pass
-  // below (which repairs doom the portals cause) and the
-  // promise discipline (field fix F2, Nov 12, 2026), for which
-  // this set DEFINES "window-protected" at settle — a story
-  // outside the set is scheduled inside its window with
-  // margin; a story inside it may be seated but may never be
-  // PROMISED (not by the preview, not by a bridge, not by a
-  // suppression commission). One model, one definition, so
-  // the surfaces can never disagree about what was promised.
-  const serialDoom = (seq: SeqEntry[]): Set<string> => {
-      const doomed = new Set<string>();
-      let t = seq.some(e => e.unit.angle !== 'filler_hosted') ? SERIAL_PREVIEW_EST_SEC : 0;
-      let sinceReaction = 0;
-      seq.forEach((e, i) => {
-        if (i > 0 && e.unit.angle !== 'filler_hosted' && seq[i - 1].unit.angle !== 'filler_hosted' && e.dayBank !== true && seq[i - 1].dayBank !== true && e.kidPool !== true && seq[i - 1].kidPool !== true) {
-          t += SERIAL_BRIDGE_EST_SEC;
-        }
-        const windowless = e.portal === true || e.portalClimax === true || e.dayBank === true || e.kidPool === true || e.unit.angle === 'filler_hosted';
-        if (!windowless) {
-          const anchor =
-            climaxUnitId !== null && e.unit.id === climaxUnitId && climaxSequenced && climaxAnchor !== null
-              ? climaxAnchor
-              : prog(e.unit);
-          const win = storyWindow(anchor, e.unit.durationSec, driveDur);
-          if ((t * SERIAL_PACE_SAFETY) / driveDur > win.expire) doomed.add(e.unit.id);
-          t = Math.max(t, win.release * driveDur) + e.unit.durationSec;
-        } else {
-          t += e.unit.durationSec;
-        }
-        sinceReaction += 1;
-        if (sinceReaction >= 3 && i < seq.length - 1) {
-          t += SERIAL_REACTION_EST_SEC;
-          sinceReaction = 0;
-        }
-      });
-      return doomed;
-  };
   // Portal placement safety (field fix lane 2, Nov 5, 2026):
   // a windowless hop sounds in sequence, so its bulk is spent
   // against every window behind it. The field episode seated
@@ -5523,10 +5838,15 @@ export function composeRoutePlan(
   // midpoint (a thread member wins a near tie — the middle
   // chapter is best on-theme).
   const storyEntries = sequence.filter(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true);
+  // The departure story for mid-hook purposes is the first
+  // story after the origin intro (stage A) — the intro
+  // situates, the departure story opens, and the mid hook
+  // stands strictly between it and the close.
+  const departureIdx = Math.max(0, storyEntries.findIndex(e => e.originIntro !== true));
   const midEntry =
     storyEntries.length > 2
       ? storyEntries
-          .slice(1)
+          .slice(departureIdx + 1)
           .filter(e => e !== closingEntry && entryProtected(e))
           .sort(
             (a, b) =>
@@ -5591,6 +5911,60 @@ export function composeRoutePlan(
           lastSubject: protectedMembers[protectedMembers.length - 1].unit.placeName,
         }
       : null;
+  // Authored arc beats (Dec 30, 2026, stage C — Erik
+  // approved): premise, turn, payoff designated HERE, at
+  // compose, from the thread's window-protected members
+  // only — promise discipline binds every arc subject
+  // exactly as it binds the climax and the sell (a beat
+  // that may drop is never designated, never named).
+  // Premise is the opening member; payoff is the climax
+  // when the climax is a protected member, else the
+  // closing protected member; turn is the protected
+  // member nearest the drive's midpoint standing between
+  // them in sequence — and the preview's mid hook IS the
+  // turn when one stands, so the hook the preview speaks
+  // and the bridge that must call back the premise are
+  // the same story. Portal hops never carry a beat (their
+  // bridge is the hop framing); the portal climax may
+  // carry the payoff. Fewer than two distinct protected
+  // members → no arc, and every surface behaves as today.
+  const arcMembers = protectedMembers.filter(e => e.portal !== true && e.originIntro !== true);
+  const arcPremiseEntry = arcMembers[0] ?? null;
+  const arcPayoffEntry =
+    (climaxEntry && arcMembers.includes(climaxEntry) ? climaxEntry : arcMembers[arcMembers.length - 1]) ??
+    null;
+  const arcTurnEntry =
+    arcPremiseEntry && arcPayoffEntry && arcPremiseEntry !== arcPayoffEntry
+      ? (arcMembers
+          .filter(
+            e =>
+              e !== arcPremiseEntry &&
+              e !== arcPayoffEntry &&
+              // The turn stands BETWEEN premise and payoff in
+              // sequence — its bridge calls back a premise the
+              // listener has actually reached, never one still
+              // ahead (callback honesty, the bridge ledger's
+              // own rule).
+              sequence.indexOf(e) > sequence.indexOf(arcPremiseEntry) &&
+              sequence.indexOf(e) < sequence.indexOf(arcPayoffEntry),
+          )
+          .sort(
+            (a, b) =>
+              Math.abs(prog(a.unit) - 0.5) - Math.abs(prog(b.unit) - 0.5) || prog(a.unit) - prog(b.unit),
+          )[0] ?? null)
+      : null;
+  const arcBeats: ArcBeats | null =
+    arcPremiseEntry &&
+    arcPayoffEntry &&
+    arcPremiseEntry !== arcPayoffEntry &&
+    sequence.indexOf(arcPayoffEntry) > sequence.indexOf(arcPremiseEntry)
+      ? {
+          premiseSubject: arcPremiseEntry.unit.placeName,
+          premiseUnitId: arcPremiseEntry.baseUnitId ?? arcPremiseEntry.unit.id,
+          turnUnitId: arcTurnEntry ? (arcTurnEntry.baseUnitId ?? arcTurnEntry.unit.id) : null,
+          payoffUnitId: arcPayoffEntry.baseUnitId ?? arcPayoffEntry.unit.id,
+        }
+      : null;
   const previewCtx =
     storyEntries.length > 0
       ? buildPreviewContext({
@@ -5600,7 +5974,9 @@ export function composeRoutePlan(
           closing: closingProtectedEntry?.unit ?? closingEntry?.unit ?? null,
           closingNamed: closingProtectedEntry !== undefined,
           climax: climaxCtx,
-          mid: midEntry?.unit ?? null,
+          // Stage C: the preview's mid hook is the arc's
+          // turn when one stands (see arc designation).
+          mid: (arcTurnEntry ?? midEntry)?.unit ?? null,
           previouslyHeardSubject: priorHeardSubject,
           priorDrive: priorDriveForPreview,
           owedUnnamed,
@@ -5608,6 +5984,24 @@ export function composeRoutePlan(
           audience,
           riderAck: opts.riderAck ?? null,
           kidsInCar,
+          // Situating open (stage A): origin/corridor/
+          // duration facts + the welcome register's inputs.
+          // Drive minutes only from a real estimate (the
+          // Routes drive time or the budget it set) — never
+          // from the pool-sum fallback, which would invent
+          // a duration the drive does not have.
+          originName,
+          corridorName: opts.corridorName ?? null,
+          driveMinutes:
+            opts.driveSec != null
+              ? Math.round(opts.driveSec / 60)
+              : Number.isFinite(budgetSec)
+                ? Math.round(budgetSec / 60)
+                : null,
+          familiarity: opts.riderFamiliarity ?? null,
+          repeatRider:
+            priorDrive !== null || priorHeardSubject !== null || (opts.driveRecords?.length ?? 0) > 0,
+          premiseSubject: arcBeats?.premiseSubject ?? null,
         })
       : null;
   const previewText = previewCtx ? previewTextFor(previewCtx) : null;
@@ -5698,6 +6092,16 @@ export function composeRoutePlan(
             nextUncommitted: !entryProtected(entry),
             audience,
             kidsInCar,
+            // Authored arc (stage C): the bridge into the
+            // turn / payoff carries the obligation to call
+            // back the premise (base-id keying, as ever).
+            arcBeat:
+              arcBeats && (entry.baseUnitId ?? entry.unit.id) === arcBeats.turnUnitId
+                ? ('turn' as const)
+                : arcBeats && (entry.baseUnitId ?? entry.unit.id) === arcBeats.payoffUnitId
+                  ? ('payoff' as const)
+                  : undefined,
+            premiseSubject: arcBeats?.premiseSubject ?? null,
           });
       const text = bridgeTextFor(prev, u, {
         targetSec: target,
@@ -5975,8 +6379,12 @@ export function composeRoutePlan(
     previewFacts,
     // Preset-blind storage (◆3): kid register shaped the text above;
     // the retained context must not label the server episode row.
-    previewContext: previewCtx ? { ...previewCtx, kidsInCar: undefined } : null,
-    openingSubject: openingUnit?.placeName ?? null,
+    previewContext: previewCtx ? { ...previewCtx, kidsInCar: undefined, familiarity: undefined } : null,
+    // The opening subject is the sequence's first story —
+    // the origin intro when seated (stage A), else the
+    // opening-act winner / departure story (stage B).
+    openingSubject: storyEntries[0]?.unit.placeName ?? openingUnit?.placeName ?? null,
+    arcBeats,
     actsSummary,
     corridorRetiredStretches: opts.corridorTellingCounts ? retiredStretches.size : null,
     // The composer seats no woven members itself — seating is
@@ -6837,6 +7245,11 @@ export function seatWovenMembers(
             offRoute: true,
             audience: plan.audience,
             kidsInCar: opts.kidsInCar === true,
+            // Authored arc (stage C): the carried climax is
+            // the arc's payoff — its bridge calls back the
+            // premise the composer designated.
+            arcBeat: plan.arcBeats ? ('payoff' as const) : undefined,
+            premiseSubject: plan.arcBeats?.premiseSubject ?? null,
           })
         : buildBridgeContext({
             earlier: earlierUnits(gap.next),
@@ -6910,6 +7323,17 @@ export function seatWovenMembers(
         nextUncommitted: nextDoomed,
         audience: plan.audience,
         kidsInCar: opts.kidsInCar === true,
+        // Authored arc (stage C): a member spliced in
+        // immediately before the turn/payoff replaces its
+        // incoming bridge — the replacement carries the
+        // same premise-callback obligation (base-id keying).
+        arcBeat:
+          plan.arcBeats && (gap.next.versionOf ?? gap.next.id) === plan.arcBeats.turnUnitId
+            ? ('turn' as const)
+            : plan.arcBeats && (gap.next.versionOf ?? gap.next.id) === plan.arcBeats.payoffUnitId
+              ? ('payoff' as const)
+              : undefined,
+        premiseSubject: plan.arcBeats?.premiseSubject ?? null,
       });
       const target = bridgeTarget(
         memberAnchorSec,
@@ -7226,10 +7650,26 @@ export function seatWovenMembers(
         audience: plan.audience,
         riderAck: previewContext?.riderAck ?? null,
         kidsInCar: opts.kidsInCar === true,
+        // Situating open + arc premise (stages A/C) survive
+        // the rebuild from the composed preview's context;
+        // a carried plan whose composer designated no arc
+        // takes its premise from the final protected
+        // members (first member, distinct from the close).
+        originName: previewContext?.originName ?? null,
+        corridorName: previewContext?.corridorName ?? null,
+        driveMinutes: previewContext?.driveMinutes ?? null,
+        familiarity: previewContext?.familiarity ?? null,
+        repeatRider: previewContext?.repeatRider ?? false,
+        premiseSubject:
+          previewContext?.premiseSubject ??
+          (rebuildMembers.length >= 2 &&
+          rebuildMembers[0].unit?.placeName !== closingItem.unit.placeName
+            ? (rebuildMembers[0].unit as LibraryUnit).placeName
+            : null),
       });
       const text = ctx ? previewTextFor(ctx) : null;
       if (ctx && text !== null) {
-        previewContext = { ...ctx, kidsInCar: undefined };
+        previewContext = { ...ctx, kidsInCar: undefined, familiarity: undefined };
         previewFacts = {
           threadPromised: true,
           previouslyDrive: ctx.priorDrive != null,
@@ -7266,6 +7706,12 @@ export function seatWovenMembers(
           climaxSubject: carriedClimax.placeName,
           climaxMode: 'thread' as RoutePlan['climaxMode'],
         }
+      : {}),
+    // Authored arc (stage C): a designated carried climax
+    // becomes the arc's payoff; premise/turn stand as the
+    // composer designated them.
+    ...(carriedClimax && plan.arcBeats
+      ? { arcBeats: { ...plan.arcBeats, payoffUnitId: carriedClimax.id } }
       : {}),
     previewFacts,
     previewContext,
@@ -7346,6 +7792,16 @@ export function buildBridgeContext(args: {
    */
   audience?: RouteAudience;
   kidsInCar?: boolean;
+  /**
+   * Authored arc (stage C): this bridge leads into the
+   * arc's turn or payoff and is obligated to call back
+   * the premise subject (narration.bridgeTextFor owns
+   * the guardrails). Callers designate from plan.arcBeats;
+   * the runner passes it only when the premise actually
+   * sounded earlier in the episode.
+   */
+  arcBeat?: 'turn' | 'payoff';
+  premiseSubject?: string | null;
 }): BridgeContext {
   const { earlier, prev, next, thread, isClimaxBridge, climaxLast, promiseMade, offRoute, nextWoven } = args;
   // The bridge into a SEQUENCED climax is the payoff, thread
@@ -7380,6 +7836,9 @@ export function buildBridgeContext(args: {
     ...(args.prevWoven ? { prevWoven: true } : {}),
     ...(args.nextUncommitted ? { nextUncommitted: true } : {}),
     ...(args.kidsInCar ? { kidsInCar: true } : {}),
+    ...(args.arcBeat && args.premiseSubject
+      ? { arcBeat: args.arcBeat, premiseSubject: args.premiseSubject }
+      : {}),
   };
   if (role === 'payoff') {
     ctx.promiseMade = promiseMade;
@@ -7478,6 +7937,20 @@ export function buildPreviewContext(args: {
   /** Spoken rider acknowledgment (◆7): one line, preview only. */
   riderAck?: string | null;
   kidsInCar?: boolean;
+  /**
+   * Situating open (stage A): origin/corridor/duration
+   * facts and the welcome register's inputs, assembled by
+   * the composer from build facts. Absent = the welcome
+   * line alone (new-rider register) ahead of the standing
+   * beats.
+   */
+  originName?: string | null;
+  corridorName?: string | null;
+  driveMinutes?: number | null;
+  familiarity?: 'visitor' | 'mixed' | 'local' | null;
+  repeatRider?: boolean;
+  /** Authored arc (stage C): the protected premise subject, when an arc stands. */
+  premiseSubject?: string | null;
 }): PreviewContext | null {
   const { thread, destinationName, storyCount, closing, climax, mid, previouslyHeardSubject, priorDrive } = args;
   if (!closing) return null;
@@ -7508,6 +7981,12 @@ export function buildPreviewContext(args: {
   if (previouslyHeardSubject) ctx.previouslyHeardSubject = previouslyHeardSubject;
   if (args.riderAck) ctx.riderAck = args.riderAck;
   if (args.kidsInCar) ctx.kidsInCar = true;
+  if (args.originName) ctx.originName = args.originName;
+  if (args.corridorName) ctx.corridorName = args.corridorName;
+  if (args.driveMinutes != null) ctx.driveMinutes = args.driveMinutes;
+  if (args.familiarity) ctx.familiarity = args.familiarity;
+  if (args.repeatRider) ctx.repeatRider = true;
+  if (args.premiseSubject) ctx.premiseSubject = args.premiseSubject;
   if (priorDrive && (priorDrive.threadTopic !== null || priorDrive.stillOwedSubjects.length > 0)) {
     ctx.priorDrive = priorDrive;
   }
@@ -7654,6 +8133,10 @@ export function buildWrapUpContext(plan: RoutePlan, opts?: { kidsInCar?: boolean
     threadAnchorKind: plan.thread?.anchorKind ?? null,
     climaxMode: plan.climaxMode ?? 'natural',
     climaxSubject: plan.climaxSubject ?? null,
+    // Authored arc (stage C): the premise subject closes
+    // the arc the preview opened — a plan fact designated
+    // protected at compose, never a played-set claim.
+    premiseSubject: plan.arcBeats?.premiseSubject ?? null,
     ...(opts?.kidsInCar ? { kidsInCar: true } : {}),
   };
 }

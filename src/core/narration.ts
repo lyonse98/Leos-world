@@ -153,6 +153,17 @@ export interface WrapUpContext {
   climaxMode: 'destination' | 'late' | 'natural' | 'portal' | 'thread';
   /** The climax story's subject, when the plan has one. */
   climaxSubject: string | null;
+  /**
+   * Authored arc (Dec 30, 2026, stage C): the premise
+   * subject — the opening thread member the plan was
+   * composed around. A PLAN fact like the climax (the
+   * composer designates it only from window-protected
+   * members, promise discipline), never a played-set claim:
+   * the wrap-up closes the arc the preview opened, in arc
+   * language, exactly as it names the climax. Absent/null
+   * = no arc designated; the wrap-up is today's.
+   */
+  premiseSubject?: string | null;
   /** Kids in the back seat (Dec 14, 2026): kid-register arrival payoff. */
   kidsInCar?: boolean;
 }
@@ -205,8 +216,18 @@ export function wrapUpTextFor(ctx: WrapUpContext): string {
       : (ctx.climaxMode === 'late' || ctx.climaxMode === 'thread') && ctx.climaxSubject
         ? `And ${ctx.climaxSubject} — that was the heart of it. `
         : '';
+  // Authored arc (stage C): the premise the preview opened
+  // with is named once more at the close — the arc's two
+  // ends in the listener's ear. Plan fact only (designated
+  // protected at compose), arc language, no recap claim.
+  // Suppressed when the premise IS the climax subject (the
+  // climax sentence just named it) or when no arc stands.
+  const premise =
+    ctx.premiseSubject && ctx.premiseSubject !== ctx.climaxSubject
+      ? `It opened with ${ctx.premiseSubject} — and the road carried that story all the way here. `
+      : '';
   const signOff = `Thanks for riding with me. This is Miles — I'll be here for the next one.`;
-  return spokenFormText(`${arrival}${arc}${climax}${signOff}`);
+  return spokenFormText(`${arrival}${arc}${climax}${premise}${signOff}`);
 }
 
 // ------------------------------------------------------------ the spoken preview (consolidation §2)
@@ -310,6 +331,103 @@ export interface PreviewContext {
   riderAck?: string | null;
   /** Kids in the back seat (Dec 14, 2026): adventure/treasure preview register. */
   kidsInCar?: boolean;
+  /**
+   * Situating open (Dec 30, 2026, stage A): the origin
+   * facts the whittle speaks — city → origin neighborhood
+   * → corridor → destination → thread. All are facts in
+   * hand at build; each absent fact simply drops its
+   * clause, and with none of them the preview opens with
+   * the welcome line alone. `originName` is neighborhood
+   * grain (the origin intro's place, heard or not — where
+   * the drive sets out from is a fact either way);
+   * `corridorName` is the road summary the Routes call
+   * returned ("I-5 S" — spokenFormText expands it);
+   * `driveMinutes` is the Routes drive-time estimate.
+   */
+  originName?: string | null;
+  corridorName?: string | null;
+  driveMinutes?: number | null;
+  /**
+   * Rider familiarity for the welcome register (stage A):
+   * the rider preset's familiarity when the car declared
+   * one, else null. 'visitor'/'mixed' earns the welcome;
+   * 'local' earns the local register. With no declared
+   * familiarity the register reads `repeatRider` — a
+   * matched prior drive or previously-heard ground on
+   * this route means this rider has ridden with Miles
+   * before (local register); neither means a new rider,
+   * and a new rider gets welcomed. Continuity data only,
+   * never invented.
+   */
+  familiarity?: 'visitor' | 'mixed' | 'local' | null;
+  repeatRider?: boolean;
+  /**
+   * Authored arc (stage C): the premise subject — the
+   * opening thread member, designated by the composer
+   * ONLY from window-protected members (promise
+   * discipline binds the premise exactly as it binds the
+   * climax and the sell). The preview names it as where
+   * the thread opens, unless the thread sell already
+   * names it as its first member. Absent/null = no arc
+   * premise is promised.
+   */
+  premiseSubject?: string | null;
+}
+
+/**
+ * The situating open (stage A): the welcome + whittle
+ * beats that now lead every adult preview, before the
+ * standing thread/promise beats (which are unchanged —
+ * promise discipline intact). Route mode situates first,
+ * stories second, the way freeform's welcome always has:
+ * a tourist's first thirty seconds are a welcome and a
+ * narrowing — city, origin neighborhood, corridor,
+ * destination — and only then the thread. Deterministic
+ * template from structured facts, pre-renderable, no
+ * live generation. ~10–15 s spoken; the composer budgets
+ * it in SERIAL_PREVIEW_EST_SEC.
+ */
+export function situatingOpenFor(ctx: PreviewContext): string {
+  const welcomeRegister =
+    ctx.familiarity === 'visitor' || ctx.familiarity === 'mixed'
+      ? true
+      : ctx.familiarity === 'local'
+        ? false
+        : !ctx.repeatRider;
+  const welcome = welcomeRegister ? 'Welcome to San Diego. ' : 'Back on the road. ';
+  const origin =
+    ctx.originName && ctx.originName !== ctx.destinationName ? ctx.originName : null;
+  const corridor = ctx.corridorName?.trim() ? ctx.corridorName.trim() : null;
+  const minutes =
+    ctx.driveMinutes != null && ctx.driveMinutes >= 5
+      ? Math.max(5, Math.round(ctx.driveMinutes / 5) * 5)
+      : null;
+  // With a thread, the whittle narrows all the way to the
+  // destination and the standing thread beat picks it up
+  // from there. Without one, the standing beat already
+  // opens "We're headed to {destination} — N stories…",
+  // so the whittle stops at the corridor and lets it land
+  // the destination — the narrowing still reads city →
+  // origin → corridor → destination, each fact spoken once.
+  const threaded = !!(ctx.threadTopic ?? ctx.threadLabel);
+  let whittle: string;
+  if (origin && corridor) {
+    whittle = threaded
+      ? `We set out from ${origin}, cross ${corridor} to ${ctx.destinationName}`
+      : `We set out from ${origin} and cross ${corridor}`;
+  } else if (origin) {
+    whittle = threaded ? `We set out from ${origin}, headed to ${ctx.destinationName}` : `We set out from ${origin}`;
+  } else if (corridor) {
+    whittle = threaded ? `We cross ${corridor} to ${ctx.destinationName}` : `We cross ${corridor}`;
+  } else {
+    whittle = threaded ? `We're headed to ${ctx.destinationName}` : '';
+  }
+  if (whittle) {
+    whittle += minutes !== null ? ` — about ${minutes} minutes of road, start to finish. ` : '. ';
+  } else if (minutes !== null) {
+    whittle = `About ${minutes} minutes of road ahead of us. `;
+  }
+  return `${welcome}${whittle}`;
 }
 
 /**
@@ -461,6 +579,23 @@ export function previewTextFor(ctx: PreviewContext): string {
         ? `We're headed to ${ctx.destinationName} — ${ctx.storyCount} stories between here and there.`
         : `We're headed to ${ctx.destinationName} — ${ctx.storyCount} stories between here and there, and the last of them is ${ctx.closingSubject}.`;
   }
+  // Authored arc (stage C): the premise beat — where the
+  // thread opens — spoken once, after the promise beats.
+  // The composer designated the premise from protected
+  // members only; here it is suppressed when another beat
+  // already named it (the sell's first member, or the
+  // promised climax itself on a one-member arc).
+  if (
+    threadName &&
+    ctx.premiseSubject &&
+    ctx.premiseSubject !== sell?.firstSubject &&
+    ctx.premiseSubject !== promiseSubject
+  ) {
+    text += ` The thread opens with ${ctx.premiseSubject}.`;
+  }
+  // Situating open (stage A): welcome + whittle lead, the
+  // standing beats above follow unchanged.
+  text = `${situatingOpenFor(ctx)}${text}`;
   // Owed but unnameable (F2): the debt is acknowledged
   // without titles whenever no owed subject survived the
   // protection gate into priorDrive's named list.
@@ -489,6 +624,94 @@ export function previewTextFor(ctx: PreviewContext): string {
   // last in the preview, naming the car Miles composed for.
   if (ctx.riderAck) text += ` ${ctx.riderAck}`;
   return spokenFormText(text);
+}
+
+// ------------------------------------------------------------ live-authored preview (stage C seam, OFF)
+
+/**
+ * The live-authored preview variant (Dec 30, 2026, stage
+ * C): a true cold-open authored by the persona from the
+ * SAME structured facts the template speaks, behind this
+ * seam. It ships OFF — live-generation credits are
+ * depleted, and the deterministic template above is the
+ * shipped path. Nothing in the composer calls this: the
+ * seam exists so enabling it later is a flag flip plus a
+ * deps wire in the App, never a rewrite, and so the
+ * prompt's fact discipline is reviewable now. Enabling
+ * requires restored credits AND an ear test; the
+ * validation below is a floor, not a substitute for one
+ * (a generated preview that names a story outside the
+ * context would break promise discipline in a way only
+ * the prompt constrains — the checker catches shape,
+ * not truth).
+ */
+export const LIVE_PREVIEW_ENABLED = false;
+
+/** The injectable generation half of the live-preview seam (gemini.generateStoryText in the App, when wired). */
+export interface LivePreviewDeps {
+  generate: (prompt: string) => Promise<string>;
+}
+
+/**
+ * The live preview's prompt: structured facts only, the
+ * same facts previewTextFor speaks, with the promise
+ * discipline stated as a hard constraint — the model may
+ * name ONLY the subjects listed, because those are the
+ * window-protected ones.
+ */
+export function livePreviewPromptFor(ctx: PreviewContext): string {
+  const facts: string[] = [
+    `destination: ${ctx.destinationName}`,
+    `stories in the plan: ${ctx.storyCount}`,
+  ];
+  if (ctx.originName) facts.push(`setting out from: ${ctx.originName}`);
+  if (ctx.corridorName) facts.push(`corridor: ${ctx.corridorName}`);
+  if (ctx.driveMinutes != null) facts.push(`drive time: about ${ctx.driveMinutes} minutes`);
+  const threadName = ctx.threadTopic ?? ctx.threadLabel;
+  if (threadName) facts.push(`the drive's thread: ${threadName}`);
+  if (ctx.premiseSubject) facts.push(`the thread opens with: ${ctx.premiseSubject}`);
+  if (ctx.midSubject) facts.push(`mid-drive subject to listen for: ${ctx.midSubject}`);
+  if (ctx.climaxSubject) facts.push(`the story the drive builds to: ${ctx.climaxSubject}`);
+  facts.push(
+    `rider: ${ctx.familiarity === 'visitor' || ctx.familiarity === 'mixed' ? 'visiting San Diego' : ctx.repeatRider || ctx.familiarity === 'local' ? 'a local / returning rider' : 'new to Miles'}`,
+  );
+  return [
+    'Write the spoken opening preview for a Miles route episode: 60–90 words, one short paragraph, no headings.',
+    'Shape: welcome the rider and situate them (city, where we set out from, the corridor, the destination), then name the thread under the drive and the one story it builds to.',
+    'HARD CONSTRAINTS: name ONLY the subjects in the facts below — no other place, story, or person may be named. Invent no facts. Do not promise any story not listed.',
+    'Facts:',
+    ...facts.map(f => `- ${f}`),
+  ].join('\n');
+}
+
+/**
+ * The preview text with the live option behind the seam:
+ * flag off (the shipped state) or no deps wired → the
+ * deterministic template, always. Flag on + deps → one
+ * generation attempt from the structured facts, shape-
+ * validated (non-empty, preview-sized, names the
+ * destination), with the template as the floor on any
+ * failure. The composer does not call this today.
+ */
+export async function previewTextWithLiveOption(
+  ctx: PreviewContext,
+  deps?: LivePreviewDeps | null,
+): Promise<string> {
+  const template = previewTextFor(ctx);
+  if (!LIVE_PREVIEW_ENABLED || !deps) return template;
+  try {
+    const generated = (await deps.generate(livePreviewPromptFor(ctx))).trim();
+    if (
+      generated.length < 80 ||
+      generated.length > 900 ||
+      !generated.includes(ctx.destinationName)
+    ) {
+      return template;
+    }
+    return spokenFormText(generated);
+  } catch {
+    return template;
+  }
 }
 
 // ------------------------------------------------------------ bridge text
@@ -853,7 +1076,15 @@ export function bridgeMoveOf(text: string): BridgeMove | null {
 /** Which bridge move a text performed, by its fingerprint. Null when it matches none (fixtures, foreign texts). */
 function moveShapeOf(text: string): BridgeMove | null {
   if (text.includes('?')) return 'question';
-  if (text.includes('two ends of the same story') || text.includes('thread again')) return 'thread-stitch';
+  if (
+    text.includes('two ends of the same story') ||
+    text.includes('thread again') ||
+    // Authored arc (stage C): the obligated premise
+    // callbacks are thread stitches by fingerprint too.
+    text.includes('here the thread turns') ||
+    text.includes('where that thread lands')
+  )
+    return 'thread-stitch';
   if (text.includes('stays with us')) return 'callback';
   if (text.includes('miles of road yet') || text.includes('another mile of road')) return 'distance';
   if (text.includes('earns its moment') || text.includes('worth the wait')) return 'forward-tease';
@@ -869,7 +1100,12 @@ export function bridgeEpisodeStateFromTexts(texts: string[]): BridgeEpisodeState
     for (const line of BRIDGE_CONNECTIVE_LINES) {
       if (t.includes(line) && !state.bankLinesUsed.includes(line)) state.bankLinesUsed.push(line);
     }
-    if (t.includes('two ends of the same story')) state.threadCalloutUsed = true;
+    if (
+      t.includes('two ends of the same story') ||
+      t.includes('here the thread turns') ||
+      t.includes('where that thread lands')
+    )
+      state.threadCalloutUsed = true;
     const shape = openingShapeOf(t);
     if (shape) state.openings.push(shape);
     const move = moveShapeOf(t);
@@ -969,6 +1205,21 @@ export interface BridgeContext {
   /** Either side is somber/protected-register: the quiet handoff is preferred. */
   somberPair?: boolean;
   /**
+   * Authored arc (Dec 30, 2026, stage C): this bridge
+   * leads into the arc's TURN (the mid thread member the
+   * preview hooked) or its PAYOFF (the climax / closing
+   * member). The bridge is OBLIGATED to call back the
+   * premise subject — the callback is no longer optional
+   * color on these two bridges; it is the arc being
+   * authored. The obligation yields only to the standing
+   * guardrails: memorial/somber ground, an uncommitted
+   * next story (promise discipline — a turn that may drop
+   * is not announced), and the kid register.
+   */
+  arcBeat?: 'turn' | 'payoff';
+  /** The arc's premise subject (protected at designation; earlier in this plan). */
+  premiseSubject?: string | null;
+  /**
    * The pair's segment distance in meters (anchor to anchor,
    * derived from the plan's own geometry): the distance/time
    * marker speaks only this, in honest bands.
@@ -1056,6 +1307,16 @@ function chooseBridgeMove(ctx: BridgeContext, episode: BridgeEpisodeState): Brid
   const done = moves.length;
   const last = moves[done - 1];
   const count = (m: BridgeMove) => moves.filter(x => x === m).length;
+  // Authored arc (stage C): the bridge into the turn or
+  // the payoff performs the thread stitch — its obligated
+  // premise callback (authored in bridgeTextFor) is the
+  // stitch, and no rotation rule (quiet handoff, anchor
+  // budget) may spend this bridge on another move. The
+  // memorial/somber guardrails still bind: on that ground
+  // the obligation stands down with every other callout.
+  if (ctx.arcBeat && ctx.premiseSubject && !ctx.memorialPair && !ctx.somberPair && !ctx.nextUncommitted) {
+    return 'thread-stitch';
+  }
   // The return from a woven member re-anchors on the road.
   if (ctx.prevWoven) return 'anchor';
   // The thread stitch outranks even the first-bridge anchor:
@@ -1409,6 +1670,7 @@ export function bridgeTextFor(
       }
     } else if (
       move === 'thread-stitch' &&
+      !ctx.arcBeat &&
       (ctx.threadTopic || ctx.threadLabel) &&
       ctx.role === 'mid' &&
       ctx.callbackSubject
@@ -1434,6 +1696,31 @@ export function bridgeTextFor(
         );
       }
     }
+  }
+  // Authored arc (stage C): the obligated premise
+  // callback. It is NOT the optional sentence — a char
+  // cap may drop the callout, never this: the turn and
+  // the payoff call back where the thread opened, by
+  // construction, or the arc is just a queue again. It
+  // also spends the episode's thread callout (the formula
+  // never fires twice; this IS the callout, in arc words).
+  // Guardrails: memorial/somber ground and an uncommitted
+  // next story stand the obligation down, exactly as
+  // they stand down every callout.
+  if (
+    ctx?.arcBeat &&
+    ctx.premiseSubject &&
+    !opts.portalTopic &&
+    !ctx.nextUncommitted &&
+    !ctx.memorialPair &&
+    !ctx.somberPair
+  ) {
+    sentences.push(
+      ctx.arcBeat === 'turn'
+        ? `And here the thread turns — it opened with ${ctx.premiseSubject}, and ${ctx.nextSubject} is where that story changes direction.`
+        : `It opened with ${ctx.premiseSubject} — and this is where that thread lands.`,
+    );
+    episode.threadCalloutUsed = true;
   }
   if (opts.maxChars !== undefined && optionalIdx >= 0 && sentences.join(' ').length > opts.maxChars) {
     sentences.splice(optionalIdx, 1);

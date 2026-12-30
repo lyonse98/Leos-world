@@ -2954,6 +2954,11 @@ function MilesApp() {
         kidDeadIds,
         ...(threadChoice ? { threadChoice } : {}),
         toneMenu,
+        // Situating open (Dec 30, 2026, stage A): the picked
+        // road's own summary ("I-5 S") for the preview's
+        // whittle. A label only; absent description drops
+        // the corridor clause.
+        corridorName: routeChoice.offered[routeChoice.pickedIndex]?.description ?? null,
       };
       // The day-of-year bank (Dec 6, 2026): today's bank
       // tellings (the day's biggest one or two dated

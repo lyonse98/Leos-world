@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6755 rows, Nov 1 tone/topic tagging). The route
+// (6763 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6767,6 +6767,14 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "coronado|neighborhood_intro_greet": { topics: ["Coast","Boom & Bust"], tone: "grand", toneSecondary: "warm" },
   "pacific beach|neighborhood_intro_greet": { topics: ["Coast","Boom & Bust"], tone: "light", toneSecondary: "warm" },
   "point loma|neighborhood_intro_greet": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: "grand" },
+  "east village green|landmark_origin": { topics: ["Downtown","Boom & Bust"], tone: "light", toneSecondary: "warm" },
+  "east village green|landmark_role": { topics: ["Downtown"], tone: "warm", toneSecondary: "light" },
+  "east village green|landmark_building": { topics: ["Downtown","Art"], tone: "light", toneSecondary: "warm" },
+  "east village green|neighborhood_intro_greet": { topics: ["Downtown"], tone: "light", toneSecondary: "warm" },
+  "balboa park|landmark_recent-2": { topics: ["Balboa Park","Boom & Bust"], tone: "light", toneSecondary: "warm" },
+  "balboa park|landmark_recent-2 (short cut)": { topics: ["Balboa Park","Boom & Bust"], tone: "light", toneSecondary: "warm" },
+  "inez grant parker memorial rose garden|landmark_origin": { topics: ["Balboa Park","Gardens"], tone: "warm", toneSecondary: "reflective" },
+  "inez grant parker memorial rose garden|landmark_building": { topics: ["Balboa Park","Gardens"], tone: "warm", toneSecondary: "reflective" },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
