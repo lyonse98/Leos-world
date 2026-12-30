@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6763 rows, Nov 1 tone/topic tagging). The route
+// (6796 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6775,6 +6775,39 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "balboa park|landmark_recent-2 (short cut)": { topics: ["Balboa Park","Boom & Bust"], tone: "light", toneSecondary: "warm" },
   "inez grant parker memorial rose garden|landmark_origin": { topics: ["Balboa Park","Gardens"], tone: "warm", toneSecondary: "reflective" },
   "inez grant parker memorial rose garden|landmark_building": { topics: ["Balboa Park","Gardens"], tone: "warm", toneSecondary: "reflective" },
+  "san diego zoo safari park|landmark_recent": { topics: ["Animals","Conservation"], tone: "warm", toneSecondary: "reflective" },
+  "the kelp forest|landmark_recent": { topics: ["Ocean","Nature"], tone: "reflective", toneSecondary: "warm" },
+  "the kelp forest|landmark_role": { topics: ["Ocean","Nature","Science"], tone: "warm", toneSecondary: "reflective" },
+  "del mar|landmark_recent": { topics: ["Coast","Science"], tone: "reflective", toneSecondary: "warm" },
+  "torrey pines|landmark_recent": { topics: ["Ocean","Animals"], tone: "warm", toneSecondary: "reflective" },
+  "petco park|landmark_recent": { topics: ["Sports","Downtown"], tone: "light", toneSecondary: "warm" },
+  "chicano park|landmark_recent-2": { topics: ["Barrio Logan","Art"], tone: "warm", toneSecondary: "reflective" },
+  "san diego sports arena|landmark_recent": { topics: ["Midway","Boom & Bust"], tone: "light", toneSecondary: "warm" },
+  "frontwave arena|landmark_role": { topics: ["Sports"], tone: "light", toneSecondary: "warm" },
+  "central gardens|landmark_origin": { topics: ["Balboa Park","Gardens"], tone: "warm", toneSecondary: "reflective" },
+  "san diego california temple|landmark_recent": { topics: ["La Jolla"], tone: "reflective", toneSecondary: "warm" },
+  "san diego museum of art|landmark_recent": { topics: ["Balboa Park","Art"], tone: "warm", toneSecondary: "reflective" },
+  "la valencia hotel|landmark_recent-2": { topics: ["La Jolla"], tone: "warm", toneSecondary: "light" },
+  "san diego international airport|landmark_recent-2": { topics: ["Downtown","Boom & Bust"], tone: "light", toneSecondary: "warm" },
+  "legoland california|landmark_recent-2": { topics: ["Family"], tone: "light", toneSecondary: "warm" },
+  "naval base san diego|landmark_recent": { topics: ["Navy Century"], tone: "somber", toneSecondary: null },
+  "naval base san diego|landmark_recent-2": { topics: ["Navy Century"], tone: "somber", toneSecondary: null },
+  "snapdragon stadium|landmark_recent": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "snapdragon stadium|landmark_role": { topics: ["Sport"], tone: "warm", toneSecondary: null },
+  "torero stadium|landmark_origin": { topics: ["Sport"], tone: "reflective", toneSecondary: null },
+  "borrego springs|landmark_event": { topics: ["Desert"], tone: "warm", toneSecondary: null },
+  "borrego springs|landmark_recent": { topics: ["Desert"], tone: "reflective", toneSecondary: null },
+  "petco park|landmark_recent-2": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "petco park|landmark_recent-3": { topics: ["Sport"], tone: "warm", toneSecondary: null },
+  "petco park|landmark_role": { topics: ["The Cure"], tone: "warm", toneSecondary: null },
+  "san diego convention center|landmark_recent": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: null },
+  "mission valley|landmark_event": { topics: ["Coast","Water"], tone: "reflective", toneSecondary: null },
+  "mission valley|landmark_recent": { topics: ["Water"], tone: "somber", toneSecondary: null },
+  "qualcomm|landmark_event": { topics: ["How It Works"], tone: "reflective", toneSecondary: null },
+  "san diego zoo safari park|landmark_recent-2": { topics: ["Deep Time"], tone: "reflective", toneSecondary: null },
+  "liberty station|landmark_recent": { topics: ["Food & Drink"], tone: "warm", toneSecondary: null },
+  "101 ash street|landmark_origin": { topics: ["Boom & Bust","How It Works"], tone: "light", toneSecondary: null },
+  "san diego zoo|landmark_recent-2": { topics: ["The Cure"], tone: "warm", toneSecondary: null },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
