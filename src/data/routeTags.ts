@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6796 rows, Nov 1 tone/topic tagging). The route
+// (6826 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6808,6 +6808,36 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "liberty station|landmark_recent": { topics: ["Food & Drink"], tone: "warm", toneSecondary: null },
   "101 ash street|landmark_origin": { topics: ["Boom & Bust","How It Works"], tone: "light", toneSecondary: null },
   "san diego zoo|landmark_recent-2": { topics: ["The Cure"], tone: "warm", toneSecondary: null },
+  "snapdragon stadium|landmark_recent-2": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "north city pure water facility|landmark_role": { topics: ["How It Works","Water"], tone: "reflective", toneSecondary: null },
+  "fleet science center|landmark_recent": { topics: ["How It Works"], tone: "warm", toneSecondary: null },
+  "san diego zoo safari park|landmark_recent-3": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "san diego zoo|landmark_recent-3": { topics: ["The Cure"], tone: "reflective", toneSecondary: null },
+  "san diego zoo safari park|landmark_recent-4": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "border to bayshore|landmark_origin": { topics: ["Coast"], tone: "warm", toneSecondary: null },
+  "border to bayshore|landmark_event": { topics: ["Coast"], tone: "reflective", toneSecondary: null },
+  "batiquitos lagoon|landmark_recent": { topics: ["Coast","How It Works"], tone: "reflective", toneSecondary: null },
+  "mira mesa|landmark_recent": { topics: ["Boom & Bust"], tone: "light", toneSecondary: null },
+  "coaster|landmark_recent": { topics: ["How It Works"], tone: "reflective", toneSecondary: null },
+  "seaworld san diego|landmark_recent-2": { topics: ["The Cure","Coast"], tone: "reflective", toneSecondary: null },
+  "pepper park|landmark_origin": { topics: ["Coast"], tone: "warm", toneSecondary: null },
+  "inland rail trail|landmark_origin": { topics: ["How It Works"], tone: "warm", toneSecondary: null },
+  "seaworld san diego|landmark_recent-3": { topics: ["Boom & Bust"], tone: "light", toneSecondary: null },
+  "hotel del coronado|landmark_recent-2": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: null },
+  "san diego natural history museum|landmark_recent": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "crystal pier|landmark_recent-2": { topics: ["Coast"], tone: "warm", toneSecondary: null },
+  "snapdragon stadium|landmark_recent-3": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "del mar fairgrounds|landmark_event-2": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "del mar fairgrounds|landmark_recent": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: null },
+  "the glowing ocean|landmark_event": { topics: ["Coast","Deep Time"], tone: "warm", toneSecondary: null },
+  "seaworld san diego|landmark_event-2": { topics: ["The Cure"], tone: "reflective", toneSecondary: null },
+  "torrey pines golf course|landmark_recent-2": { topics: ["Sport"], tone: "warm", toneSecondary: null },
+  "petco park|landmark_event-2": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "wonderfront festival|landmark_origin": { topics: ["Boom & Bust"], tone: "light", toneSecondary: null },
+  "sailgp san diego|landmark_origin": { topics: ["Sport","Coast"], tone: "light", toneSecondary: null },
+  "julian|landmark_event-2": { topics: ["Deep Time"], tone: "reflective", toneSecondary: null },
+  "san salvador ship|landmark_origin": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "pechanga arena|landmark_recent": { topics: ["Sport"], tone: "light", toneSecondary: null },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
