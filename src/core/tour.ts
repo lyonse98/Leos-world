@@ -1637,6 +1637,13 @@ export class Tour {
   private firstStoryCompletedAt: number | null = null;
   private lastStoryCompletedAt = 0;
   private silenceMs = 0;
+  // Dec 31, 2026 drive fixes: silence budget + filler ration +
+  // welcome audio-failure spend (see fillerTick/onStorySettle).
+  private gapMs = 0;
+  private lastGapServeAt = 0;
+  private widenedServeInFlight = false;
+  private fillersSinceStory = 0;
+  private welcomeAudioFailures = new Map<string, number>();
   private lastTickAt = 0;
   private chainCount = 0;
   private lastBridgeSlug: string | null = null;
@@ -4974,7 +4981,9 @@ export class Tour {
       const segment = candidate.segment;
       if (this.corridorConsumed.has(segment.id)) continue;
       if (this.corridorTaleLockedOut.has(segment.id)) continue;
-      if (opposingOf(candidate) && (junctionContext || anyAligned)) {
+      // Dec 31, 2026: opposing suppressed ALWAYS when heading
+      // known — Dec 31 drive seated lone I-5 South heading north.
+      if (opposingOf(candidate)) {
         if (!this.corridorOpposingFiled.has(segment.id)) {
           this.corridorOpposingFiled.add(segment.id);
           this.emit('corridor_opposing_suppressed', {
@@ -4982,6 +4991,7 @@ export class Tour {
             freeway: segment.freeway,
             direction: segment.direction,
             junction: junctionContext,
+            aligned_rival: anyAligned,
           });
         }
         continue;
@@ -7517,10 +7527,11 @@ export class Tour {
       this.notify();
       return;
     }
+    if (rec.sounded) this.fillersSinceStory = 0; // Dec 31 filler ration
     // Corridor consumption (Q11/Q12's one release exception).
     if (
       item.corridorSegmentId &&
-      (rec.sounded || rec.dropReason === 'stale_highway' || rec.dropReason === 'stale-behind')
+      (rec.sounded || rec.dropReason === 'stale_highway' || rec.dropReason === 'stale-behind' || rec.dropReason === 'stale-opposing')
     ) {
       this.corridorConsumed.add(item.corridorSegmentId);
       // Covered ground (offset seating rule, Nov 25, 2026):
@@ -7793,7 +7804,42 @@ export class Tour {
         this.player.offerStory(clip, true);
         helloClipRescued = true;
       }
-      if (!rec.sounded && !helloClipRescued) {
+      // Dec 31, 2026: welcome AUDIO failure (attempts exhausted /
+      // blocked / synthesis) gets ONE hello-clip floor, then the
+      // place is spent — never verbatim re-queued (Dec 31 drive:
+      // UC welcome failed, re-committed 6 min later, dropped).
+      const audioFailed =
+        !rec.sounded &&
+        !helloClipRescued &&
+        rec.failKind !== 'synthesis' &&
+        (rec.dropReason === 'attempts-exhausted' || rec.exhausted || rec.failKind !== 'none');
+      if (audioFailed) {
+        const name = subject.slice('welcome:'.length);
+        const fails = (this.welcomeAudioFailures.get(name) ?? 0) + 1;
+        this.welcomeAudioFailures.set(name, fails);
+        this.owedWelcome = null;
+        if (this.welcomeState === 'handed') this.welcomeState = 'none';
+        if (fails === 1 && !item.microHello) {
+          const displayName = item.label.startsWith('Welcome to ')
+            ? item.label.slice('Welcome to '.length)
+            : name;
+          const clip = this.microHelloClipItem(displayName, 'arrival');
+          if (item.id === this.openingWelcomeItemId) this.openingWelcomeItemId = clip.id;
+          this.welcomeOffered = true;
+          this.offeredWelcome = { name, item: clip };
+          this.emit('welcome_floor_served', {
+            subject, angle: null, form: 'hello_clip',
+            rescue: 'audio-failed', heard_crossday: false,
+            freeway_pace: this.welcomeJudgeSpeedMps() >= FREEWAY_MPS,
+            tale_lockout_overridden: false,
+          });
+          this.player.offerStory(clip, true);
+        } else {
+          this.welcomed.add(name); // spent: no verbatim re-queue
+          this.emit('welcome_audio_failed_spent', { subject, failures: fails });
+        }
+        this.maybeOpenTour();
+      } else if (!rec.sounded && !helloClipRescued) {
         const name = subject.slice('welcome:'.length);
         this.owedWelcome = {
           name,
@@ -8335,6 +8381,15 @@ export class Tour {
         const overshoot = this.corridorOvershootM(segment, this.position);
         if (overshoot > 450) {
           return { ok: false, reason: speed >= FREEWAY_MPS ? 'stale_highway' : 'stale-behind' };
+        }
+        // Dec 31, 2026 sound-time revalidation: corridor run
+        // opposing travel >100° at dequeue never sounds.
+        if (this.position.headingDeg !== null && this.position.headingDeg !== undefined) {
+          const delta = headingDeltaDeg(
+            corridorForwardBearingDeg(segment, this.position),
+            this.position.headingDeg,
+          );
+          if (delta > 100) return { ok: false, reason: 'stale-opposing' };
         }
         // No fit re-pricing at this edge (Dec 7, 2026): the
         // A3 admission is a SERVE-TIME decision
@@ -9594,6 +9649,81 @@ export class Tour {
     this.player.enqueuePromised(item);
   }
 
+
+  /**
+   * Dec 31, 2026 quota-dead widening: nearest eligible library
+   * entry, radius tiers 1.6/3.2/6.4 km, heard-cross-day relaxed
+   * only at the widest tier (repeat-adjacent beats silence).
+   * Returns entry + rejection census for telemetry.
+   */
+  private widenedLibraryCandidate(): {
+    entry: backend.LibraryIndexEntry | null;
+    radiusM: number;
+    rejections: Record<string, number>;
+  } {
+    const rejections: Record<string, number> = {};
+    const bump = (k: string) => { rejections[k] = (rejections[k] ?? 0) + 1; };
+    if (!this.position) return { entry: null, radiusM: 0, rejections };
+    const pos = this.position;
+    for (const radiusM of [1600, 3200, 6400]) {
+      let best: backend.LibraryIndexEntry | null = null;
+      let bestD = Infinity;
+      for (const e of this.libraryIndex) {
+        const d = calculateDistance(pos.lat, pos.lng, e.lat, e.lng);
+        if (d > radiusM) continue;
+        if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle)) { bump('angle'); continue; }
+        if (isKidAngle(e.angle)) { bump('kid'); continue; }
+        if (isWovenTwinAngle(e.angle)) { bump('twin'); continue; }
+        if (this.entryGeoFenced(e)) { bump('geofence'); continue; }
+        if (this.entryTaleLocked(e)) { bump('tale_locked'); continue; }
+        if (this.inflight.has(e.place_key)) { bump('inflight'); continue; }
+        if (this.subjectBlocked(e.place_key, null)) { bump('subject_blocked'); continue; }
+        if (this.dealtAngles.get(e.place_key)?.has(e.angle)) { bump('dealt'); continue; }
+        if (radiusM < 6400 && this.heardTopics.has(e.place_key)) { bump('heard_place'); continue; }
+        if (radiusM < 6400 && this.entryHeardCrossDay(e)) { bump('heard'); continue; }
+        if (isSplicedAudioAngle(e.angle) && this.splicedAudioCapSpent()) { bump('spliced_cap'); continue; }
+        if (this.isHouseEntry(e)) { bump('house'); continue; }
+        if (this.registerServesThisTour > 0 && this.registerClassKeySet().has(e.place_key)) { bump('register_cap'); continue; }
+        if (isLeadingQuestionAngle(e.angle) && !this.leadingQuestionSeatOk()) { bump('leading_cap'); continue; }
+        if (d < bestD) { best = e; bestD = d; }
+      }
+      if (best) return { entry: best, radiusM, rejections };
+    }
+    return { entry: null, radiusM: 6400, rejections };
+  }
+
+  /** Commit widened library story; true if offered. Logs census. */
+  private async serveWidenedLibrary(reason: string): Promise<boolean> {
+    if (this.widenedServeInFlight || this.phase !== 'active') return false;
+    if (this.player.current || this.player.waitingStory) return false;
+    if (this.storiesGated() || this.walkingRegime) return false;
+    if (this.portalObligation || this.portalPayloadWaiter) return false;
+    if (this.clock.now() < this.stormUntil) return false;
+    const { entry, radiusM, rejections } = this.widenedLibraryCandidate();
+    this.emit('quota_dead_candidates', {
+      reason, radius_m: radiusM, found: entry ? 1 : 0,
+      subject: entry?.place_key ?? null, angle: entry?.angle ?? null,
+      ...Object.fromEntries(Object.entries(rejections).map(([k, v]) => [`rej_${k}`, v])),
+    });
+    if (!entry) return false;
+    this.widenedServeInFlight = true;
+    this.inflight.add(entry.place_key);
+    try {
+      const item = await this.libraryItemForEntry(entry, false);
+      if (!item) { this.inflight.delete(entry.place_key); return false; }
+      const landed = this.player.offerStory(item, false);
+      if (landed === 'buffer') {
+        item.silent = true; this.player.abandon(item);
+        this.inflight.delete(entry.place_key); return false;
+      }
+      if (this.registerClassKeySet().has(entry.place_key)) this.registerServesThisTour += 1;
+      this.emit('silence_budget_serve', { reason, subject: entry.place_key, radius_m: radiusM });
+      return true;
+    } catch {
+      this.inflight.delete(entry.place_key); return false;
+    } finally { this.widenedServeInFlight = false; }
+  }
+
   private fillerTick(elapsedMs: number): void {
     // Dec 30, 2026: filler barred until first story sounds (180s
     // escape), and a committed/waiting story preempts filler.
@@ -9611,6 +9741,16 @@ export class Tour {
       return;
     }
     void this.quotaDeadMode(); // log quota-dead entry promptly
+    // Dec 31, 2026 silence budget: 30s true gap -> widened
+    // library commit attempt (45s hard budget); max 1 filler
+    // between stories while a library candidate exists.
+    if (!this.player.current && !this.player.waitingStory && this.clock.now() >= this.plannedSilenceUntil) {
+      this.gapMs += elapsedMs;
+      if (this.gapMs >= 30_000 && this.quotaDeadMode() && this.clock.now() - this.lastGapServeAt >= 30_000) {
+        this.lastGapServeAt = this.clock.now();
+        void this.serveWidenedLibrary('quota-dead-gap');
+      }
+    } else this.gapMs = 0;
     // Planned silence (Nov 11, 2026): inside a composed beat's
     // window the lane treats the quiet as SPOKEN FOR — it does
     // not accumulate toward a fire, so no filler pair can land
@@ -9643,6 +9783,13 @@ export class Tour {
     }
     this.silenceMs += elapsedMs;
     if (this.silenceMs >= 10_000) {
+      // Dec 31: second consecutive filler barred while widened
+      // library candidate exists — serve story instead.
+      if (this.fillersSinceStory >= 1 && this.widenedLibraryCandidate().entry) {
+        this.silenceMs = 0;
+        void this.serveWidenedLibrary('filler-ration');
+        return;
+      }
       void this.fireFillerPair();
     }
   }
@@ -9803,7 +9950,7 @@ export class Tour {
                 this.lastSoundedStoryWasLeading =
                   isLeadingQuestionAngle(bank.angle);
               }
-              this.counts.fillersPlayed += rec.sounded ? 1 : 0;
+              this.counts.fillersPlayed += rec.sounded ? 1 : 0; if (rec.sounded) this.fillersSinceStory += 1;
               if (rec.sounded) {
                 // The heard write (Dec 8, 2026 — the bank
                 // heard fix): a sounded bank telling files
@@ -9865,7 +10012,7 @@ export class Tour {
             durationSec: hosted.durationSec ?? 120,
             onSettle: rec => {
               if (rec.sounded) this.fillerSpent.add(hosted.placeKey);
-              this.counts.fillersPlayed += rec.sounded ? 1 : 0;
+              this.counts.fillersPlayed += rec.sounded ? 1 : 0; if (rec.sounded) this.fillersSinceStory += 1;
               if (rec.sounded) {
                 this.emit('filler_played', { title: hosted.title, region: null, matched: 'hosted' });
               }
@@ -9960,7 +10107,7 @@ export class Tour {
       durationSec: 30,
       onSettle: rec => {
         if (rec.sounded) this.fillerSpent.add(filler.placeKey);
-        this.counts.fillersPlayed += rec.sounded ? 1 : 0;
+        this.counts.fillersPlayed += rec.sounded ? 1 : 0; if (rec.sounded) this.fillersSinceStory += 1;
         // filler_played is a play event (§8): it files only when
         // the filler actually sounded, never on a refused attempt.
         if (rec.sounded) this.emit('filler_played', { title: filler.title, region, matched });
