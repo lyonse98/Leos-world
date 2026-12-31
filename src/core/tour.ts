@@ -350,6 +350,12 @@ function leadFactFromText(text: string): string | null {
 
 const BACKSTOP_MS = 180_000;
 const WELCOME_COOLDOWN_MS = 180_000;
+/** Dec 30, 2026 freeform opening-debt fix (Erik): one neighborhood
+ * welcome per dedupe window unless crossing at driving pace; filler
+ * barred until first story sounds (180s escape so a storyless tour
+ * is not silent forever). */
+const WELCOME_DEDUPE_MS = 600_000;
+const FILLER_FIRST_STORY_BAR_MS = 180_000;
 /**
  * The hook race's placeholder debt id (Nov 11, 2026): while the
  * hook-question form waits out its slot deadline, this sentinel
@@ -1042,6 +1048,9 @@ export class Tour {
 
   // Neighborhood welcomes (O14/O15)
   private welcomed = new Set<string>();
+  private lastWelcomeSoundedAt = 0;
+  private lastWelcomeWasMicro = false;
+  private quotaDeadLogged = false;
   /**
    * The owed WELCOME record. `entry` marks an obligation born at
    * an area ENTRY (trackNeighborhood, or a matured deferral): the
@@ -2942,7 +2951,9 @@ export class Tour {
     // the deadline, the stored shelf intro for the start area
     // serves in its place, so a live outage can no longer silence
     // the first hello the way it did before this fallback existed.
-    const item = await this.generateWelcomeBeforeDeadline(name, this.position, entryFix);
+    const item = this.quotaDeadMode()
+      ? null
+      : await this.generateWelcomeBeforeDeadline(name, this.position, entryFix);
     if (this.phase !== 'active') return;
     // Q&A discharge (Nov 1 follow-on): the listener asked about
     // the start area while its welcome was warming — the question
@@ -4246,6 +4257,24 @@ export class Tour {
   private async serveOwedWelcome(): Promise<void> {
     if (!this.owedWelcome || this.welcomeServing || this.welcomeOffered || !this.position) return;
     if (this.clock.now() < this.owedWelcome.retryAt) return;
+    // Welcome dedupe (Dec 30, 2026): an entry welcome inside the
+    // window after a sounded welcome defers (not discharges) unless
+    // crossing at driving pace — two hellos in six minutes with no
+    // landmark between reads as random sequencing.
+    if (
+      this.owedWelcome.entry &&
+      this.counts.storiesPlayed <= 1 &&
+      this.lastWelcomeWasMicro &&
+      this.lastWelcomeSoundedAt > 0 &&
+      this.clock.now() - this.lastWelcomeSoundedAt < WELCOME_DEDUPE_MS &&
+      (this.position?.speedMps ?? 0) < FREEWAY_MPS
+    ) {
+      this.owedWelcome = {
+        ...this.owedWelcome,
+        retryAt: this.lastWelcomeSoundedAt + WELCOME_DEDUPE_MS,
+      };
+      return;
+    }
     const { name } = this.owedWelcome;
     // The obligation's entry fix (Nov 7), captured before any
     // await can replace the record: a live generation below
@@ -5980,6 +6009,22 @@ export class Tour {
   private liveStandDown(): boolean {
     const now = this.clock.now();
     return now < this.stormUntil || now < this.synthStandDownUntil;
+  }
+
+  /** Quota-dead library-first mode (Dec 30, 2026): when a live
+   * lane has tripped (429), stop burning queue time on live
+   * attempts; pre-rendered library serves. Logged once per tour. */
+  private quotaDeadMode(): boolean {
+    const dead = this.seams.storyQuotaTripped() || this.seams.ttsQuotaTripped();
+    if (dead && !this.quotaDeadLogged) {
+      this.quotaDeadLogged = true;
+      this.emit('quota_dead_mode', {
+        story_quota: this.seams.storyQuotaTripped(),
+        tts_quota: this.seams.ttsQuotaTripped(),
+        ms_from_tour_start: this.clock.now() - this.tourStartAt,
+      });
+    }
+    return dead;
   }
 
   /**
@@ -7948,6 +7993,8 @@ export class Tour {
       if (subject.startsWith('welcome:')) {
         const name = subject.slice('welcome:'.length);
         this.welcomed.add(name);
+        this.lastWelcomeSoundedAt = this.clock.now();
+        this.lastWelcomeWasMicro = item.microHello === true;
         // A delivered WELCOME discharges its owed record (O15).
         // (Subjects are lowercased keys; the owed record carries
         // the display name — compare case-insensitively or the
@@ -9401,6 +9448,22 @@ export class Tour {
   }
 
   private fillerTick(elapsedMs: number): void {
+    // Dec 30, 2026: filler barred until first story sounds (180s
+    // escape), and a committed/waiting story preempts filler.
+    const proofPath =
+      this.opening === 'failed' && this.player.latch !== 'earned' && this.debt.size > 0;
+    if (
+      (!proofPath && this.player.waitingStory) ||
+      (this.counts.storiesPlayed === 0 &&
+        this.tourStartAt > 0 &&
+        this.clock.now() - this.tourStartAt < FILLER_FIRST_STORY_BAR_MS &&
+        this.opening !== 'failed' &&
+        this.player.latch === 'earned')
+    ) {
+      this.silenceMs = 0;
+      return;
+    }
+    void this.quotaDeadMode(); // log quota-dead entry promptly
     // Planned silence (Nov 11, 2026): inside a composed beat's
     // window the lane treats the quiet as SPOKEN FOR — it does
     // not accumulate toward a fire, so no filler pair can land
@@ -9466,6 +9529,14 @@ export class Tour {
       const proofPath =
         this.opening === 'failed' && this.player.latch !== 'earned' && this.debt.size > 0;
       if (this.player.latch !== 'earned' && !proofPath) return;
+      if (!proofPath && this.player.waitingStory) return; // committed story preempts filler
+      if (
+        !proofPath &&
+        this.counts.storiesPlayed === 0 &&
+        this.tourStartAt > 0 &&
+        this.clock.now() - this.tourStartAt < FILLER_FIRST_STORY_BAR_MS
+      )
+        return;
 
       // Hosted tier first (Nov 2): when a hosted segment is ready
       // on-device, the lane fires ONE hosted segment — no bridge,

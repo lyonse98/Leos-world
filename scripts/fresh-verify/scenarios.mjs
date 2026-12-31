@@ -2428,7 +2428,9 @@ export async function runScenarios(Tour, extras) {
     const { tour } = await healthyOpening(world, audio);
     world.area = { neighborhood: 'Clairemont', city: 'San Diego' };
     tour.onPosition({ lat: UTC.lat + 0.004, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
-    await world.clock.advance(60_000);
+    // Dec 30, 2026 welcome dedupe: entry welcome defers inside the
+    // 10-min window after the opening micro-hello; advance past it.
+    await world.clock.advance(660_000);
     check('no welcome of either kind committed for the heard area',
       welcomePlayed(world, 'welcome:clairemont').length === 0,
       JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));

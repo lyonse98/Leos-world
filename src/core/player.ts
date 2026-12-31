@@ -1051,8 +1051,20 @@ export class Player {
     // One admission rule: nothing else is taken while the latch is
     // unearned or lost; held items wait with attempts untouched.
     if (this.latch !== 'earned') return null;
-    const promisedHead = this.promised.shift();
-    if (promisedHead) return promisedHead;
+    // Dec 30, 2026: a committed waiting story preempts promised
+    // filler (and its bridge) — filler never starves a real story.
+    const head = this.promised[0];
+    if (
+      head &&
+      this.waitingStory &&
+      (head.kind === 'filler' ||
+        (head.kind === 'bridge' && this.promised[1]?.kind === 'filler'))
+    ) {
+      // fall through to waiting story below
+    } else {
+      const promisedHead = this.promised.shift();
+      if (promisedHead) return promisedHead;
+    }
     // Location story: judge freshness at dequeue (Q8).
     while (this.waitingStory) {
       const item = this.waitingStory;
