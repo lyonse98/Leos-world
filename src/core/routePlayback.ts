@@ -179,6 +179,7 @@ import { localSpendLedgerStore, spendCapReached } from './liveSpend';
 import { earlCallbackBeat, earlDurationSec, earlSuggestionBeat } from './duo';
 import { memorialFor } from '../data/routeMemorial';
 import { tempoRateFor } from './tellingTags';
+import { tellingPayload } from './tellingTelemetry';
 import type { EventAnchor, EventCandidate } from './currentEvents';
 import { getConstraints, matchInputs } from './profile';
 
@@ -1088,6 +1089,7 @@ export class RoutePlanRunner {
   /** Latest fix + best speed estimate, for bed context evaluation. */
   private bedLastPos: GeoPoint | null = null;
   private bedLastSpeedMps = 0;
+  private lastHeadingDeg: number | null = null;
 
   constructor(deps: RouteRunnerDeps) {
     this.deps = deps;
@@ -1146,6 +1148,25 @@ export class RoutePlanRunner {
       onStoryCommitted: () => undefined,
       onSoundStart: item => {
         this.soundStartStamp = { audibleId: item.id, atMs: Date.now() };
+        // Telling-moment telemetry (Dec 31, 2026): route stories
+        // filed no per-story playback event at all; file start
+        // here, end at settle. Listener coords ride the sealed
+        // lat/lng columns App stamps on onEvent.
+        {
+          const entry = this.entries.find(e => e.audible?.id === item.id);
+          const it = entry?.planItem;
+          if (it && it.kind === 'story' && it.unit) {
+            this.deps.onEvent?.('story_telling', tellingPayload({
+              phase: 'start', mode: 'route',
+              subject: it.unit.placeKey, topic: it.unit.placeName,
+              angle: it.unit.angle, storyId: it.id,
+              listener: this.bedLastPos
+                ? { ...this.bedLastPos, headingDeg: this.lastHeadingDeg, speedMps: this.bedLastSpeedMps }
+                : null,
+              anchor: { lat: it.unit.lat, lng: it.unit.lng },
+            }));
+          }
+        }
         // Ambient bed tap (Nov 5, 2026): a story is AUDIBLY
         // sounding — the bed's start gate (latch + first proven
         // sound) opens here, never earlier. A geo story (not a
@@ -3916,6 +3937,18 @@ export class RoutePlanRunner {
       this.lastSoundedStoryId = it.id;
       storyOutcome = { completed: rec.completed, soundedMs: rec.soundedMs };
     }
+    if (sounded && it.kind === 'story' && it.unit) {
+      this.deps.onEvent?.('story_telling', tellingPayload({
+        phase: 'end', mode: 'route',
+        subject: it.unit.placeKey, topic: it.unit.placeName,
+        angle: it.unit.angle, storyId: it.id,
+        listener: this.bedLastPos
+          ? { ...this.bedLastPos, headingDeg: this.lastHeadingDeg, speedMps: this.bedLastSpeedMps }
+          : null,
+        anchor: { lat: it.unit.lat, lng: it.unit.lng },
+        completed: rec.completed, soundedMs: rec.soundedMs,
+      }));
+    }
     if (storyOutcome && it.kind === 'story' && it.unit) {
       // The seat door's carry state (Dec 3, 2026): the last
       // sounded story's unit is the door's anchor, and its
@@ -4015,12 +4048,13 @@ export class RoutePlanRunner {
   }
 
   /** GPS feed (App's usePosition already drives this). Dumb guards only. */
-  onPosition(pos: GeoPoint & { speedMps?: number }): void {
+  onPosition(pos: GeoPoint & { speedMps?: number; headingDeg?: number | null }): void {
     if (!this.plan || this.closed) return;
     // Ambient bed context feed (Nov 5, 2026): store the fix +
     // the best speed estimate (GPS speed when the App passes it;
     // route-progress-derived otherwise) and re-evaluate.
     this.bedLastPos = { lat: pos.lat, lng: pos.lng };
+    if (pos.headingDeg !== undefined) this.lastHeadingDeg = pos.headingDeg;
     const bedPlan = this.plan;
     const bedRate = this.progressPerSec;
     if (typeof pos.speedMps === 'number' && Number.isFinite(pos.speedMps)) {

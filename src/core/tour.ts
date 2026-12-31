@@ -22,6 +22,7 @@ import { isHousePlaceName, isHouseStory } from './houseClass';
 import { findPortalTarget, type PortalStoryRef } from './housePortal';
 import { isKidAngle } from './kidAngles';
 import { isSplicedAudioAngle } from './splicedAudio';
+import { tellingPayload } from './tellingTelemetry';
 import {
   isLeadingQuestionAngle,
   LEADING_QUESTION_CAP_PER_TOUR,
@@ -1702,6 +1703,15 @@ export class Tour {
         // judged HERE, at the start, as A judges told_late) for the
         // settle record.
         if (item.kind === 'story') {
+          // Telling-moment telemetry (Dec 31, 2026): where the
+          // listener actually is as this story begins — emit()
+          // stamps the sealed lat/lng columns from this.position.
+          this.emit('story_telling', tellingPayload({
+            phase: 'start', mode: 'freeform',
+            subject: item.subject ?? null, topic: item.label,
+            angle: item.angleOf ?? null, storyId: item.id,
+            listener: this.position, anchor: item.anchor ?? null,
+          }));
           const commit = this.commitStamps.get(item.id);
           const lateness = this.soundStartLateness(item);
           this.soundStamps.set(item.id, {
@@ -7969,6 +7979,14 @@ export class Tour {
         this.lastStoryCompletedAt = now;
       }
     }
+    // Telling-moment telemetry, end edge (Dec 31, 2026).
+    this.emit('story_telling', tellingPayload({
+      phase: 'end', mode: 'freeform',
+      subject, topic: item.label, angle: item.angleOf ?? null,
+      storyId: item.id, listener: this.position,
+      anchor: item.anchor ?? null,
+      completed: rec.completed, soundedMs: rec.soundedMs,
+    }));
     this.emit('story_playback', {
       sounded: rec.sounded,
       completed: rec.completed,

@@ -1127,7 +1127,7 @@ function MilesApp() {
   const { position, error: locationError, granted, accuracyM } = usePosition(pos => {
     engineRef.current?.onPosition(pos);
     positionRef.current = { lat: pos.lat, lng: pos.lng };
-    routeRunnerRef.current?.onPosition({ lat: pos.lat, lng: pos.lng, speedMps: pos.speedMps });
+    routeRunnerRef.current?.onPosition({ lat: pos.lat, lng: pos.lng, speedMps: pos.speedMps, headingDeg: pos.headingDeg });
   });
   useWakeLock(view.phase === 'active' || routeActive);
 
