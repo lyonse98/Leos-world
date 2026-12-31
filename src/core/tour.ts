@@ -5813,6 +5813,116 @@ export class Tour {
       });
   }
 
+
+  // ---- Compelling-first freeform discovery (Erik, Dec 31, 2026) ----
+  // Precedence is how compelling the story is, not its source.
+  // Coordinate scan surfaces library rows as candidates; they
+  // compete with Places/live candidates on one score. Live wins
+  // only when its estimate beats the library offer and service
+  // (quota/stand-down) allows; library is the fallback; filler last.
+  private compellingScoreForEntry(entry: backend.LibraryIndexEntry, distM: number): number {
+    const shape = storyShapeFor(entry.place_key, entry.angle);
+    let score = 30;
+    score += { scene: 8, 'question-led': 7, 'then-now': 5, chronicle: 2, plaque: -4 }[shape.shapeClass];
+    score += { present: 4, thin: 1, zero: -2 }[shape.presenceBand];
+    score += shape.lengthClass === 'mid' ? 2 : shape.lengthClass === 'long' ? 1 : 0;
+    if (/event|people|cultural|legends|archival|ambient|recent/.test(entry.angle)) score += 4;
+    if (/origin/.test(entry.angle)) score -= 2;
+    if (isTier1HouseException(entry.place_name)) score += 6;
+    if (this.heardTopics.has(entry.place_key)) score -= 6; // other angles heard: familiarity tax
+    if (this.position?.headingDeg !== null && this.position?.headingDeg !== undefined) {
+      const delta = Math.abs(headingDelta(this.position.headingDeg, bearingDegrees(this.position, entry)));
+      score += delta <= 45 ? 5 : delta <= 90 ? 2 : delta > 135 ? -10 : -6;
+    }
+    return score - distM / 120;
+  }
+
+  private coordinateLibraryCandidates(radiusM: number): facts.Candidate[] {
+    if (!this.position) return [];
+    const pos = this.position;
+    const keys = new Set<string>();
+    for (const e of this.libraryIndex) {
+      if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle) || isKidAngle(e.angle)) continue;
+      if (e.angle.includes('corridor')) continue; // corridor lane owns highway segments
+      if (calculateDistance(pos.lat, pos.lng, e.lat, e.lng) <= radiusM) keys.add(e.place_key);
+    }
+    const out: facts.Candidate[] = [];
+    for (const key of keys) {
+      if (this.inflight.has(key) || this.subjectBlocked(key, null)) continue;
+      const picked = this.eligibleLibraryEntry(key, this.dealtAngles.get(key) ?? new Set());
+      if (!picked) continue;
+      const e = picked.entry;
+      const distM = calculateDistance(pos.lat, pos.lng, e.lat, e.lng);
+      if (distM > radiusM) continue;
+      const compelling = this.compellingScoreForEntry(e, distM);
+      out.push({
+        name: key, lat: e.lat, lng: e.lng, source: 'library', types: [],
+        rating: null, userRatings: null, address: null,
+        tier1: isTier1HouseException(e.place_name), partnerId: null,
+        score: compelling, registry: null, distanceM: distM,
+        compelling, libraryAngle: e.angle,
+      });
+    }
+    return out;
+  }
+
+  /** Merge Places/live candidates with coordinate library candidates
+   * on compellingness. A Places candidate with a shelf row scores
+   * as its library telling; a live-only candidate carries an
+   * uncertainty/service discount, and stands down entirely
+   * (score floor) when live generation cannot run. */
+  private mergeCompellingCandidates(
+    discovered: facts.Candidate[],
+    radiusM: number,
+  ): facts.Candidate[] {
+    // Dated day-bank seat protection: while an unspent bank
+    // telling stands, generic coordinate supply yields — the
+    // bank's dated beat is the curated compelling offer.
+    const bankStanding = this.dayBankOrder.some(
+      f => !this.dayBankSpent.has(`${f.placeKey}|${f.angle}`),
+    );
+    const library = bankStanding ? [] : this.coordinateLibraryCandidates(radiusM);
+    const byKey = new Map<string, facts.Candidate>();
+    const liveDown = this.quotaDeadMode() || this.liveStandDown();
+    for (const c of discovered) {
+      const key = backend.placeKeyOf(c.name);
+      const picked = this.eligibleLibraryEntry(key, this.dealtAngles.get(key) ?? new Set());
+      c.compelling = picked
+        ? Math.max(c.score, this.compellingScoreForEntry(picked.entry, c.distanceM))
+        : liveDown ? -999 : c.score - 4;
+      if (picked) c.libraryAngle = picked.entry.angle;
+      byKey.set(key, c);
+    }
+    // Composition guard: coordinate supply enters when it
+    // out-compels the discovered top, when the discovered pool
+    // is unservable (0 servable), or when live is down.
+    // A rich Places pool keeps its existing composition laws
+    // (arc, portal, density) undisturbed by shelf fixtures.
+    const topDiscovered = Math.max(-Infinity, ...discovered.map(c => c.compelling ?? c.score));
+    const servableDiscovered = discovered.filter(
+      c => !this.subjectBlocked(backend.placeKeyOf(c.name), c) &&
+        (c.libraryAngle !== undefined || !liveDown),
+    ).length;
+    const gatedLibrary = library.filter(
+      c => liveDown || servableDiscovered < 1 || (c.compelling ?? 0) > topDiscovered,
+    );
+    for (const c of gatedLibrary) {
+      const existing = byKey.get(c.name);
+      if (!existing || (c.compelling ?? 0) > (existing.compelling ?? 0)) byKey.set(c.name, c);
+    }
+    const merged = [...byKey.values()].sort(
+      (a, b) => (b.compelling ?? b.score) - (a.compelling ?? a.score),
+    );
+    this.emit('compelling_pool', {
+      discovered: discovered.length, library: gatedLibrary.length,
+      live_down: liveDown,
+      top_subject: merged[0] ? backend.placeKeyOf(merged[0].name) : null,
+      top_source: merged[0]?.source ?? null,
+      top_score: merged[0] ? Math.round((merged[0].compelling ?? 0) * 10) / 10 : null,
+    });
+    return merged;
+  }
+
   async runServeCycle(reason: string): Promise<void> {
     void reason;
     if (this.phase !== 'active' || !this.position) return;
@@ -5892,8 +6002,8 @@ export class Tour {
         this.walkingRingsEmptyAt = materialFound ? 0 : this.clock.now();
       } else {
         const radius = this.modeName() === 'walking' ? 700 : 1600;
-        candidates = await this.seams.discoverCandidates(
-          { lat: pos.lat, lng: pos.lng },
+        candidates = this.mergeCompellingCandidates(
+          await this.seams.discoverCandidates({ lat: pos.lat, lng: pos.lng }, radius),
           radius,
         );
       }
@@ -6134,7 +6244,8 @@ export class Tour {
         if (
           !this.walkingRegime &&
           this.player.waitingStory &&
-          this.candidateDriveDemoted(candidate)
+          (this.candidateDriveDemoted(candidate) ||
+          (candidate.source === 'library' && !this.itemIsHouseStory(this.player.waitingStory)))
         ) {
           continue;
         }
@@ -7101,6 +7212,9 @@ export class Tour {
     // on. Portal-or-nothing continues to govern the shelf
     // serve, unchanged.
     if (this.candidateIsHouse(candidate)) return null;
+    // Compelling-first fallback (Dec 31, 2026): quota-dead live
+    // never burns queue time; the cycle falls to library offers.
+    if (this.quotaDeadMode()) return null;
     // Live generation stands down while a failure economy stands
     // (E3/E6): banked material above is the tour's voice meanwhile.
     if (this.liveStandDown()) return null;
@@ -9818,7 +9932,7 @@ export class Tour {
     const pos = this.position;
     for (const radiusM of [1600, 3200, 6400]) {
       let best: backend.LibraryIndexEntry | null = null;
-      let bestD = Infinity;
+      let bestScore = -Infinity;
       for (const e of this.libraryIndex) {
         const d = calculateDistance(pos.lat, pos.lng, e.lat, e.lng);
         if (d > radiusM) continue;
@@ -9836,7 +9950,8 @@ export class Tour {
         if (this.isHouseEntry(e)) { bump('house'); continue; }
         if (this.registerServesThisTour > 0 && this.registerClassKeySet().has(e.place_key)) { bump('register_cap'); continue; }
         if (isLeadingQuestionAngle(e.angle) && !this.leadingQuestionSeatOk()) { bump('leading_cap'); continue; }
-        if (d < bestD) { best = e; bestD = d; }
+        const sc = this.compellingScoreForEntry(e, d);
+        if (sc > bestScore) { best = e; bestScore = sc; }
       }
       if (best) return { entry: best, radiusM, rejections };
     }
@@ -9938,16 +10053,29 @@ export class Tour {
       // serve attempts at the SAME 10s trigger as filler,
       // before filler fires — filler only when the candidate
       // census finds nothing (logged by serveWidenedLibrary).
-      if (this.quotaDeadMode()) {
-        this.silenceMs = 0;
-        if (this.widenedLibraryCandidate().entry) {
-          void this.serveWidenedLibrary('quota-dead-filler-trigger');
-        } else {
+      // Filler last (Dec 31, 2026): in every mode the library
+      // census speaks before filler. Quota-dead may widen to
+      // 6.4 km; live mode preempts filler within 3.2 km.
+      if (
+        !this.walkingRegime &&
+        (this.quotaDeadMode() || this.counts.storiesPlayed === 0) &&
+        // A dated day-bank telling is itself compelling material;
+        // generic widened serve never preempts its seat.
+        !this.dayBankOrder.some(f => !this.dayBankSpent.has(`${f.placeKey}|${f.angle}`))
+      ) {
+        const census = this.widenedLibraryCandidate();
+        if (census.entry && (this.quotaDeadMode() || census.radiusM <= 3200)) {
+          this.silenceMs = 0;
+          void this.serveWidenedLibrary('compelling-filler-trigger');
+          return;
+        }
+        if (this.quotaDeadMode()) {
+          this.silenceMs = 0;
           void this.serveWidenedLibrary('quota-dead-filler-trigger').then(() => {
             void this.fireFillerPair();
           });
+          return;
         }
-        return;
       }
       // Dec 31: second consecutive filler barred while widened
       // library candidate exists — serve story instead.

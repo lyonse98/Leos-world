@@ -48,7 +48,7 @@ export interface Candidate {
   name: string;
   lat: number;
   lng: number;
-  source: 'places' | 'registry' | 'major';
+  source: 'places' | 'registry' | 'major' | 'library';
   types: string[];
   rating: number | null;
   userRatings: number | null;
@@ -74,6 +74,11 @@ export interface Candidate {
    * carry none and their field mask is unchanged.
    */
   hours?: PlaceHoursEvidence | null;
+  /** Dec 31, 2026 compelling-first: unified compellingness score
+   * (library storyShape/quality vs live popularity estimate,
+   * distance/heading/heard priced in). Set by tour merge. */
+  compelling?: number;
+  libraryAngle?: string;
 }
 
 /**

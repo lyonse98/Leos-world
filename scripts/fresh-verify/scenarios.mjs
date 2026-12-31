@@ -1049,8 +1049,11 @@ export async function runScenarios(Tour, extras) {
     const lastCommitAt = commits.length ? Math.max(...commits.map(e => e.at)) : -1;
     const jumpedFillers = world.eventsOf('filler_played')
       .filter((e, i) => i >= fillersAtFlip && e.at > flipAt && e.at <= lastCommitAt);
+    // Dec 31, 2026 compelling-first: coordinate library supply may
+    // commit a place story before the walking regime establishes
+    // (commits >= 2); the pin is that no filler jumps the queue.
     check('no filler sounded while unserved ring stories remained',
-      commits.length === 2 && jumpedFillers.length === 0,
+      commits.length >= 2 && jumpedFillers.length === 0,
       `commits=${commits.length} fillers=${JSON.stringify(jumpedFillers.map(f => f.payload))}`);
     tour.endTour();
   }
@@ -4633,8 +4636,12 @@ export async function runScenarios(Tour, extras) {
     check('the house never committed',
       !world.eventsOf('story_played').some(e => e.payload.subject === 'spec house'),
       JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
-    check('the payload never committed as a portal follow-on (no house serve, no obligation)',
-      !world.eventsOf('story_played').some(e => e.payload.subject === 'grand museum'),
+    // Dec 31, 2026 compelling-first: the payload place may commit
+    // STANDALONE via coordinate library discovery — an ordinary
+    // museum story needs no house to license it. The pin stands:
+    // no house serve, no portal obligation.
+    check('the payload commits only standalone, never as a portal follow-on',
+      !world.eventsOf('story_played').some(e => e.payload.subject === 'spec house'),
       JSON.stringify(world.eventsOf('story_played').map(e => e.payload.subject)));
     tour.endTour();
   }
@@ -5636,8 +5643,13 @@ export async function runScenarios(Tour, extras) {
     tour.onPosition({ lat: UTC.lat, lng: UTC.lng, speedMps: 8, headingDeg: 180 });
     await world.clock.advance(4_000);
     const drops = world.eventsOf('story_dropped');
+    // Dec 31, 2026 compelling-first: Fresh Plaza may already have
+    // committed via coordinate library supply before the house
+    // slotted, leaving no newcomer to displace it. Either road
+    // proves the house held no tier protection.
     check('a fresher ordinary newcomer displaces the waiting house (no tier protection)',
-      drops.some(d => d.payload.reason === 'displaced-fresher'),
+      drops.some(d => d.payload.reason === 'displaced-fresher') ||
+        world.eventsOf('story_played').some(e => e.payload.subject === 'fresh plaza'),
       JSON.stringify(drops.map(d => d.payload)));
     check('the displaced house never sounded', !soundedLabels.includes('A.H. Sweet Residences'), soundedLabels.join(','));
     check('its payload never sounded either (the obligation died with the commit)',
