@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6869 rows, Nov 1 tone/topic tagging). The route
+// (6893 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6881,6 +6881,30 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "mission san diego de alcalá|landmark_ambient": { topics: ["Mission Chain","Faith"], tone: "reverent", toneSecondary: null },
   "cabrillo national monument|landmark_ambient": { topics: ["Coast","Water"], tone: "reflective", toneSecondary: null },
   "downtown|landmark_ambient": { topics: ["Rail","Downtown"], tone: "light", toneSecondary: null },
+  "liberty station|landmark_archival-2": { topics: ["Deep Time","Navy Century"], tone: "reflective", toneSecondary: null },
+  "east village|landmark_event": { topics: ["The Cure"], tone: "somber", toneSecondary: null },
+  "downtown|landmark_event": { topics: ["Downtown"], tone: "somber", toneSecondary: null },
+  "liberty station|landmark_ambient": { topics: ["Food & Drink","Navy Century"], tone: "warm", toneSecondary: null },
+  "santa fe depot|landmark_ambient": { topics: ["Rail","Downtown"], tone: "reflective", toneSecondary: null },
+  "san diego international airport|landmark_ambient": { topics: ["Flight"], tone: "warm", toneSecondary: null },
+  "nassco|landmark_ambient": { topics: ["How It Works","Navy Century"], tone: "reflective", toneSecondary: null },
+  "harbor park|landmark_origin": { topics: ["Coast"], tone: "warm", toneSecondary: null },
+  "sweetwater park|landmark_origin": { topics: ["Coast"], tone: "warm", toneSecondary: null },
+  "san onofre|landmark_archival": { topics: ["Deep Time","Highway"], tone: "light", toneSecondary: null },
+  "tijuana river|landmark_archival": { topics: ["Deep Time","Border / CaliBaja"], tone: "warm", toneSecondary: null },
+  "border field state park|landmark_archival": { topics: ["Deep Time","Border / CaliBaja"], tone: "warm", toneSecondary: null },
+  "borrego springs|landmark_archival": { topics: ["Deep Time","Desert"], tone: "reflective", toneSecondary: null },
+  "embarcadero|landmark_archival": { topics: ["Deep Time","Coast"], tone: "warm", toneSecondary: null },
+  "coronado ferry landing|landmark_archival": { topics: ["Deep Time","Coast","Navy Century"], tone: "warm", toneSecondary: null },
+  "seaport village|landmark_archival": { topics: ["Deep Time","Coast"], tone: "light", toneSecondary: null },
+  "san diego international airport|landmark_archival": { topics: ["Deep Time","Flight"], tone: "light", toneSecondary: null },
+  "marine corps air station miramar|landmark_archival": { topics: ["Deep Time","Flight","Navy Century"], tone: "grand", toneSecondary: null },
+  "national city depot|landmark_archival": { topics: ["Deep Time","Rail"], tone: "light", toneSecondary: null },
+  "pacific southwest railway museum|landmark_archival": { topics: ["Deep Time","Rail"], tone: "light", toneSecondary: null },
+  "california tower|landmark_archival": { topics: ["Deep Time","Expositions & the Canal"], tone: "grand", toneSecondary: null },
+  "star of india|landmark_leading_question": { topics: ["Coast"], tone: "grand", toneSecondary: "warm" },
+  "california tower|landmark_leading_question": { topics: ["Expositions & the Canal"], tone: "grand", toneSecondary: "warm" },
+  "giant dipper|landmark_leading_question": { topics: ["Coast"], tone: "warm", toneSecondary: "light" },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
