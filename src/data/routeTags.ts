@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6826 rows, Nov 1 tone/topic tagging). The route
+// (6869 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6838,6 +6838,49 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "julian|landmark_event-2": { topics: ["Deep Time"], tone: "reflective", toneSecondary: null },
   "san salvador ship|landmark_origin": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
   "pechanga arena|landmark_recent": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "balboa park|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "uss midway museum|landmark_archival": { topics: ["Deep Time"], tone: "reflective", toneSecondary: null },
+  "star of india|landmark_archival": { topics: ["Deep Time","Coast"], tone: "warm", toneSecondary: null },
+  "hotel del coronado|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "giant dipper|landmark_archival": { topics: ["Deep Time"], tone: "light", toneSecondary: null },
+  "santa fe depot|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "naval air station north island|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "petco park|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "marine corps recruit depot san diego|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "liberty station|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "ocean beach|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "little italy|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "old town san diego state historic park|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "gaslamp quarter|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "escondido|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "downtown|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "mission beach|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "highway 101|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "balboa park organ pavilion|landmark_archival": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "chicano park|landmark_archival": { topics: ["Deep Time","Border / CaliBaja"], tone: "warm", toneSecondary: null },
+  "san ysidro|landmark_archival": { topics: ["Deep Time","Border / CaliBaja"], tone: "warm", toneSecondary: null },
+  "presidio park|landmark_archival": { topics: ["Deep Time","Mission Chain"], tone: "reflective", toneSecondary: null },
+  "mission san luis rey de francia|landmark_archival": { topics: ["Deep Time","Mission Chain","Faith"], tone: "reflective", toneSecondary: null },
+  "downtown|landmark_archival-2": { topics: ["Deep Time","Expositions & the Canal"], tone: "light", toneSecondary: null },
+  "anza-borrego desert state park|landmark_archival": { topics: ["Deep Time","Desert"], tone: "warm", toneSecondary: null },
+  "pacific beach|landmark_archival": { topics: ["Deep Time","Coast"], tone: "light", toneSecondary: null },
+  "cabrillo national monument|landmark_archival": { topics: ["Deep Time","Highway"], tone: "light", toneSecondary: null },
+  "san diego zoo|landmark_archival": { topics: ["Deep Time"], tone: "light", toneSecondary: null },
+  "east village|landmark_archival": { topics: ["Deep Time"], tone: "light", toneSecondary: null },
+  "pacific beach south boardwalk|landmark_archival": { topics: ["Deep Time","Coast"], tone: "light", toneSecondary: null },
+  "belmont park|landmark_archival": { topics: ["Deep Time","Coast"], tone: "warm", toneSecondary: null },
+  "mission bay|landmark_archival": { topics: ["Deep Time","Coast"], tone: "reflective", toneSecondary: null },
+  "marine corps base camp pendleton|landmark_archival": { topics: ["Deep Time","Navy Century"], tone: "grand", toneSecondary: null },
+  "naval base san diego|landmark_archival": { topics: ["Deep Time","Navy Century"], tone: "warm", toneSecondary: null },
+  "mission san diego de alcalá|landmark_archival": { topics: ["Deep Time","Mission Chain","Faith"], tone: "reverent", toneSecondary: null },
+  "sunset cliffs|landmark_ambient": { topics: ["Coast","Surf"], tone: "reflective", toneSecondary: null },
+  "mission beach|landmark_ambient": { topics: ["Coast"], tone: "warm", toneSecondary: null },
+  "shelter island|landmark_ambient": { topics: ["Water"], tone: "reflective", toneSecondary: null },
+  "embarcadero|landmark_ambient": { topics: ["Water"], tone: "warm", toneSecondary: null },
+  "anza-borrego desert state park|landmark_ambient": { topics: ["Desert"], tone: "reflective", toneSecondary: null },
+  "mission san diego de alcalá|landmark_ambient": { topics: ["Mission Chain","Faith"], tone: "reverent", toneSecondary: null },
+  "cabrillo national monument|landmark_ambient": { topics: ["Coast","Water"], tone: "reflective", toneSecondary: null },
+  "downtown|landmark_ambient": { topics: ["Rail","Downtown"], tone: "light", toneSecondary: null },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
