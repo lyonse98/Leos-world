@@ -29,10 +29,24 @@ import { profileRankOf, profileWeightMap } from './profileRank';
 import type { RiderFamiliarity, RiderLengthAppetite, RiderOccupants } from './riderPresets';
 import { isKidAngle, kidAngleRank, kidGateOpen } from './kidAngles';
 import { isSplicedAudioAngle, splicedAudioCapReached } from './splicedAudio';
+import {
+  canSeatLeadingQuestionAt,
+  countLeadingQuestionAngles,
+  isLeadingQuestionAngle,
+  leadingQuestionCapReached,
+  leadingQuestionSequenceOk,
+  LEADING_QUESTION_CAP_PER_TOUR,
+} from './leadingQuestion';
 import { LEO_QA_MODEL_ID } from '../services/leoPersona';
 
 export { isKidAngle, kidGateOpen } from './kidAngles';
 export { isSplicedAudioAngle, SPLICED_AUDIO_CAP_PER_TOUR } from './splicedAudio';
+export {
+  isLeadingQuestionAngle,
+  leadingQuestionSequenceOk,
+  LEADING_QUESTION_ANGLE,
+  LEADING_QUESTION_CAP_PER_TOUR,
+} from './leadingQuestion';
 import {
   anniversaryOn,
   DATE_FILLER_CAP,
@@ -4283,6 +4297,36 @@ export function composeRoutePlan(
   // the settled plan, so no lane can seat a second surprise
   // around this flag.
   let splicedSeated = false;
+  // Leading-question ration (Dec 31, 2026 — Erik approved;
+  // see leadingQuestion.ts): at most TWO
+  // landmark_leading_question* tellings per plan, never
+  // adjacent in the story sequence. Unlike the spliced
+  // cap, adjacency is positional: the sweep judges a
+  // candidate at the seat it would take in route order
+  // (chosen sorted as playback will sort it), and a
+  // candidate refused only for adjacency is passed over
+  // WITHOUT consuming — a plain story seating between
+  // the two quiz opens on a later pass makes the seat
+  // lawful. The cap itself is permanent: a third leading
+  // candidate is consumed like a sibling angle. Every
+  // later door (portal climax, portal hops, date filler,
+  // day bank) re-reads the sequence itself, the passes
+  // after compose (woven members, Coverage Guarantee
+  // fill) read the settled plan, and a final enforcement
+  // pass before settleDoom removes any offender a reorder
+  // or removal pass seated into adjacency.
+  const leadingSeatOkInChosen = (cand: LibraryUnit): boolean => {
+    if (!isLeadingQuestionAngle(cand.angle)) return true;
+    const ordered = [...chosen].sort((a, b) => prog(a) - prog(b) || byRank(a, b));
+    let at = ordered.findIndex(
+      u => prog(u) > prog(cand) || (prog(u) === prog(cand) && byRank(u, cand) > 0),
+    );
+    if (at === -1) at = ordered.length;
+    return canSeatLeadingQuestionAt(
+      ordered.map(u => u.angle),
+      at,
+    );
+  };
   // Situating open (stage A): the origin intro's place is
   // spoken for before the sweep — one telling per place
   // binds it exactly as it binds a story — and its
@@ -4382,6 +4426,10 @@ export function composeRoutePlan(
       // Spliced-audio cap: a runner-up swap never seats the
       // plan's second surprise.
       if (splicedSeated && isSplicedAudioAngle(alt.angle)) continue;
+      // Leading-question ration: a runner-up swap never
+      // seats a third quiz open, nor one adjacent to a
+      // seated quiz open in route order.
+      if (!leadingSeatOkInChosen(alt)) continue;
       if (actOf(alt) !== a) continue;
       if (normalizePlaceName(alt.placeName) === candPlace) continue;
       if (!fitOk(alt)) continue;
@@ -4453,6 +4501,20 @@ export function composeRoutePlan(
           // future drives, exactly like a sibling angle.
           consumed.add(cand.id);
           progressMade = true;
+          continue;
+        }
+        if (isLeadingQuestionAngle(cand.angle) && !leadingSeatOkInChosen(cand)) {
+          // Leading-question ration (Dec 31, 2026): the cap
+          // is permanent — a third quiz open is consumed for
+          // this plan, untouched for future drives. An
+          // adjacency refusal is positional, not permanent:
+          // pass over WITHOUT consuming, so a plain story
+          // seating between the quiz opens on a later pass
+          // makes this seat lawful.
+          if (leadingQuestionCapReached(chosen.map(u => u.angle))) {
+            consumed.add(cand.id);
+            progressMade = true;
+          }
           continue;
         }
         if (Number.isFinite(budgetSec) && total >= budgetSec) {
@@ -4539,6 +4601,9 @@ export function composeRoutePlan(
           // stays unconsumed, so the scan gate above is the
           // backstop if it seats on a later pass).
           if (splicedSeated && isSplicedAudioAngle(eff.angle)) continue;
+          // Leading-question ration: the arc swap never
+          // seats a quiz open the scan gate would refuse.
+          if (!leadingSeatOkInChosen(eff)) continue;
           if (lengthClassOfSec(eff.durationSec) !== lastPickClass) {
             pick = eff;
             break;
@@ -4764,6 +4829,17 @@ export function composeRoutePlan(
             // like any other — it never becomes the plan's
             // second surprise.
             !(splicedSeated && isSplicedAudioAngle(u.angle)) &&
+            // Leading-question ration: the portal climax
+            // rides the tail — it never becomes a third
+            // quiz open, nor a quiz open adjacent to the
+            // closing story when that story is itself one.
+            !(
+              isLeadingQuestionAngle(u.angle) &&
+              !canSeatLeadingQuestionAt(
+                chosen.map(c => c.angle),
+                chosen.length,
+              )
+            ) &&
             u.angle.startsWith('landmark') &&
             u.topics.includes(portalTopic) &&
             // Family (Nov 5, 2026): climax-only candidates
@@ -5084,6 +5160,21 @@ export function composeRoutePlan(
       if (Number.isFinite(budgetSec) && total + s.cand.durationSec > budgetSec * 1.5) continue;
       const at = sequence.findIndex(x => x.unit.id === s.parent.id);
       if (at === -1) continue;
+      // Leading-question ration: a hop seats immediately
+      // after its parent in the story sequence — a leading
+      // hop never lands beside a leading parent or a
+      // leading next story, and never as a third quiz open
+      // (read live off the sequence, hops seated earlier
+      // in this pass included).
+      if (isLeadingQuestionAngle(s.cand.angle)) {
+        const storyAngles = sequence
+          .filter(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true)
+          .map(e => e.unit.angle);
+        const parentStoryAt = sequence
+          .slice(0, at + 1)
+          .filter(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true).length;
+        if (!canSeatLeadingQuestionAt(storyAngles, parentStoryAt)) continue;
+      }
       sequence.splice(at + 1, 0, {
         unit: s.cand,
         portal: true,
@@ -5357,6 +5448,13 @@ export function composeRoutePlan(
             isSplicedAudioAngle(u.angle) &&
             splicedAudioCapReached(sequence.map(e => e.unit.angle))
           ) &&
+          // Leading-question ration: the date seat never
+          // becomes a third quiz open (adjacency is judged
+          // at the insert seat below).
+          !(
+            isLeadingQuestionAngle(u.angle) &&
+            leadingQuestionCapReached(sequence.map(e => e.unit.angle))
+          ) &&
           !chosenIds.has(u.id) &&
           !chosenPlaces.has(u.placeKey) &&
           !u.memorial &&
@@ -5392,6 +5490,17 @@ export function composeRoutePlan(
       if (insertAt === -1) insertAt = spackleAt === -1 ? sequence.length : spackleAt;
       const candidateSeq = [...sequence];
       candidateSeq.splice(insertAt, 0, { unit: u });
+      // Leading-question ration: the date seat's story
+      // neighbours must not themselves be quiz opens.
+      if (
+        isLeadingQuestionAngle(u.angle) &&
+        !leadingQuestionSequenceOk(
+          candidateSeq
+            .filter(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true)
+            .map(e => e.unit.angle),
+        )
+      )
+        continue;
       // Doom try-and-verify: the seat is refused if it newly
       // dooms any entry under the composer's own model.
       const doomBefore = serialDoom(sequence);
@@ -5639,6 +5748,14 @@ export function composeRoutePlan(
         splicedAudioCapReached(sequence.map(e => e.unit.angle))
       )
         continue;
+      // Leading-question ration: the bank seat never
+      // becomes a third quiz open (read live; adjacency
+      // judged at the insert seat below).
+      if (
+        isLeadingQuestionAngle(u.angle) &&
+        leadingQuestionCapReached(sequence.map(e => e.unit.angle))
+      )
+        continue;
       if (total + u.durationSec > budgetSec) continue; // strict fit into the leftover only
       // Seat at the largest silent span: the entry goes
       // immediately after the entry whose span bounds the
@@ -5658,6 +5775,17 @@ export function composeRoutePlan(
       if (driveDur - cursor > bestGap) insertAt = sequence.length;
       const candidateSeq = [...sequence];
       candidateSeq.splice(insertAt, 0, { unit: u, dayBank: true });
+      // Leading-question ration: the bank seat's story
+      // neighbours must not themselves be quiz opens.
+      if (
+        isLeadingQuestionAngle(u.angle) &&
+        !leadingQuestionSequenceOk(
+          candidateSeq
+            .filter(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true)
+            .map(e => e.unit.angle),
+        )
+      )
+        continue;
       // Doom try-and-verify, as shape (a): refused if it
       // newly dooms any entry, itself included.
       const doomBefore = serialDoom(sequence);
@@ -5677,6 +5805,58 @@ export function composeRoutePlan(
       sequence.splice(insertAt, 0, { unit: u, dayBank: true });
       total += u.durationSec;
       dayBankUnitIds.push(u.id);
+    }
+  }
+
+  // Leading-question ration, final enforcement (Dec 31,
+  // 2026): every door above gates its own seat, but the
+  // reorder/removal passes between them (climax move,
+  // opening-act reorder, portal placement safety, owed
+  // protection, house removal) can seat two quiz opens
+  // into adjacency by moving or removing what stood
+  // between them. The settled sequence is the law: while
+  // it violates the ration, remove the offending leading
+  // entry — the later of an adjacent pair, or any beyond
+  // the cap — preferring to keep a climax/portal-climax
+  // seat (remove its leading neighbour instead). Removal
+  // here is before every promise computation, so no
+  // preview or bridge ever names a removed telling.
+  {
+    const storyEntries = () =>
+      sequence.filter(e => e.unit.angle !== 'filler_hosted' && e.kidPool !== true);
+    let guard = 0;
+    while (
+      !leadingQuestionSequenceOk(storyEntries().map(e => e.unit.angle)) &&
+      guard++ < 8
+    ) {
+      const stories = storyEntries();
+      let remove: SeqEntry | null = null;
+      let leadingSeen = 0;
+      for (let i = 0; i < stories.length; i++) {
+        if (!isLeadingQuestionAngle(stories[i].unit.angle)) continue;
+        leadingSeen += 1;
+        const adjacent =
+          i > 0 && isLeadingQuestionAngle(stories[i - 1].unit.angle);
+        if (adjacent || leadingSeen > LEADING_QUESTION_CAP_PER_TOUR) {
+          const cur = stories[i];
+          const prev = stories[i - 1];
+          const curIsClimax =
+            cur.portalClimax === true ||
+            (climaxUnitId !== null && cur.unit.id === climaxUnitId);
+          remove =
+            adjacent && curIsClimax && prev ? prev : cur;
+          break;
+        }
+      }
+      if (!remove) break;
+      const at = sequence.indexOf(remove);
+      if (at === -1) break;
+      sequence.splice(at, 1);
+      total -= remove.unit.durationSec;
+      if (dateFillerUnitId !== null && remove.unit.id === dateFillerUnitId) {
+        dateFillerUnitId = null;
+      }
+      dayBankUnitIds = dayBankUnitIds.filter(id => id !== remove!.unit.id);
     }
   }
 
@@ -7085,6 +7265,19 @@ export function seatWovenMembers(
     splicedKept += 1;
     return splicedKept <= 1;
   });
+  // Leading-question ration (Dec 31, 2026): candidacy is
+  // capped the same way — the plan's seated quiz opens
+  // count first, and at most enough leading candidates
+  // to fill the ration survive to contest a member seat.
+  // Adjacency is positional and judged at the gap below.
+  let leadingKept = countLeadingQuestionAngles(
+    plan.items.map(i => i.unit?.angle),
+  );
+  const rationedCandidates = candidates.filter(u => {
+    if (!isLeadingQuestionAngle(u.angle)) return true;
+    leadingKept += 1;
+    return leadingKept <= LEADING_QUESTION_CAP_PER_TOUR;
+  });
   // Members the plan already carries (the normal pass's
   // seats, when this is the thread-carried top-up call):
   // the cap binds the plan's total, and the returned
@@ -7139,7 +7332,7 @@ export function seatWovenMembers(
   // strength proxy) WITHIN the standing class rungs (Family
   // rank, house rank stay above it, as everywhere).
   const famRankOf = (u: LibraryUnit): number => (plan.audience === 'family' ? familyRankOf(u) : 0);
-  const adjusted = [...candidates].sort(
+  const adjusted = [...rationedCandidates].sort(
     (a, b) =>
       famRankOf(a) - famRankOf(b) ||
       houseRank(a) - houseRank(b) ||
@@ -7457,6 +7650,20 @@ export function seatWovenMembers(
   // tissue still cross the span; only a story
   // interposition breaks the rule. Evaluated on the live
   // gap objects, so it holds as seating splits gaps.
+  // Leading-question ration: a leading member seats only
+  // into a gap whose story neighbours are not themselves
+  // quiz opens (the cap already bound candidacy; a member
+  // seated earlier in this pass counts live).
+  const leadingGapOk = (cand: LibraryUnit, g: MemberGap): boolean => {
+    if (!isLeadingQuestionAngle(cand.angle)) return true;
+    if (
+      leadingQuestionCapReached(items.map(i => i.unit?.angle))
+    )
+      return false;
+    if (g.prev?.unit && isLeadingQuestionAngle(g.prev.unit.angle)) return false;
+    if (g.next?.unit && isLeadingQuestionAngle(g.next.unit.angle)) return false;
+    return true;
+  };
   const portalSpan = (g: MemberGap): boolean => {
     const prev = g.prev?.unit;
     const next = g.next?.unit;
@@ -7504,7 +7711,7 @@ export function seatWovenMembers(
   if (
     carried &&
     plan.climaxUnitId === null &&
-    candidates.length > 0 &&
+    adjusted.length > 0 &&
     seated.length < cap &&
     // House guard (portal-or-nothing, Nov 14, 2026 — this
     // subsumes F1's narrower guard): a house is never
@@ -7519,7 +7726,7 @@ export function seatWovenMembers(
     const cand = adjusted[0];
     const zoneStartSec = CLIMAX_ZONE_START * driveSec;
     const fits = memberGaps(items, driveSec, true)
-      .filter(g => !portalSpan(g))
+      .filter(g => !portalSpan(g) && leadingGapOk(adjusted[0], g))
       .map(g => {
         // In the tail gap the member takes the closing
         // position proper — it ENDS where the drive ends,
@@ -7577,7 +7784,12 @@ export function seatWovenMembers(
     if (seated.length >= cap) return false;
     if (usedIds.has(cand.id) || usedPlaces.has(cand.placeKey)) return false;
     const gaps = memberGaps(items, driveSec, carried)
-      .filter(g => g.end - g.start >= cand.durationSec && !portalSpan(g))
+      .filter(
+        g =>
+          g.end - g.start >= cand.durationSec &&
+          !portalSpan(g) &&
+          leadingGapOk(cand, g),
+      )
       .sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
     let gap: MemberGap | null = gaps[0] ?? null;
     if (isHouseStory(cand)) {

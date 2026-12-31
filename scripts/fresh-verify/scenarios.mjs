@@ -16350,4 +16350,47 @@ export async function runScenarios(Tour, extras) {
   }
 
 
+  // ---------------------------------------------------------- LQ-1 leading-question ration (Dec 31, 2026)
+  // Erik approved: at most two landmark_leading_question*
+  // tellings per tour, never adjacent, counted at the
+  // sounded settle. Every place below offers its quiz open
+  // FIRST in the index, so without the ration the drive
+  // would chain quiz opens; with it, the find falls to
+  // each place's plain angle whenever the ration or the
+  // adjacency memory refuses the form.
+  suite('LQ-1 leading-question ration: two quiz opens per tour, never adjacent, plain angles fill the refusals');
+  {
+    resetLocalStorage();
+    const names = ['Alpha Museum', 'Bravo Tower', 'Charlie Pier', 'Delta Hall', 'Echo Garden'];
+    const world = makeWorld(Tour, {
+      candidates: names.map(n => makeCandidate(n)),
+      library: names.map(n => ({
+        name: n,
+        angles: ['landmark_leading_question', 'landmark_origin'],
+      })),
+    });
+    const audio = new FakeAudio(world.clock, okPolicy({ library: 20_000 }));
+    const { tour } = await healthyOpening(world, audio);
+    for (let i = 0; i < 36; i++) {
+      tour.onPosition({ lat: UTC.lat + 0.002 * (i % 3), lng: UTC.lng, speedMps: 8, headingDeg: 0 });
+      await world.clock.advance(10_000);
+    }
+    const played = world
+      .eventsOf('story_played')
+      .filter(e => e.payload.source === 'library' && names.some(n => n.toLowerCase() === e.payload.subject));
+    const angles = played.map(e => e.payload.angle);
+    const leading = angles.filter(a => a === 'landmark_leading_question');
+    check('the form sounds at all (the tag is selectable in freeform)',
+      leading.length >= 1, JSON.stringify(angles));
+    check('at most two quiz opens sound in the tour (the ration)',
+      leading.length <= 2, JSON.stringify(angles));
+    check('no two quiz opens sound adjacent',
+      angles.every((a, i) => a !== 'landmark_leading_question' || angles[i - 1] !== 'landmark_leading_question'),
+      JSON.stringify(angles));
+    check('plain angles fill the ration refusals (the drive keeps telling stories)',
+      angles.filter(a => a === 'landmark_origin').length >= 2, JSON.stringify(angles));
+    tour.endTour();
+  }
+
+
 }

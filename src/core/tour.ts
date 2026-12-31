@@ -23,6 +23,10 @@ import { findPortalTarget, type PortalStoryRef } from './housePortal';
 import { isKidAngle } from './kidAngles';
 import { isSplicedAudioAngle } from './splicedAudio';
 import {
+  isLeadingQuestionAngle,
+  LEADING_QUESTION_CAP_PER_TOUR,
+} from './leadingQuestion';
+import {
   imagabilityVerdict,
   type ImagabilityContext,
   type ImagabilityRef,
@@ -1597,6 +1601,20 @@ export class Tour {
   // (splicedAudioCapSpent) is what stops a second from
   // queueing behind the first while it waits.
   private splicedServesThisTour = 0;
+  // Leading-question ration (Dec 31, 2026 — Erik approved;
+  // see leadingQuestion.ts): landmark_leading_question*
+  // tellings SOUNDED this tour — the ration is two quiz
+  // opens per tour, never adjacent. Counted at the sounded
+  // settle, not at commit: a quiz open displaced or
+  // dropped unsounded has not sounded, so the tour keeps
+  // its ration; the in-hand gate (leadingQuestionSeatOk)
+  // stops a second from queueing behind the first and a
+  // third from queueing at all. lastSoundedStoryWasLeading
+  // is the adjacency memory: bridges/filler between
+  // stories are tissue, not tellings, so only a sounded
+  // STORY (or a sounded day-bank telling) resets it.
+  private leadingServesThisTour = 0;
+  private lastSoundedStoryWasLeading = false;
   private registerClassCache: { index: backend.LibraryIndexEntry[]; keys: Set<string> } | null =
     null;
   // Shelf-signals cache (Dec 13, 2026): per-place angles +
@@ -1979,6 +1997,14 @@ export class Tour {
     // start re-earns the tour's one surprise; a resume is
     // the same tour re-entering and keeps its spend.
     if (!resume) this.splicedServesThisTour = 0;
+    // Leading-question ration state is per-tour likewise —
+    // a fresh start re-earns the tour's two quiz opens; a
+    // resume is the same tour re-entering and keeps its
+    // spend and its adjacency memory.
+    if (!resume) {
+      this.leadingServesThisTour = 0;
+      this.lastSoundedStoryWasLeading = false;
+    }
     this.staleConversionWatch = null;
     this.walkingRingsEmptyAt = 0;
     this.sessionId =
@@ -4993,6 +5019,9 @@ export class Tour {
         !isKidAngle(e.angle) &&
         // Spliced-audio cap: no lane seats a second surprise.
         !(isSplicedAudioAngle(e.angle) && this.splicedAudioCapSpent()) &&
+        // Leading-question ration: no lane seats a third
+        // quiz open or one adjacent to the last story.
+        !(isLeadingQuestionAngle(e.angle) && !this.leadingQuestionSeatOk()) &&
         !this.entryGeoFenced(e) &&
         !this.entryTaleLocked(e) &&
         !this.junctionServed.has(e.place_key) &&
@@ -6308,6 +6337,37 @@ export class Tour {
     );
   }
 
+  /**
+   * The leading-question ration's verdict (Dec 31, 2026):
+   * a leading telling may seat only when the tour's two
+   * quiz opens are not spent — sounded plus in hand
+   * (sounding or waiting) — AND the story it would sound
+   * immediately after is not itself a quiz open. The
+   * predecessor is the waiting story when one stands,
+   * else the sounding story, else the last sounded story
+   * (tissue in hand — a bridge, a filler — does not
+   * separate tellings). Every lane that can seat a shelf
+   * telling reads this one predicate: the serve cycle
+   * (eligibleLibraryEntry), the portal payload
+   * (portalTargetFor), the junction row, and the day bank.
+   */
+  private leadingQuestionSeatOk(): boolean {
+    const inHand = [this.player.current, this.player.waitingStory];
+    const inHandLeading = inHand.filter(it =>
+      isLeadingQuestionAngle(it?.angleOf),
+    ).length;
+    if (this.leadingServesThisTour + inHandLeading >= LEADING_QUESTION_CAP_PER_TOUR) {
+      return false;
+    }
+    const waiting = this.player.waitingStory;
+    if (waiting) return !isLeadingQuestionAngle(waiting.angleOf);
+    const current = this.player.current;
+    if (current && current.kind === 'story') {
+      return !isLeadingQuestionAngle(current.angleOf);
+    }
+    return !this.lastSoundedStoryWasLeading;
+  }
+
   /** A register-class story is in hand (sounding or waiting): the cluster test. */
   private registerClassInHand(): boolean {
     const keys = this.registerClassKeySet();
@@ -6542,6 +6602,9 @@ export class Tour {
       // Spliced-audio cap: a payload never becomes the
       // tour's second surprise.
       if (isSplicedAudioAngle(e.angle) && this.splicedAudioCapSpent()) continue;
+      // Leading-question ration: a payload never becomes
+      // a third quiz open or an adjacent one.
+      if (isLeadingQuestionAngle(e.angle) && !this.leadingQuestionSeatOk()) continue;
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
       if (this.entryGeoFenced(e)) continue; // geo-fence (Dec 2, 2026): no home rows abroad
       if (this.entryTaleLocked(e)) continue; // tale lockout (Dec 2, 2026): a told tale is no payload
@@ -6666,6 +6729,14 @@ export class Tour {
       // does, and the telling stays unheard for a later
       // drive.
       !(isSplicedAudioAngle(e.angle) && this.splicedAudioCapSpent()) &&
+      // Leading-question ration (Dec 31, 2026): once the
+      // tour's two quiz opens are spent (sounded or in
+      // hand), or the previous story was itself a quiz
+      // open, leading rows stand down — the find falls to
+      // the place's next angle, exactly as a heard
+      // angle's does, and the telling stays unheard for a
+      // later drive.
+      !(isLeadingQuestionAngle(e.angle) && !this.leadingQuestionSeatOk()) &&
       !this.entryGeoFenced(e) && // geo-fence (Dec 2, 2026): home rows never serve abroad
       !isWovenTwinAngle(e.angle) &&
       // A short cut is never picked AS an angle: left in
@@ -8004,6 +8075,13 @@ export class Tour {
       // a displaced or dropped surprise keeps the tour's
       // one unspent.
       if (isSplicedAudioAngle(item.angleOf)) this.splicedServesThisTour += 1;
+      // Leading-question ration (Dec 31, 2026): a sounded
+      // quiz open spends one of the tour's two — counted
+      // here, at the sounded settle, so a displaced or
+      // dropped quiz open keeps the ration unspent. Every
+      // sounded story also sets the adjacency memory.
+      if (isLeadingQuestionAngle(item.angleOf)) this.leadingServesThisTour += 1;
+      this.lastSoundedStoryWasLeading = isLeadingQuestionAngle(item.angleOf);
       // The bank seat arms (Dec 8, 2026): the day bank may
       // fire only after a story has sounded — the opening
       // welcome or the local opener — never into the first
@@ -9646,6 +9724,9 @@ export class Tour {
             // Spliced-audio cap: the bank never seats the
             // tour's second surprise.
             !(isSplicedAudioAngle(f.angle) && this.splicedAudioCapSpent()) &&
+            // Leading-question ration: the bank never seats
+            // a third quiz open or an adjacent one.
+            !(isLeadingQuestionAngle(f.angle) && !this.leadingQuestionSeatOk()) &&
             (f.capSec ?? 0) <= FILLER_CAP_S,
         );
         if (bank && !this.groundDateServedToday) {
@@ -9692,6 +9773,17 @@ export class Tour {
               // spends the tour's one, like any story's.
               if (rec.sounded && isSplicedAudioAngle(bank.angle)) {
                 this.splicedServesThisTour += 1;
+              }
+              // Leading-question ration: a sounded bank
+              // quiz open spends one of the tour's two, like
+              // any story's, and sets the adjacency memory
+              // (a bank telling is a telling).
+              if (rec.sounded) {
+                if (isLeadingQuestionAngle(bank.angle)) {
+                  this.leadingServesThisTour += 1;
+                }
+                this.lastSoundedStoryWasLeading =
+                  isLeadingQuestionAngle(bank.angle);
               }
               this.counts.fillersPlayed += rec.sounded ? 1 : 0;
               if (rec.sounded) {

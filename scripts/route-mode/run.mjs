@@ -228,7 +228,7 @@ const ce = await import(pathToFileURL(ceOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 547;
+const MIN_CHECKS = 553;
 
 let passed = 0;
 let failed = 0;
@@ -14556,7 +14556,8 @@ check('arc tags: Tier-1 Dec 30 rows landed in routeTags (8 of 9 units tagged in 
   ]) {
     assert.ok(src.includes(`"${key}"`), key);
   }
-  assert.ok(src.includes('(6763 rows'), 'header count tracks entries');
+  const headerCount = Number(src.match(/\((\d+) rows,/)?.[1]);
+  assert.equal(headerCount, Object.keys(rtg.ROUTE_TAGS).length, 'header count tracks entries');
 });
 
 // ---- spliced-audio cap (Dec 30, 2026 — Erik approved): ONE
@@ -14642,6 +14643,140 @@ await checkAsync('spliced cap: a Coverage Guarantee fill never becomes the secon
     'the plan keeps its one surprise',
   );
 });
+
+// ---- leading-question ration (Dec 31, 2026 — Erik approved):
+// at most TWO landmark_leading_question* tellings per plan,
+// never adjacent in the story sequence, at every door ----
+check('leading ration: the form tag reads the stem, -2 siblings, and version suffixes; sequence gate pass/fail', () => {
+  for (const a of [
+    'landmark_leading_question',
+    'landmark_leading_question-2',
+    'landmark_leading_question (short cut)',
+    'landmark_leading_question-woven-v1',
+  ]) {
+    assert.equal(rm.isLeadingQuestionAngle(a), true, a);
+  }
+  for (const a of ['landmark_origin', 'landmark_archival', 'landmark_kids', 'filler_hosted', '']) {
+    assert.equal(rm.isLeadingQuestionAngle(a), false, a || '(empty)');
+  }
+  assert.equal(rm.LEADING_QUESTION_CAP_PER_TOUR, 2);
+  assert.equal(rm.LEADING_QUESTION_ANGLE, 'landmark_leading_question');
+  const L = 'landmark_leading_question';
+  const P = 'landmark_origin';
+  // Pass: two quiz opens separated by plain stories.
+  assert.equal(rm.leadingQuestionSequenceOk([L, P, L, P]), true);
+  assert.equal(rm.leadingQuestionSequenceOk([P, L, P]), true);
+  assert.equal(rm.leadingQuestionSequenceOk([]), true);
+  // Fail: adjacency, and a third quiz open however spaced.
+  assert.equal(rm.leadingQuestionSequenceOk([L, L, P]), false, 'adjacent quiz opens fail');
+  assert.equal(rm.leadingQuestionSequenceOk([P, L, L]), false, 'adjacent at the tail fails');
+  assert.equal(rm.leadingQuestionSequenceOk([L, P, L, P, L]), false, 'a third quiz open fails');
+});
+check('leading ration: the sweep seats two quiz opens separated by plain stories, never a third', () => {
+  const L = 'landmark_leading_question';
+  const units = [
+    unit(`l1|${L}`, 32.72, { angle: L }),
+    unit('p1|landmark_origin', 32.76),
+    unit(`l2|${L}`, 32.8, { angle: L }),
+    unit('p2|landmark_origin', 32.84),
+    unit(`l3|${L}`, 32.88, { angle: L }),
+  ];
+  const plan = rm.composeRoutePlan(units, path, dest, 'Dest', { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] }, { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 100000 });
+  const stories = plan.items.filter(i => i.kind === 'story');
+  const leading = stories.filter(i => rm.isLeadingQuestionAngle(i.unit.angle));
+  assert.equal(leading.length, 2, `exactly two quiz opens seat, got ${leading.map(i => i.id)}`);
+  assert.ok(rm.leadingQuestionSequenceOk(stories.map(i => i.unit.angle)), 'never adjacent');
+  assert.ok(stories.some(i => i.id === 'p1|landmark_origin'), 'ordinary material still tiles');
+  assert.ok(stories.some(i => i.id === 'p2|landmark_origin'), 'ordinary material still tiles');
+});
+check('leading ration: clustered quiz opens seat only one — adjacency refuses the rest', () => {
+  const L = 'landmark_leading_question';
+  const units = [
+    unit(`l1|${L}`, 32.72, { angle: L }),
+    unit(`l2|${L}`, 32.74, { angle: L }),
+    unit(`l3|${L}`, 32.76, { angle: L }),
+    unit('p1|landmark_origin', 32.84),
+    unit('p2|landmark_origin', 32.88),
+  ];
+  const plan = rm.composeRoutePlan(units, path, dest, 'Dest', { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] }, { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 100000 });
+  const stories = plan.items.filter(i => i.kind === 'story');
+  const leading = stories.filter(i => rm.isLeadingQuestionAngle(i.unit.angle));
+  assert.equal(leading.length, 1, `only the first clustered quiz open seats, got ${leading.map(i => i.id)}`);
+  assert.ok(rm.leadingQuestionSequenceOk(stories.map(i => i.unit.angle)), 'never adjacent');
+});
+check('leading ration: portal doors never seat a third or adjacent quiz open', () => {
+  const L = 'landmark_leading_question';
+  const geo = [32.71, 32.74, 32.77, 32.8, 32.83, 32.86].map((lat, i) =>
+    unit(`geo${i}|landmark_origin`, lat, { topics: ['Coast'] }),
+  );
+  const off = id =>
+    unit(id, 32.8, { angle: L, topics: ['Coast'], lng: -117.17, durationSec: 200 });
+  const units = [...geo, off(`pl1|${L}`), off(`pl2|${L}`), off(`pl3|${L}`)];
+  const plan = rm.composeRoutePlan(units, path, dest, 'Dest', { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] }, { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 100000 });
+  const stories = plan.items.filter(i => i.kind === 'story' && i.unit);
+  const leading = stories.filter(i => rm.isLeadingQuestionAngle(i.unit.angle));
+  assert.ok(leading.length <= 2, `at most two quiz opens across sweep/portal/climax, got ${leading.map(i => i.id)}`);
+  assert.ok(rm.leadingQuestionSequenceOk(stories.map(i => i.unit.angle)), 'never adjacent');
+});
+check('leading ration: woven members inherit the ration at candidacy and the gap', () => {
+  const L = 'landmark_leading_question';
+  const units = wFixtureUnits([
+    wCand(`w1|${L}`, 200, { angle: L }),
+    wCand(`w2|${L}`, 200, { angle: L }),
+    wCand(`w3|${L}`, 200, { angle: L }),
+    wCand('w4|landmark_history', 200),
+  ]);
+  const plan = wCompose(units, 2400);
+  const seated = rm.seatWovenMembers(plan, units, { heardKeys: new Set() });
+  const stories = seated.items.filter(i => i.kind === 'story' && i.unit);
+  const leading = stories.filter(i => rm.isLeadingQuestionAngle(i.unit.angle));
+  assert.ok(leading.length >= 1, 'a quiz open can seat as a member');
+  assert.ok(leading.length <= 2, `at most two quiz opens in the settled plan, got ${leading.map(i => i.id)}`);
+  assert.ok(rm.leadingQuestionSequenceOk(stories.map(i => i.unit.angle)), 'never adjacent');
+});
+await checkAsync('leading ration: a Coverage Guarantee fill never becomes a third or adjacent quiz open', async () => {
+  const L = 'landmark_leading_question';
+  const drive = 2000;
+  // Cap case: two quiz opens already seated, separated.
+  const s1 = storyAtSec(`s1|${L}`, 200, 100, drive);
+  s1.unit.angle = L;
+  const s2 = storyAtSec(`s2|${L}`, 1600, 100, drive);
+  s2.unit.angle = L;
+  const plan = mkPlan([s1, storyAtSec('mid0|landmark_origin', 900, 100, drive), s2]);
+  plan.driveSec = drive;
+  plan.budgetSec = drive;
+  const lead = unit(`lead|${L}`, 32.8, { angle: L, durationSec: 300 });
+  const plain = unit('mid|landmark_origin', 32.8, { durationSec: 300 });
+  const filled = await gf.fillRouteGaps(
+    plan,
+    { fetchedUnits: [lead, plain], heardKeys: new Set(), input: noInput, driveSec: drive },
+    { onEvent: () => {} },
+  );
+  assert.ok(!filled.items.some(i => i.id === `lead|${L}`), 'the third quiz open stands down');
+  assert.ok(filled.items.some(i => i.id === 'mid|landmark_origin'), 'ordinary material fills the gap');
+  // Adjacency case: one quiz open seated; the fill seat
+  // beside it refuses a leading candidate (ranked first
+  // by anchor) and ordinary material fills instead.
+  const a1 = storyAtSec(`a1|${L}`, 200, 100, drive);
+  a1.unit.angle = L;
+  const plan2 = mkPlan([a1, storyAtSec('a2|landmark_origin', 1800, 100, drive)]);
+  plan2.driveSec = drive;
+  plan2.budgetSec = drive;
+  const lead2 = unit(`lead2|${L}`, 32.8, { angle: L, durationSec: 300 });
+  const plain2 = unit('mid2|landmark_origin', 32.76, { durationSec: 300 });
+  const filled2 = await gf.fillRouteGaps(
+    plan2,
+    { fetchedUnits: [lead2, plain2], heardKeys: new Set(), input: noInput, driveSec: drive },
+    { onEvent: () => {} },
+  );
+  const stories2 = filled2.items.filter(i => i.kind === 'story' && i.unit);
+  assert.ok(
+    rm.leadingQuestionSequenceOk(stories2.map(i => i.unit.angle)),
+    `fill never seats an adjacent quiz open, got ${stories2.map(i => i.id)}`,
+  );
+  assert.ok(filled2.items.some(i => i.id === 'mid2|landmark_origin'), 'ordinary material fills beside the quiz open');
+});
+
 
 console.log(`\nroute-mode harness: ${passed} passed, ${failed} failed`);
 if (passed + failed < MIN_CHECKS) {

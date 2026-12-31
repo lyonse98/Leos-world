@@ -68,6 +68,10 @@ import {
 } from './routeMode';
 import { isKidAngle } from './kidAngles';
 import { isSplicedAudioAngle, splicedAudioCapReached } from './splicedAudio';
+import {
+  canSeatLeadingQuestionAt,
+  isLeadingQuestionAngle,
+} from './leadingQuestion';
 import { FAMILY_GAP_STORY_RULES, KID_GAP_STORY_RULES } from './narration';
 import { profileRankOf, profileWeightMap } from './profileRank';
 import { registryNear } from './facts';
@@ -857,6 +861,29 @@ export async function fillRouteGaps(
         splicedAudioCapReached(items.map(i => i.unit?.angle))
       )
         continue;
+      // Leading-question ration (Dec 31, 2026): a gap fill
+      // never becomes a third quiz open, nor one adjacent
+      // to a seated quiz open at its insert seat — read
+      // live off the working items, so a fill seated
+      // earlier in this pass counts exactly like a
+      // composed seat. The seat is insertStoryItem's:
+      // before the first story/filler item anchored past
+      // the candidate; neighbours are the story items
+      // either side of that seat.
+      if (isLeadingQuestionAngle(u.angle)) {
+        const anchor = progressAlongPath({ lat: u.lat, lng: u.lng }, plan.path);
+        const storyAngles: (string | undefined)[] = [];
+        let insertAt = -1;
+        for (const it of items) {
+          if (it.kind !== 'story' && it.kind !== 'filler') continue;
+          if (insertAt === -1 && (it.anchorProgress ?? 0) > anchor) {
+            insertAt = storyAngles.length;
+          }
+          storyAngles.push(it.unit?.angle);
+        }
+        if (insertAt === -1) insertAt = storyAngles.length;
+        if (!canSeatLeadingQuestionAt(storyAngles, insertAt)) continue;
+      }
       // Short cuts (Nov 12, 2026): a twin row is version
       // material for its base, never a fill candidate in its
       // own right — the version decision happens at the
