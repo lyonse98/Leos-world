@@ -72,6 +72,7 @@ const extras = {
   FILLER_CAP_S: engine.FILLER_CAP_S,
   fillerSoundedSec: engine.fillerSoundedSec,
   shelfNeighborhoodNear: engine.shelfNeighborhoodNear,
+  parentShelfNeighborhoodNear: engine.parentShelfNeighborhoodNear,
   dateFor: engine.dateFor,
   datesFor: engine.datesFor,
   STORY_DATES: engine.STORY_DATES,

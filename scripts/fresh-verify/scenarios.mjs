@@ -105,7 +105,7 @@ async function healthyOpening(world, audio, pos = UTC, speed = 8) {
 }
 
 export async function runScenarios(Tour, extras) {
-  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, riderPresets, routeManifest, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn, imagability, housePortal, savedRoutes, routeEpisode, gemini } = extras;
+  const { CORRIDOR_SEGMENTS, CORRIDOR_BUFFER_M, matchCorridor, matchCorridorCandidates, corridorForwardBearingDeg, headingDeltaDeg, microHello, OPENING_WELCOME_GUARD_MS, JUNCTION_KEY_SHAPE, isJunctionKey, WELCOME_REACH_CEILING_M, FILLER_CAP_S, fillerSoundedSec, shelfNeighborhoodNear, parentShelfNeighborhoodNear, resolveFillerRegion, accessGate, ambience, intro, routeInterItemGapMs, profile, profileRank, profileUi, riderPresets, routeManifest, facts, partners, freshness, currentEvents, eventsFeed, EVENT_FEEDS, suggestions, proposals, routeMode, placeMemory, liveSpend, composeRoutePlan, tellingTags, storyShapeFor, STORY_SHAPE, hashString, duo, duoPersona, audioFinish, historyReset, backend, geoFence, lookup, lookupQaLog, deviceHeading, taleLockout, placesHours, lookupHistory, shareCard, onThisDay, dateFor, datesFor, STORY_DATES, DAY_BANK, dayBankOn, imagability, housePortal, savedRoutes, routeEpisode, gemini } = extras;
 
   // ---------------------------------------------------------- S-01 healthy start
   suite('S-01 healthy start / opener order');
@@ -15760,6 +15760,16 @@ export async function runScenarios(Tour, extras) {
       String(shelfNeighborhoodNear(pins, 32.845, -117.200)));
     check('far from every intro pin resolves nothing',
       shelfNeighborhoodNear(pins, 32.72, -117.16) === null);
+    // Parent fallback (Dec 31, 2026): Costa Verde ground
+    // (~32.865,-117.218) has no shelf rows; University City
+    // is the parent intro within the wider radius.
+    check('parent fallback: Costa Verde ground resolves University City',
+      parentShelfNeighborhoodNear(pins, 32.865, -117.218, 'Costa Verde')?.name === 'University City',
+      JSON.stringify(parentShelfNeighborhoodNear(pins, 32.865, -117.218, 'Costa Verde')));
+    check('parent fallback: far ground resolves nothing',
+      parentShelfNeighborhoodNear(pins, 32.72, -117.16, 'Nowhere') === null);
+    check('parent fallback: excluded name never serves itself',
+      parentShelfNeighborhoodNear(pins, 32.855, -117.215, 'University City')?.name !== 'University City');
 
     const liveWelcomeDown = prompt => {
       if (prompt.includes('NEIGHBORHOOD WELCOME')) throw new Error('live welcome down');

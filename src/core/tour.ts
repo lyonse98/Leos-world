@@ -846,6 +846,45 @@ export function shelfNeighborhoodNear(
   if (second && second.distM - best.distM < SHELF_AREA_MARGIN_M) return null;
   return best.name;
 }
+
+/**
+ * Parent-neighborhood fallback (Dec 31, 2026 — Costa Verde):
+ * the geocoder named a finer sub-neighborhood with NO shelf
+ * rows at all, while the parent neighborhood's full intro sat
+ * ~1 km away and the welcome died live-or-nothing under a
+ * tripped quota breaker. When the exact name misses the shelf
+ * entirely, the nearest intro pin inside a wider radius
+ * answers — the served label names the parent honestly, the
+ * welcome subject stays the geocoded area. Wider than
+ * shelfNeighborhoodNear (which resolves unnamed ground and
+ * must not guess); here the ground IS named, only the shelf
+ * is missing, so the nearest parent intro beats a greet clip.
+ */
+const PARENT_SHELF_RADIUS_M = 3200;
+const PARENT_SHELF_MARGIN_M = 300;
+export function parentShelfNeighborhoodNear(
+  index: readonly backend.LibraryIndexEntry[],
+  lat: number,
+  lng: number,
+  excludeName?: string,
+): { name: string; distM: number } | null {
+  const nearestByPlace = new Map<string, { name: string; distM: number }>();
+  for (const e of index) {
+    if (!INTRO_ANGLES.has(e.angle)) continue;
+    if (excludeName && e.place_name.toLowerCase() === excludeName.toLowerCase()) continue;
+    const distM = calculateDistance(lat, lng, e.lat, e.lng);
+    const held = nearestByPlace.get(e.place_key);
+    if (!held || distM < held.distM) {
+      nearestByPlace.set(e.place_key, { name: e.place_name, distM });
+    }
+  }
+  const ranked = [...nearestByPlace.values()].sort((a, b) => a.distM - b.distM);
+  const best = ranked[0];
+  if (!best || best.distM > PARENT_SHELF_RADIUS_M) return null;
+  const second = ranked[1];
+  if (second && second.distM - best.distM < PARENT_SHELF_MARGIN_M) return null;
+  return best;
+}
 /**
  * Welcome judge speed floor for a tour whose first welcome
  * has not yet sounded (Nov 28, 2026): the reach test prices a
@@ -3009,9 +3048,14 @@ export class Tour {
     // the deadline, the stored shelf intro for the start area
     // serves in its place, so a live outage can no longer silence
     // the first hello the way it did before this fallback existed.
-    const item = this.quotaDeadMode()
+    const liveItem = this.quotaDeadMode()
       ? null
       : await this.generateWelcomeBeforeDeadline(name, this.position, entryFix);
+    // Breaker tripped DURING the live race (Dec 31, 2026): a
+    // synth welcome queued behind a dead TTS lane dies
+    // attempts-exhausted in the queue — discard it now and let
+    // the shelf (parent fallback included) serve instead.
+    const item = liveItem && this.seams.ttsQuotaTripped() ? null : liveItem;
     if (this.phase !== 'active') return;
     // Q&A discharge (Nov 1 follow-on): the listener asked about
     // the start area while its welcome was warming — the question
@@ -3652,6 +3696,55 @@ export class Tour {
    * the choice below). Same subject, same ledger — the family
    * spend is shared, exactly like a corridor rotation pair.
    */
+  /**
+   * Intro rows for a welcome, with the parent-neighborhood
+   * fallback (Dec 31, 2026): exact-name rows when the shelf
+   * holds any; otherwise the nearest parent intro pin's rows
+   * (Costa Verde → University City), filed on
+   * welcome_parent_fallback. servedName is the parent's name
+   * for the honest label; the subject stays the geocoded area.
+   */
+  private async introRowsForWelcome(
+    name: string,
+    entryPos?: { lat: number; lng: number } | null,
+  ): Promise<{ rows: backend.IntroRows; servedName: string; parent: boolean }> {
+    const rows = await this.seams.fetchIntroRows(name);
+    if (rows.plain || rows.greet || rows.entry) {
+      return { rows, servedName: name, parent: false };
+    }
+    // Parent fallback jurisdiction: the opening cascade or
+    // quota-dead mode. Mid-tour with live standing, generation
+    // is the sub-neighborhood's proper voice — a parent intro
+    // there re-welcomes ground already crossed (WF-2b).
+    if (!this.quotaDeadMode() && this.openingWelcomeResolved) {
+      return { rows, servedName: name, parent: false };
+    }
+    const at = this.position ?? entryPos;
+    if (at) {
+      const parent = parentShelfNeighborhoodNear(this.libraryIndex, at.lat, at.lng, name);
+      if (
+        parent &&
+        !this.welcomed.has(parent.name.toLowerCase()) &&
+        !this.orientationServed.has(parent.name.toLowerCase()) &&
+        !this.introHeardCrossDay(parent.name) &&
+        this.subjectBlockReason(backend.placeKeyOf(parent.name), null) !== 'crossday'
+      ) {
+        const parentRows = await this.seams.fetchIntroRows(parent.name);
+        if (parentRows.plain || parentRows.greet || parentRows.entry) {
+          this.emit('welcome_parent_fallback', {
+            subject: `welcome:${name.toLowerCase()}`,
+            requested: name,
+            served: parent.name,
+            distance_m: Math.round(parent.distM),
+            quota_dead: this.quotaDeadMode(),
+          });
+          return { rows: parentRows, servedName: parent.name, parent: true };
+        }
+      }
+    }
+    return { rows, servedName: name, parent: false };
+  }
+
   private async shelfIntroItem(
     name: string,
     deferrable = false,
@@ -3664,7 +3757,12 @@ export class Tour {
     // colliding area name. Null here hands the welcome to live
     // generation, which speaks for the ground the driver is on.
     if (this.geoFenced()) return null;
-    const rows = await this.seams.fetchIntroRows(name);
+    const { rows, servedName, parent } = await this.introRowsForWelcome(name, entryPos);
+    if (parent) {
+      heardIntro =
+        this.subjectBlockReason(backend.placeKeyOf(servedName), null) === 'crossday' ||
+        this.introHeardCrossDay(servedName);
+    }
     // Entry-variant selection (Nov 28, 2026 — the Half-2
     // contract's selection rule): the ENTRY-ANCHORED variant
     // (ENTRY_WELCOME_ANGLE) is preferred when the car is
@@ -3754,7 +3852,7 @@ export class Tour {
     }
     const item = this.makeItem({
       kind: 'story',
-      label: `Welcome to ${name}`,
+      label: `Welcome to ${servedName}`,
       source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path) },
       durationSec:
         shortCutDurationSecFor(row.place_key, row.angle) ?? estimateSpeechDurationS(row.story_text),
@@ -3843,9 +3941,14 @@ export class Tour {
     name: string,
     entryPos?: { lat: number; lng: number } | null,
     heardIntro = false,
-  ): Promise<{ item: AudibleItem; form: string; taleOverridden: boolean } | null> {
+  ): Promise<{ item: AudibleItem; form: string; taleOverridden: boolean; servedName: string } | null> {
     if (this.geoFenced()) return null;
-    const rows = await this.seams.fetchIntroRows(name);
+    const { rows, servedName, parent } = await this.introRowsForWelcome(name, entryPos);
+    if (parent) {
+      heardIntro =
+        this.subjectBlockReason(backend.placeKeyOf(servedName), null) === 'crossday' ||
+        this.introHeardCrossDay(servedName);
+    }
     const bases: { row: backend.LibraryRow; variant: 'entry' | 'greet' | 'plain' }[] = [];
     if (rows.entry?.audio_path) bases.push({ row: rows.entry, variant: 'entry' });
     if (rows.greet?.audio_path) bases.push({ row: rows.greet, variant: 'greet' });
@@ -3867,10 +3970,10 @@ export class Tour {
     const pick = (
       row: backend.LibraryRow,
       form: string,
-    ): { item: AudibleItem; form: string; taleOverridden: boolean } | null => {
+    ): { item: AudibleItem; form: string; taleOverridden: boolean; servedName: string } | null => {
       const item = this.makeItem({
         kind: 'story',
-        label: `Welcome to ${name}`,
+        label: `Welcome to ${servedName}`,
         source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path as string) },
         durationSec: durationOf(row),
         onSettle: rec => this.onStorySettle(item, rec),
@@ -3895,7 +3998,7 @@ export class Tour {
           deferrable: false,
         },
       });
-      return { item, form, taleOverridden: false };
+      return { item, form, taleOverridden: false, servedName };
     };
     // The cascade as an ordered form list (the order above is
     // unchanged), then the tale-lockout pick over it (Dec 2,
@@ -3947,6 +4050,26 @@ export class Tour {
         form: 'briefest',
         taleId: taleIdForRow(briefest.row.place_key, briefest.row.angle),
       });
+    }
+    // Full-intro preference (Dec 31, 2026): at surface pace the
+    // floor serves the FULL library intro before any cut or
+    // brief form — a 4.8s greet undersells the situating beat
+    // (the Costa Verde drive). Freeway pace keeps the brief
+    // cascade above; full forms stand last there.
+    for (const variant of variantOrder) {
+      const base = bases.find(b => b.variant === variant);
+      if (base && !ordered.some(o => o.row === base.row)) {
+        ordered.push({
+          row: base.row,
+          form: `full_${variant}`,
+          taleId: taleIdForRow(base.row.place_key, base.row.angle),
+        });
+      }
+    }
+    if (this.welcomeJudgeSpeedMps() < FREEWAY_MPS) {
+      const fullRank = (form: string) =>
+        form.startsWith('full_') ? variantOrder.indexOf(form.slice(5) as 'entry' | 'greet' | 'plain') : 99;
+      ordered.sort((a, b) => fullRank(a.form) - fullRank(b.form));
     }
     const chosen = pickFloorForm(ordered, new Set(this.toldTales.keys()));
     if (!chosen) return null;
@@ -4401,7 +4524,15 @@ export class Tour {
           this.owedWelcome = null;
           return;
         }
-        if (!item) {
+        if (!item && this.quotaDeadMode()) {
+          // Quota-dead (Dec 31, 2026): skip the live alternate;
+          // the floor (full/parent intro) is the only honest
+          // serve, else the pass discharges as a failed alternate.
+          const floor = await this.shelfFloorIntroItem(name, entryPos, true);
+          item =
+            floor && floor.servedName.toLowerCase() !== name.toLowerCase() ? floor.item : null;
+        }
+        if (!item && !this.quotaDeadMode()) {
           const gen = await this.generateOwedWelcome(name, entryPos);
           if (gen.kind === 'converted-failed') {
             // Pass-by conversion (Nov 5): the driver exited
@@ -4450,7 +4581,13 @@ export class Tour {
           this.owedWelcome = null;
           return;
         }
-        if (!item) {
+        if (!item && this.quotaDeadMode()) {
+          // Quota-dead (Dec 31, 2026): skip live; floor first
+          // (full/parent intro), else O15 cooldown below stands
+          // and live resumes if the breaker clears.
+          item = (await this.shelfFloorIntroItem(name, entryPos, false))?.item ?? null;
+        }
+        if (!item && !this.quotaDeadMode()) {
           const gen = await this.generateOwedWelcome(name, entryPos);
           if (gen.kind === 'converted-failed') {
             // Pass-by conversion (Nov 5): the driver exited
@@ -8281,6 +8418,20 @@ export class Tour {
     // stale and discharge paths return early above and call
     // it on their own branches.)
     if (subject.startsWith('welcome:')) this.reevaluateCurrentAreaWelcome();
+    // Immediate post-welcome commit (Dec 31, 2026): in
+    // quota-dead mode a sounded welcome is followed at once by
+    // a widened library serve — no silence accumulation, no
+    // filler race behind the situating beat.
+    if (
+      subject.startsWith('welcome:') &&
+      rec.sounded &&
+      this.phase === 'active' &&
+      this.quotaDeadMode() &&
+      !this.player.current &&
+      !this.player.waitingStory
+    ) {
+      void this.serveWidenedLibrary('welcome-settle');
+    }
     this.notify();
   }
 
@@ -9783,6 +9934,21 @@ export class Tour {
     }
     this.silenceMs += elapsedMs;
     if (this.silenceMs >= 10_000) {
+      // Quota-dead race fix (Dec 31, 2026): the widened library
+      // serve attempts at the SAME 10s trigger as filler,
+      // before filler fires — filler only when the candidate
+      // census finds nothing (logged by serveWidenedLibrary).
+      if (this.quotaDeadMode()) {
+        this.silenceMs = 0;
+        if (this.widenedLibraryCandidate().entry) {
+          void this.serveWidenedLibrary('quota-dead-filler-trigger');
+        } else {
+          void this.serveWidenedLibrary('quota-dead-filler-trigger').then(() => {
+            void this.fireFillerPair();
+          });
+        }
+        return;
+      }
       // Dec 31: second consecutive filler barred while widened
       // library candidate exists — serve story instead.
       if (this.fillersSinceStory >= 1 && this.widenedLibraryCandidate().entry) {
