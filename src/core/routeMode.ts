@@ -28,9 +28,11 @@ import { activePartners, partnerForUnit, PARTNERS, type Partner } from '../data/
 import { profileRankOf, profileWeightMap } from './profileRank';
 import type { RiderFamiliarity, RiderLengthAppetite, RiderOccupants } from './riderPresets';
 import { isKidAngle, kidAngleRank, kidGateOpen } from './kidAngles';
+import { isSplicedAudioAngle, splicedAudioCapReached } from './splicedAudio';
 import { LEO_QA_MODEL_ID } from '../services/leoPersona';
 
 export { isKidAngle, kidGateOpen } from './kidAngles';
+export { isSplicedAudioAngle, SPLICED_AUDIO_CAP_PER_TOUR } from './splicedAudio';
 import {
   anniversaryOn,
   DATE_FILLER_CAP,
@@ -4270,6 +4272,17 @@ export function composeRoutePlan(
   // drive; that rotation across drives is the depth the
   // shelf's angles exist for.
   const chosenPlaces = new Set<string>();
+  // Spliced-audio cap (Dec 30, 2026 — Erik approved; see
+  // splicedAudio.ts): at most ONE landmark_archival* /
+  // landmark_ambient* telling per plan, both stems combined
+  // — one spliced-audio surprise per tour. The sweep tracks
+  // the seat here; every later door into the sequence
+  // (portal climax, portal hops, date filler, day bank)
+  // re-reads the sequence itself, and the passes after
+  // compose (woven members, Coverage Guarantee fill) read
+  // the settled plan, so no lane can seat a second surprise
+  // around this flag.
+  let splicedSeated = false;
   // Situating open (stage A): the origin intro's place is
   // spoken for before the sweep — one telling per place
   // binds it exactly as it binds a story — and its
@@ -4366,6 +4379,9 @@ export function composeRoutePlan(
       if (eligible && !eligible(alt)) continue;
       if (alt.id === cand.id || consumed.has(alt.id) || chosenIds.has(alt.id)) continue;
       if (chosenPlaces.has(alt.placeKey)) continue;
+      // Spliced-audio cap: a runner-up swap never seats the
+      // plan's second surprise.
+      if (splicedSeated && isSplicedAudioAngle(alt.angle)) continue;
       if (actOf(alt) !== a) continue;
       if (normalizePlaceName(alt.placeName) === candPlace) continue;
       if (!fitOk(alt)) continue;
@@ -4426,6 +4442,15 @@ export function composeRoutePlan(
         if (chosenPlaces.has(cand.placeKey)) {
           // A sibling angle of a place this plan already tells:
           // consumed for this plan, untouched for future drives.
+          consumed.add(cand.id);
+          progressMade = true;
+          continue;
+        }
+        if (splicedSeated && isSplicedAudioAngle(cand.angle)) {
+          // Spliced-audio cap (Dec 30, 2026): the plan's one
+          // surprise is seated — a second archival/ambient
+          // telling is consumed for this plan, untouched for
+          // future drives, exactly like a sibling angle.
           consumed.add(cand.id);
           progressMade = true;
           continue;
@@ -4509,6 +4534,11 @@ export function composeRoutePlan(
           if (seen.has(eff.id)) continue;
           seen.add(eff.id);
           if (eff.placeKey === firstPick.placeKey) continue;
+          // Spliced-audio cap: the arc swap never seats the
+          // plan's second surprise (the displaced first pick
+          // stays unconsumed, so the scan gate above is the
+          // backstop if it seats on a later pass).
+          if (splicedSeated && isSplicedAudioAngle(eff.angle)) continue;
           if (lengthClassOfSec(eff.durationSec) !== lastPickClass) {
             pick = eff;
             break;
@@ -4518,6 +4548,7 @@ export function composeRoutePlan(
       chosen.push(pick);
       chosenIds.add(pick.id);
       chosenPlaces.add(pick.placeKey);
+      if (isSplicedAudioAngle(pick.angle)) splicedSeated = true;
       total += pick.durationSec;
       lastPickClass = lengthClassOfSec(pick.durationSec);
       progressMade = true;
@@ -4729,6 +4760,10 @@ export function composeRoutePlan(
             // Kid rows never take the portal climax (off-ground
             // seat; climax-only fetches bypass the partition).
             !isKidAngle(u.angle) &&
+            // Spliced-audio cap: the portal climax is a seat
+            // like any other — it never becomes the plan's
+            // second surprise.
+            !(splicedSeated && isSplicedAudioAngle(u.angle)) &&
             u.angle.startsWith('landmark') &&
             u.topics.includes(portalTopic) &&
             // Family (Nov 5, 2026): climax-only candidates
@@ -5035,9 +5070,17 @@ export function composeRoutePlan(
     );
     const usedParents = new Set<string>();
     let portalsAdded = 0;
+    // Spliced-audio cap: hops seat after the sweep and the
+    // portal climax, so the count seeds from the sequence
+    // as it stands and binds every hop this pass adds.
+    let splicedInPlan = sequence.reduce(
+      (n, e) => n + (isSplicedAudioAngle(e.unit.angle) ? 1 : 0),
+      0,
+    );
     for (const s of scored) {
       if (portalsAdded >= maxPortals) break;
       if (usedParents.has(s.parent.id)) continue;
+      if (splicedInPlan >= 1 && isSplicedAudioAngle(s.cand.angle)) continue;
       if (Number.isFinite(budgetSec) && total + s.cand.durationSec > budgetSec * 1.5) continue;
       const at = sequence.findIndex(x => x.unit.id === s.parent.id);
       if (at === -1) continue;
@@ -5050,6 +5093,7 @@ export function composeRoutePlan(
       usedParents.add(s.parent.id);
       total += s.cand.durationSec;
       portalsAdded += 1;
+      if (isSplicedAudioAngle(s.cand.angle)) splicedInPlan += 1;
     }
   }
 
@@ -5307,6 +5351,12 @@ export function composeRoutePlan(
           // Kid rows never take a filler seat (Dec 14, 2026) —
           // the date seat included, anniversary or not.
           !isKidAngle(u.angle) &&
+          // Spliced-audio cap: the date seat never becomes
+          // the plan's second surprise.
+          !(
+            isSplicedAudioAngle(u.angle) &&
+            splicedAudioCapReached(sequence.map(e => e.unit.angle))
+          ) &&
           !chosenIds.has(u.id) &&
           !chosenPlaces.has(u.placeKey) &&
           !u.memorial &&
@@ -5581,6 +5631,14 @@ export function composeRoutePlan(
       if (fenceFamily && familyHardExcluded(u)) continue;
       if (opts.heardKeys.has(u.id)) continue;
       if (chosenPlaces.has(u.placeKey)) continue;
+      // Spliced-audio cap: the bank seat never becomes the
+      // plan's second surprise (read live — a bank telling
+      // seated earlier in this loop counts).
+      if (
+        isSplicedAudioAngle(u.angle) &&
+        splicedAudioCapReached(sequence.map(e => e.unit.angle))
+      )
+        continue;
       if (total + u.durationSec > budgetSec) continue; // strict fit into the leftover only
       // Seat at the largest silent span: the entry goes
       // immediately after the entry whose span bounds the
@@ -7002,6 +7060,16 @@ export function seatWovenMembers(
       usedPlaces.add(it.unit.placeKey);
     }
   }
+  // Spliced-audio cap (Dec 30, 2026): candidacy itself is
+  // filtered, so every seating path below (carried climax,
+  // ordinary pass, keystone) inherits the cap — the plan's
+  // seated surprise counts first, and at most one spliced
+  // candidate (the strongest in candidacy order) survives
+  // to contest a member seat.
+  let splicedKept = plan.items.reduce(
+    (n, i) => n + (i.unit && isSplicedAudioAngle(i.unit.angle) ? 1 : 0),
+    0,
+  );
   const candidates = wovenMemberCandidates(units, {
     topic: thread.topic,
     heardKeys: opts.heardKeys,
@@ -7012,6 +7080,10 @@ export function seatWovenMembers(
     destination: plan.destination,
     audience: plan.audience,
     kidsInCar: opts.kidsInCar === true,
+  }).filter(u => {
+    if (!isSplicedAudioAngle(u.angle)) return true;
+    splicedKept += 1;
+    return splicedKept <= 1;
   });
   // Members the plan already carries (the normal pass's
   // seats, when this is the thread-carried top-up call):

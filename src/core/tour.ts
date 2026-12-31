@@ -21,6 +21,7 @@ import * as backend from './backend';
 import { isHousePlaceName, isHouseStory } from './houseClass';
 import { findPortalTarget, type PortalStoryRef } from './housePortal';
 import { isKidAngle } from './kidAngles';
+import { isSplicedAudioAngle } from './splicedAudio';
 import {
   imagabilityVerdict,
   type ImagabilityContext,
@@ -1586,6 +1587,16 @@ export class Tour {
   // this tour (the cap is one), and the lazily computed
   // register-class place-key set over the standing index.
   private registerServesThisTour = 0;
+  // Spliced-audio cap (Dec 30, 2026 — Erik approved; see
+  // splicedAudio.ts): spliced-audio tellings
+  // (landmark_archival* / landmark_ambient*, both stems
+  // combined) SOUNDED this tour — the cap is one surprise
+  // per tour. Counted at the sounded settle, not at commit:
+  // a surprise displaced or dropped unsounded has not
+  // sounded, so the tour keeps its one; the in-hand gate
+  // (splicedAudioCapSpent) is what stops a second from
+  // queueing behind the first while it waits.
+  private splicedServesThisTour = 0;
   private registerClassCache: { index: backend.LibraryIndexEntry[]; keys: Set<string> } | null =
     null;
   // Shelf-signals cache (Dec 13, 2026): per-place angles +
@@ -1964,6 +1975,10 @@ export class Tour {
     // watch from a prior start on this instance must not fire
     // into a new tour.
     this.welcomeSoundedThisTour = false;
+    // Spliced-audio cap state is per-tour likewise — a fresh
+    // start re-earns the tour's one surprise; a resume is
+    // the same tour re-entering and keeps its spend.
+    if (!resume) this.splicedServesThisTour = 0;
     this.staleConversionWatch = null;
     this.walkingRingsEmptyAt = 0;
     this.sessionId =
@@ -4976,6 +4991,8 @@ export class Tour {
       e =>
         isJunctionKey(e.place_key) &&
         !isKidAngle(e.angle) &&
+        // Spliced-audio cap: no lane seats a second surprise.
+        !(isSplicedAudioAngle(e.angle) && this.splicedAudioCapSpent()) &&
         !this.entryGeoFenced(e) &&
         !this.entryTaleLocked(e) &&
         !this.junctionServed.has(e.place_key) &&
@@ -6273,6 +6290,24 @@ export class Tour {
     return false;
   }
 
+  /**
+   * The spliced-audio cap's verdict (Dec 30, 2026): the
+   * tour's one surprise is spent when a spliced telling has
+   * sounded this tour OR one is in hand (sounding or
+   * waiting) — the register cap's cluster test in spliced
+   * form, so a second archival/ambient telling never queues
+   * behind the first. Every lane that can seat a shelf
+   * telling reads this one predicate: the serve cycle
+   * (eligibleLibraryEntry), the portal payload
+   * (portalTargetFor), and the day bank.
+   */
+  private splicedAudioCapSpent(): boolean {
+    if (this.splicedServesThisTour > 0) return true;
+    return [this.player.current, this.player.waitingStory].some(it =>
+      isSplicedAudioAngle(it?.angleOf),
+    );
+  }
+
   /** A register-class story is in hand (sounding or waiting): the cluster test. */
   private registerClassInHand(): boolean {
     const keys = this.registerClassKeySet();
@@ -6504,6 +6539,9 @@ export class Tour {
         isKidAngle(e.angle)
       )
         continue;
+      // Spliced-audio cap: a payload never becomes the
+      // tour's second surprise.
+      if (isSplicedAudioAngle(e.angle) && this.splicedAudioCapSpent()) continue;
       if (calculateDistance(this.position.lat, this.position.lng, e.lat, e.lng) > radius) continue;
       if (this.entryGeoFenced(e)) continue; // geo-fence (Dec 2, 2026): no home rows abroad
       if (this.entryTaleLocked(e)) continue; // tale lockout (Dec 2, 2026): a told tale is no payload
@@ -6621,6 +6659,13 @@ export class Tour {
       // rows entirely until rider W3 wires a preset surface
       // here — safe default, no fence fork.
       !isKidAngle(e.angle) &&
+      // Spliced-audio cap (Dec 30, 2026): once the tour's
+      // one archival/ambient surprise has sounded or is in
+      // hand, spliced rows stand down — the find falls to
+      // the place's next angle, exactly as a heard angle's
+      // does, and the telling stays unheard for a later
+      // drive.
+      !(isSplicedAudioAngle(e.angle) && this.splicedAudioCapSpent()) &&
       !this.entryGeoFenced(e) && // geo-fence (Dec 2, 2026): home rows never serve abroad
       !isWovenTwinAngle(e.angle) &&
       // A short cut is never picked AS an angle: left in
@@ -7953,6 +7998,12 @@ export class Tour {
     }
     {
       this.counts.storiesPlayed += 1;
+      // Spliced-audio cap (Dec 30, 2026): a sounded
+      // archival/ambient telling spends the tour's one
+      // surprise — counted here, at the sounded settle, so
+      // a displaced or dropped surprise keeps the tour's
+      // one unspent.
+      if (isSplicedAudioAngle(item.angleOf)) this.splicedServesThisTour += 1;
       // The bank seat arms (Dec 8, 2026): the day bank may
       // fire only after a story has sounded — the opening
       // welcome or the local opener — never into the first
@@ -9592,6 +9643,9 @@ export class Tour {
             // and if nothing fits the seat passes to the
             // generic tiers, the entry unspent.
             this.bankSeatArmed &&
+            // Spliced-audio cap: the bank never seats the
+            // tour's second surprise.
+            !(isSplicedAudioAngle(f.angle) && this.splicedAudioCapSpent()) &&
             (f.capSec ?? 0) <= FILLER_CAP_S,
         );
         if (bank && !this.groundDateServedToday) {
@@ -9634,6 +9688,11 @@ export class Tour {
             durationSec: bank.durationSec ?? 120,
             onSettle: rec => {
               if (rec.sounded) this.dayBankSpent.add(`${bank.placeKey}|${bank.angle}`);
+              // Spliced-audio cap: a sounded bank surprise
+              // spends the tour's one, like any story's.
+              if (rec.sounded && isSplicedAudioAngle(bank.angle)) {
+                this.splicedServesThisTour += 1;
+              }
               this.counts.fillersPlayed += rec.sounded ? 1 : 0;
               if (rec.sounded) {
                 // The heard write (Dec 8, 2026 — the bank

@@ -67,6 +67,7 @@ import {
   type RoutePlan,
 } from './routeMode';
 import { isKidAngle } from './kidAngles';
+import { isSplicedAudioAngle, splicedAudioCapReached } from './splicedAudio';
 import { FAMILY_GAP_STORY_RULES, KID_GAP_STORY_RULES } from './narration';
 import { profileRankOf, profileWeightMap } from './profileRank';
 import { registryNear } from './facts';
@@ -846,6 +847,16 @@ export async function fillRouteGaps(
       // shelf's (or generation's) to fill. isKidAngle covers
       // the kids_* pool angles too (kidAngles.ts).
       if (isKidAngle(u.angle)) continue;
+      // Spliced-audio cap (Dec 30, 2026): a gap fill never
+      // becomes the plan's second archival/ambient surprise
+      // — read live off the working items, so a fill seated
+      // earlier in this pass counts exactly like a composed
+      // seat.
+      if (
+        isSplicedAudioAngle(u.angle) &&
+        splicedAudioCapReached(items.map(i => i.unit?.angle))
+      )
+        continue;
       // Short cuts (Nov 12, 2026): a twin row is version
       // material for its base, never a fill candidate in its
       // own right — the version decision happens at the

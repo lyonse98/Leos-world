@@ -228,7 +228,7 @@ const ce = await import(pathToFileURL(ceOut).href);
 // the same commit; a run that executes fewer checks than
 // the floor FAILS, whatever its pass rate (enforced at the
 // final tally below).
-const MIN_CHECKS = 542;
+const MIN_CHECKS = 547;
 
 let passed = 0;
 let failed = 0;
@@ -14557,6 +14557,90 @@ check('arc tags: Tier-1 Dec 30 rows landed in routeTags (8 of 9 units tagged in 
     assert.ok(src.includes(`"${key}"`), key);
   }
   assert.ok(src.includes('(6763 rows'), 'header count tracks entries');
+});
+
+// ---- spliced-audio cap (Dec 30, 2026 — Erik approved): ONE
+// landmark_archival* / landmark_ambient* telling per plan,
+// both stems combined, at every door into the sequence ----
+check('spliced cap: the predicate reads both stems, -2 siblings, and version suffixes', () => {
+  for (const a of [
+    'landmark_archival',
+    'landmark_archival-2',
+    'landmark_ambient',
+    'landmark_ambient-2',
+    'landmark_archival (short cut)',
+    'landmark_ambient-woven-v1',
+  ]) {
+    assert.equal(rm.isSplicedAudioAngle(a), true, a);
+  }
+  for (const a of ['landmark_origin', 'landmark_event', 'corridor_history', 'filler_hosted', '']) {
+    assert.equal(rm.isSplicedAudioAngle(a), false, a || '(empty)');
+  }
+  assert.equal(rm.SPLICED_AUDIO_CAP_PER_TOUR, 1);
+});
+check('spliced cap: the sweep seats at most one archival/ambient telling, combined', () => {
+  const units = [
+    unit('arch|landmark_archival', 32.72, { angle: 'landmark_archival' }),
+    unit('amb|landmark_ambient', 32.76, { angle: 'landmark_ambient' }),
+    unit('arch2|landmark_archival-2', 32.8, { angle: 'landmark_archival-2' }),
+    unit('plain|landmark_origin', 32.84),
+    unit('plain2|landmark_origin', 32.88),
+  ];
+  const plan = rm.composeRoutePlan(units, path, dest, 'Dest', { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] }, { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 100000 });
+  const stories = plan.items.filter(i => i.kind === 'story');
+  const spliced = stories.filter(i => rm.isSplicedAudioAngle(i.unit.angle));
+  assert.equal(spliced.length, 1, `exactly one surprise seats, got ${spliced.map(i => i.id)}`);
+  assert.ok(stories.some(i => i.id === 'plain|landmark_origin'), 'ordinary material still tiles');
+  assert.ok(stories.some(i => i.id === 'plain2|landmark_origin'), 'ordinary material still tiles');
+});
+check('spliced cap: portal doors never seat a second surprise', () => {
+  const geo = [32.71, 32.74, 32.77, 32.8, 32.83, 32.86].map((lat, i) =>
+    unit(`geo${i}|landmark_origin`, lat, { topics: ['Coast'] }),
+  );
+  const off = (id, angle) =>
+    unit(id, 32.8, { angle, topics: ['Coast'], lng: -117.17, durationSec: 200 });
+  const units = [
+    ...geo,
+    off('parch|landmark_archival', 'landmark_archival'),
+    off('pamb|landmark_ambient', 'landmark_ambient'),
+    off('pplain|landmark_event', 'landmark_event'),
+  ];
+  const plan = rm.composeRoutePlan(units, path, dest, 'Dest', { destinationText: 'Dest', arrivalTimeMs: null, tone: null, topics: [] }, { nowMs: NOW, heardKeys: new Set(), budgetSecOverride: 100000 });
+  const spliced = plan.items.filter(i => i.unit && rm.isSplicedAudioAngle(i.unit.angle));
+  assert.ok(spliced.length <= 1, `at most one surprise across sweep/portal/climax, got ${spliced.map(i => i.id)}`);
+});
+check('spliced cap: woven members inherit the cap at candidacy', () => {
+  const units = wFixtureUnits([
+    wCand('w1|landmark_archival', 200, { angle: 'landmark_archival' }),
+    wCand('w2|landmark_ambient', 200, { angle: 'landmark_ambient' }),
+    wCand('w3|landmark_history', 200),
+  ]);
+  const plan = wCompose(units, 2400);
+  const seated = rm.seatWovenMembers(plan, units, { heardKeys: new Set() });
+  const spliced = seated.items.filter(i => i.unit && rm.isSplicedAudioAngle(i.unit.angle));
+  assert.equal(spliced.length, 1, `exactly one surprise in the settled plan, got ${spliced.map(i => i.id)}`);
+});
+await checkAsync('spliced cap: a Coverage Guarantee fill never becomes the second surprise', async () => {
+  const drive = 2000;
+  const s1 = storyAtSec('s1|landmark_archival', 200, 100, drive);
+  s1.unit.angle = 'landmark_archival';
+  const plan = mkPlan([s1, storyAtSec('s2|landmark_origin', 1800, 100, drive)]);
+  plan.driveSec = drive;
+  plan.budgetSec = drive;
+  const amb = unit('amb|landmark_ambient', 32.8, { angle: 'landmark_ambient', durationSec: 300 });
+  const plain = unit('mid|landmark_origin', 32.8, { durationSec: 300 });
+  const filled = await gf.fillRouteGaps(
+    plan,
+    { fetchedUnits: [amb, plain], heardKeys: new Set(), input: noInput, driveSec: drive },
+    { onEvent: () => {} },
+  );
+  assert.ok(!filled.items.some(i => i.id === 'amb|landmark_ambient'), 'the ambient telling stands down');
+  assert.ok(filled.items.some(i => i.id === 'mid|landmark_origin'), 'ordinary material fills the gap');
+  assert.equal(
+    filled.items.filter(i => i.unit && rm.isSplicedAudioAngle(i.unit.angle)).length,
+    1,
+    'the plan keeps its one surprise',
+  );
 });
 
 console.log(`\nroute-mode harness: ${passed} passed, ${failed} failed`);
