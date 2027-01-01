@@ -381,6 +381,14 @@ const HOOK_SLOT_DEBT_ID = 'opener-slot:hook-question';
  * value, named so the field can argue with it.
  */
 const WELCOME_LIVE_DEADLINE_MS = 12_000;
+/** Live story deadline at queue head (Erik, Dec 31, 2026): when
+ * nothing is sounding or waiting, live text generation races
+ * 12 s; on a miss the cycle falls to the library fallback seat
+ * instead of burning up to the 45 s text timeout in silence.
+ * Behind a playing story (prefetch) generation stays hidden and
+ * unraced. A late arrival banks into the prefetch buffer and may
+ * join a later cycle if still relevant. */
+const LIVE_QUEUE_HEAD_DEADLINE_MS = 12_000;
 /**
  * The first-slot sequencing guard's deadline (Dec 8, 2026 —
  * the drive-fixes build): while the opening welcome attempt
@@ -1499,6 +1507,9 @@ export class Tour {
   private cycling = false;
   private cycleAgain = false;
   private buffer = new Map<string, BufferedText>();
+  /** Live generations that missed the queue-head deadline and
+   * are still in flight; banked to buffer on landing. */
+  private pendingLive = new Map<string, Promise<void>>();
   private fetchSamples: number[] = [];
   private synthSamples: number[] = [];
   private durationSamples: number[] = [];
@@ -5906,6 +5917,16 @@ export class Tour {
     const gatedLibrary = library.filter(
       c => liveDown || servableDiscovered < 1 || (c.compelling ?? 0) > topDiscovered,
     );
+    // Library fallback seat (Dec 31, 2026 live deadline): the
+    // best coordinate library candidate always enters the pool,
+    // ordered by compellingness — it serves only if every
+    // candidate ahead of it fails or misses the live deadline,
+    // so a slow live winner falls to library, not silence.
+    if (gatedLibrary.length === 0 && library.length > 0) {
+      gatedLibrary.push(
+        [...library].sort((a, b) => (b.compelling ?? 0) - (a.compelling ?? 0))[0],
+      );
+    }
     for (const c of gatedLibrary) {
       const existing = byKey.get(c.name);
       if (!existing || (c.compelling ?? 0) > (existing.compelling ?? 0)) byKey.set(c.name, c);
@@ -7225,18 +7246,73 @@ export class Tour {
     if (!this.generationWouldLand(candidate)) return null;
     // Live generation with a full fact pack (S7).
     const isRetell = candidate.tier1 && (this.toldCount.get(key) ?? 0) === 1;
+    // A generation already in flight from a missed deadline:
+    // never commission a duplicate. At queue head it cannot
+    // help this cycle (library fallback speaks); behind a
+    // playing story, await it as ordinary prefetch.
+    const silenceRisk = !this.player.current && !this.player.waitingStory;
+    const pending = this.pendingLive.get(key);
+    if (pending) {
+      if (silenceRisk) return null;
+      await pending.catch(() => undefined);
+      const banked = this.buffer.get(key);
+      if (banked && !this.liveTextLockedTale(banked.text)) {
+        this.buffer.delete(key);
+        return this.liveStoryItem(candidate, banked.text, banked.generatedAt, banked.fetchMs ?? null, banked.signatureFact ?? null);
+      }
+      return null;
+    }
     try {
       const area = this.area;
-      const pack = await this.seams.buildFactPack(
-        candidate,
-        area,
-        nearby.filter(c => c.name !== candidate.name),
-      );
-      const prompt = this.storyPrompt(candidate, pack, isRetell);
-      const fetchStart = this.clock.now();
-      const text = await this.seams.generateStory(prompt);
-      const fetchMs = this.clock.now() - fetchStart;
-      this.sampleLatency(this.fetchSamples, fetchMs);
+      const generate = async (): Promise<{ text: string; fetchMs: number }> => {
+        const pack = await this.seams.buildFactPack(
+          candidate,
+          area,
+          nearby.filter(c => c.name !== candidate.name),
+        );
+        const prompt = this.storyPrompt(candidate, pack, isRetell);
+        const fetchStart = this.clock.now();
+        const text = await this.seams.generateStory(prompt);
+        const fetchMs = this.clock.now() - fetchStart;
+        this.sampleLatency(this.fetchSamples, fetchMs);
+        return { text, fetchMs };
+      };
+      const generation = generate();
+      let result: { text: string; fetchMs: number } | null;
+      if (silenceRisk) {
+        let timer: unknown = null;
+        const deadline = new Promise<null>(resolve => {
+          timer = this.clock.setTimeout(() => resolve(null), LIVE_QUEUE_HEAD_DEADLINE_MS);
+        });
+        try {
+          result = await Promise.race([generation, deadline]);
+        } finally {
+          if (timer !== null) this.clock.clearTimeout(timer);
+        }
+        if (result === null) {
+          // Deadline missed: library fallback speaks this cycle.
+          // The generation continues in background; on landing it
+          // banks into the prefetch buffer if still relevant
+          // (not blocked, geometry still lands, tale unlocked).
+          this.emit('live_deadline_missed', { subject: key, deadline_ms: LIVE_QUEUE_HEAD_DEADLINE_MS });
+          const bank = generation.then(({ text, fetchMs }) => {
+            if (this.phase !== 'active') return;
+            if (this.subjectBlocked(key, candidate)) return;
+            if (!this.generationWouldLand(candidate)) return;
+            if (this.liveTextLockedTale(text)) return;
+            this.buffer.set(key, {
+              subject: key, text, generatedAt: this.clock.now(), candidate,
+              fetchMs, signatureFact: leadFactFromText(text),
+            });
+            this.emit('live_deadline_banked', { subject: key, fetch_ms: fetchMs });
+          }).catch(() => undefined).finally(() => this.pendingLive.delete(key));
+          this.pendingLive.set(key, bank);
+          return null;
+        }
+      } else {
+        result = await generation;
+      }
+      const { text, fetchMs } = result;
       // Tale lockout (Dec 2, 2026): a live telling that retells
       // a tale told this tour is refused BEFORE it can enter
       // the shared cache — the cache must never become the
