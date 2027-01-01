@@ -1,6 +1,6 @@
 // GENERATED — do not hand-edit. Built by
 // scripts/route-mode/build-route-tags.mjs from story-tags.csv
-// (6893 rows, Nov 1 tone/topic tagging). The route
+// (6908 rows, Nov 1 tone/topic tagging). The route
 // composer joins library-index rows to this map at runtime, so no
 // DB change is needed for route mode to see tone/topic tags.
 
@@ -6905,6 +6905,21 @@ export const ROUTE_TAGS: Record<string, RouteTagEntry> = {
   "star of india|landmark_leading_question": { topics: ["Coast"], tone: "grand", toneSecondary: "warm" },
   "california tower|landmark_leading_question": { topics: ["Expositions & the Canal"], tone: "grand", toneSecondary: "warm" },
   "giant dipper|landmark_leading_question": { topics: ["Coast"], tone: "warm", toneSecondary: "light" },
+  "balboa park|landmark_recent-3": { topics: ["Boom & Bust"], tone: "light", toneSecondary: null },
+  "balboa park|landmark_recent-3 (short cut)": { topics: ["Boom & Bust"], tone: "light", toneSecondary: null },
+  "elephant valley|landmark_origin": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "elephant valley|landmark_role": { topics: ["The Cure"], tone: "reflective", toneSecondary: null },
+  "elephant valley|landmark_surroundings": { topics: ["Coast"], tone: "warm", toneSecondary: null },
+  "elephant valley|landmark_kids": { topics: ["Deep Time"], tone: "warm", toneSecondary: null },
+  "midway rising|landmark_origin": { topics: ["Boom & Bust"], tone: "light", toneSecondary: null },
+  "midway rising|landmark_event": { topics: ["Sport"], tone: "light", toneSecondary: null },
+  "midway rising|landmark_role": { topics: ["How It Works"], tone: "reflective", toneSecondary: null },
+  "triton center|landmark_origin": { topics: ["Boom & Bust"], tone: "warm", toneSecondary: null },
+  "triton center|landmark_role": { topics: ["How It Works"], tone: "reflective", toneSecondary: null },
+  "danny's palm bar|landmark_origin": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: null },
+  "danny's palm bar|landmark_event": { topics: ["Boom & Bust"], tone: "reflective", toneSecondary: null },
+  "san diego international airport|landmark_recent-3": { topics: ["How It Works"], tone: "light", toneSecondary: null },
+  "san diego international airport|landmark_recent-3 (short cut)": { topics: ["How It Works"], tone: "light", toneSecondary: null },
 };
 
 export function tagsFor(placeKey: string, angle: string): RouteTagEntry {
