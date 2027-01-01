@@ -1701,6 +1701,7 @@ export class Tour {
   private laneStoodDown = false;
   private stallSessionUsed = new Set<string>();
   private warming = new Set<string>();
+  private liveWriteBackDone = new Set<string>();
   /** In-flight synth resolutions by cache key (presynth/drive dedupe). */
   private resolving = new Map<string, Promise<string>>();
 
@@ -9532,6 +9533,7 @@ export class Tour {
     const work = (async () => {
       const cached = await this.seams.audioCacheGet(cacheKey);
       if (cached) {
+        this.writeBackLiveStory(item, text, cached);
         // P1 salvage: story_timing stamps — the audio was already
         // on-device (a presynth or an earlier tour minted it).
         item.audioCacheHit = true;
@@ -9543,6 +9545,7 @@ export class Tour {
       item.synthMs = this.clock.now() - synthStart;
       this.sampleLatency(this.synthSamples, item.synthMs);
       await this.seams.audioCachePut(cacheKey, blob);
+      this.writeBackLiveStory(item, text, blob);
       return this.objectUrlFor(cacheKey, blob);
     })();
     this.resolving.set(cacheKey, work);
@@ -9580,6 +9583,24 @@ export class Tour {
    * happen; waiting until the current story commits is too late,
    * because the slot is usually empty at that instant.
    */
+  private writeBackLiveStory(item: AudibleItem, text: string, blob: Blob): void {
+    // Live-story Supabase write-back (Erik Dec 31): text+speech+coords
+    // entered once speech exists; ignore-duplicates on (place,angle).
+    // Tags/score have no story_library columns (audit gap, reported).
+    if (item.kind !== 'story' || !item.subject || !item.anchor) return;
+    if (!['live','buffered','cache'].includes(item.storySource ?? '')) return;
+    const key = `${item.subject}|${text.slice(0,80)}`;
+    if (this.liveWriteBackDone.has(key)) return;
+    this.liveWriteBackDone.add(key);
+    void backend.ingestRouteGapStory({
+      placeKey: backend.normalizePlaceKey(item.subject),
+      placeName: item.subject,
+      angle: item.angleOf && item.angleOf.startsWith('landmark') ? item.angleOf : 'landmark_live',
+      lat: item.anchor.lat, lng: item.anchor.lng,
+      storyText: text, audio: blob, source: 'live',
+    }).catch(() => undefined);
+  }
+
   private presynthWaiting(waiting: AudibleItem): void {
     if (waiting.source.kind !== 'synth') return;
     if (this.seams.ttsQuotaTripped()) return;

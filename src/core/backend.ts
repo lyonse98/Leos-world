@@ -604,10 +604,12 @@ export async function ingestRouteGapStory(args: {
   audio: Blob;
   /** The rating the story was generated under (audience coloring); absent = 'standard'. */
   rating?: 'standard' | 'family' | 'kid';
+  source?: 'route-gap' | 'live';
 }): Promise<string | null> {
   if (!BACKEND_CONFIGURED) return null;
   const discriminator = Math.random().toString(36).slice(2, 8);
-  const marker = args.rating === 'kid' ? '-route-gap-kid-v1' : args.rating === 'family' ? '-route-gap-fam-v1' : '-route-gap-v1';
+  const base = args.source === 'live' ? 'live' : 'route-gap';
+  const marker = args.rating === 'kid' ? `-${base}-kid-v1` : args.rating === 'family' ? `-${base}-fam-v1` : `-${base}-v1`;
   const audioPath = `library/${args.placeKey}/${args.angle}-${discriminator}${marker}.wav`;
   try {
     const { error: uploadError } = await db.storage

@@ -177,6 +177,7 @@ import {
   type SavedDestinationInput,
 } from './core/savedRoutes';
 import { LEO_QA_MODEL_ID } from './services/leoPersona';
+import { SIT_DOWN_CHOICES, composeSitDownEpisode, type SitDownChoice } from './core/sitDown';
 
 /**
  * Route-mode flag (v16.1, Nov 2, 2026): defaults ON on this branch
@@ -893,6 +894,32 @@ function MilesApp() {
 
   // ---- route mode state (v16.1; all inert unless ROUTE_MODE_ENABLED) ----
   const [tourMode, setTourMode] = useState<TourMode>('driving');
+  const [sitDownChoice, setSitDownChoice] = useState<SitDownChoice>(SIT_DOWN_CHOICES[0]);
+  const [sitDownStatus, setSitDownStatus] = useState('');
+  const sitDownAudioRef = useRef<HTMLAudioElement | null>(null);
+  const sitDownQueueRef = useRef<{place_key:string;angle:string;place_name:string}[]>([]);
+  const playNextSitDown = async () => {
+    const next = sitDownQueueRef.current.shift();
+    if (!next) { setSitDownStatus('Episode finished.'); return; }
+    const row = await fetchLibraryRow(next.place_key, next.angle);
+    if (!row?.audio_path) { void playNextSitDown(); return; }
+    setSitDownStatus(`Now playing: ${next.place_name}`);
+    const audio = new Audio(bucketUrl(row.audio_path));
+    sitDownAudioRef.current = audio;
+    audio.onended = () => void playNextSitDown();
+    audio.onerror = () => void playNextSitDown();
+    void audio.play().catch(() => setSitDownStatus('Tap play again — browser blocked audio.'));
+  };
+  const startSitDown = async () => {
+    sitDownAudioRef.current?.pause();
+    setSitDownStatus('Composing episode…');
+    const index = await fetchLibraryIndex();
+    const episode = composeSitDownEpisode(index, sitDownChoice);
+    if (!episode.length) { setSitDownStatus('No library stories for that choice yet.'); return; }
+    sitDownQueueRef.current = episode;
+    setSitDownStatus(`${sitDownChoice.label}: ${episode.length} stories`);
+    void playNextSitDown();
+  };
   // The mode snapshot for the ride actually running (v16 phase 2):
   // tourMode is the landing's declared choice; rideMode copies it
   // at the moment a tour starts (freeform or route) and is what
@@ -4740,6 +4767,20 @@ function MilesApp() {
               </p>
             </div>
           )}
+
+          <div className="mt-4 w-full rounded-[2rem] bg-white/70 p-5 shadow-xl shadow-ink/10">
+            <p className="text-sm font-bold text-ink">Sit-down podcast</p>
+            <p className="mt-1 text-xs text-inksoft">No travel, no GPS — a composed episode from the library by thread, neighborhood, or city.</p>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {SIT_DOWN_CHOICES.map(c => (
+                <button key={c.kind+c.value} type="button" onClick={() => setSitDownChoice(c)} aria-pressed={sitDownChoice===c}
+                  className={`rounded-full px-3 py-2 text-xs font-bold ${sitDownChoice===c?'bg-ink text-cream':'bg-cream2 text-ink'}`}>{c.label}</button>
+              ))}
+            </div>
+            <button type="button" onClick={() => void startSitDown()} className="mt-3 w-full rounded-full bg-ink px-5 py-3 text-sm font-bold text-cream">Play episode</button>
+            <button type="button" onClick={() => { sitDownQueueRef.current=[]; sitDownAudioRef.current?.pause(); setSitDownStatus('Stopped.'); }} className="mt-2 w-full rounded-full bg-cream2 px-5 py-2 text-xs font-bold text-ink">Stop</button>
+            {sitDownStatus && <p className="mt-2 text-center text-xs font-semibold text-inksoft">{sitDownStatus}</p>}
+          </div>
 
           {episodeCard && (
             <div className="mt-6 w-full rounded-[2rem] bg-white/80 p-5 text-center shadow-xl shadow-ink/15">
