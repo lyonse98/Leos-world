@@ -690,6 +690,62 @@ function LegalLinks() {
   );
 }
 
+
+/**
+ * Pope Leo amendment 2 (Erik adopted Dec 31, 2026): plain
+ * synthetic-voice disclosure, human-source credits, and Kids
+ * parent co-listening framing. Miles is a tool that sends people
+ * into real places and toward real people — never a simulated
+ * companion, and never a character for children to bond with.
+ */
+export const SYNTHETIC_VOICE_DISCLOSURE =
+  'Miles is an AI guide with a synthetic voice — not a human, and not a recording of one. Stories are drawn from public records and local history, and he may occasionally get a detail wrong.';
+export const KIDS_CO_LISTENING_NOTE =
+  'Kids mode is for listening together: a parent or grown-up rides along, sets the time bound, and talks about what you pass. Miles is a storytelling tool, not a friend or character for children to bond with.';
+
+function SyntheticVoiceDisclosure({ className = '' }: { className?: string }) {
+  return (
+    <p className={`text-center text-xs leading-relaxed text-inksoft/90 ${className}`} data-miles-disclosure="synthetic-voice">
+      {SYNTHETIC_VOICE_DISCLOSURE}
+    </p>
+  );
+}
+
+function SourcesAndCredits() {
+  return (
+    <details className="mt-3 w-full rounded-[1.5rem] bg-white/60 px-5 py-3 text-left shadow-sm shadow-ink/5" data-miles-credits="sources">
+      <summary className="cursor-pointer text-center text-xs font-bold text-inksoft underline underline-offset-2">
+        Sources &amp; credits
+      </summary>
+      <div className="mt-3 space-y-2 text-xs leading-relaxed text-inksoft">
+        <p>
+          Miles&rsquo;s stories are built from public records, local history, and place
+          research. Archival clips are public-domain recordings — including Library of
+          Congress / National Jukebox material — introduced as what they are, never passed
+          off as a venue&rsquo;s own band or a living storyteller.
+        </p>
+        <p>
+          Local picks are human-curated and credited as picks, never paid ranking. As
+          partnerships with museums, venues, and local storytellers come aboard, their
+          voices and recordings will be credited by name here and in the telling — and
+          paid as revenue comes, not mined and called ours.
+        </p>
+        <p>
+          Spot a wrong detail? Tell us via Feedback below and we&rsquo;ll correct the record.
+        </p>
+      </div>
+    </details>
+  );
+}
+
+function KidsCoListeningNote() {
+  return (
+    <p className="mt-3 rounded-[1.25rem] bg-sage/20 px-4 py-3 text-xs leading-relaxed text-ink" data-miles-kids="co-listening">
+      {KIDS_CO_LISTENING_NOTE}
+    </p>
+  );
+}
+
 /**
  * Compact header for the stepped pre-tour screens (Nov 3, 2026
  * landing restructure): Miles's face at the standard (non-large)
@@ -784,10 +840,8 @@ function AccessGate({ onUnlock }: { onUnlock: () => void }) {
           </button>
         </form>
 
-        <p className="mt-auto pt-8 text-center text-xs leading-relaxed text-inksoft/80">
-          Miles is an AI guide. Stories are drawn from public records and local history —
-          and like any good storyteller, he may occasionally get a detail wrong.
-        </p>
+        <SyntheticVoiceDisclosure className="mt-auto pt-8" />
+        <SourcesAndCredits />
         <LegalLinks />
       </main>
     </div>
@@ -4634,6 +4688,7 @@ function MilesApp() {
                 onSelect={selectRiderPreset}
                 onCustom={() => setRiderEditorOpen(true)}
               />
+              {riderPreset.occupants === 'kids' && <KidsCoListeningNote />}
               <label className="mt-3 block text-sm font-bold text-ink" htmlFor="route-audience-step">
                 Audience (optional)
               </label>
@@ -4678,9 +4733,8 @@ function MilesApp() {
             </div>
           )}
 
-          <p className="pt-3 text-center text-[11px] leading-relaxed text-inksoft/80">
-            Miles is an AI guide — he may occasionally get a detail wrong.
-          </p>
+          <SyntheticVoiceDisclosure className="pt-3 text-[11px]" />
+          <SourcesAndCredits />
           <LegalLinks />
           <button
             type="button"
@@ -4730,6 +4784,7 @@ function MilesApp() {
             A local friend riding shotgun — real stories about the streets you&rsquo;re
             driving, told as you pass them.
           </p>
+          <SyntheticVoiceDisclosure className="mt-2 max-w-md" />
 
           <div className="mt-5 flex items-center gap-2 text-xs font-semibold text-inksoft">
             <MapPin className="h-4 w-4 text-sagedeep" />
@@ -5024,6 +5079,7 @@ function MilesApp() {
                     onSelect={selectRiderPreset}
                     onCustom={() => setRiderEditorOpen(true)}
                   />
+                  {riderPreset.occupants === 'kids' && <KidsCoListeningNote />}
                   <label className="mt-4 block text-sm font-bold text-ink" htmlFor="route-audience">
                     Audience (optional)
                   </label>
@@ -5081,10 +5137,8 @@ function MilesApp() {
             </div>
           )}
 
-          <p className="mt-auto pt-8 text-center text-xs leading-relaxed text-inksoft/80">
-            Miles is an AI guide. Stories are drawn from public records and local history —
-            and like any good storyteller, he may occasionally get a detail wrong.
-          </p>
+          <SyntheticVoiceDisclosure className="mt-auto pt-8" />
+          <SourcesAndCredits />
           <LegalLinks />
           <button
             type="button"
