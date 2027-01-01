@@ -537,6 +537,14 @@ const INTRO_ANGLES: ReadonlySet<string> = new Set([
   'neighborhood_intro_greet',
   'neighborhood_intro_entry',
 ]);
+// Situating openers + neighborhood bridges (Jan 1, 2027 pilot,
+// Erik approved spec recommendations): tissue rows, never stories.
+// Excluded from every story-eligibility lane; served only by
+// maybeSituatingOpener (pre-story splice, unoriented only) and the
+// bridge seat in fireFillerPair (max 1/neighborhood/tour).
+export function isSituatingAngle(angle: string): boolean {
+  return angle.startsWith('situating_opener') || angle.startsWith('neighborhood_bridge');
+}
 // Kid tranche (Dec 14, 2026): freeform has no Kids-preset
 // surface until rider W3, so kid-class rows
 // (landmark_kids / welcome_kids / corridor_kids —
@@ -1696,6 +1704,9 @@ export class Tour {
   private lastGapServeAt = 0;
   private widenedServeInFlight = false;
   private fillersSinceStory = 0;
+  private orientedNeighborhoods = new Set<string>();
+  private bridgeSpentNeighborhoods = new Set<string>();
+  private openerQueuedFor = new Set<string>();
   private welcomeAudioFailures = new Map<string, number>();
   private lastTickAt = 0;
   private chainCount = 0;
@@ -1832,7 +1843,7 @@ export class Tour {
           this.portalPayloadWaiter = null;
         }
       },
-      onWaiting: item => this.presynthWaiting(item),
+      onWaiting: item => { this.presynthWaiting(item); void this.maybeSituatingOpener(item); },
       onCommit: item => this.onCommit(item),
       onState: () => this.notify(),
     });
@@ -2191,7 +2202,7 @@ export class Tour {
       index
         .filter(
           e =>
-            e.angle !== 'filler' &&
+            e.angle !== 'filler' && !isSituatingAngle(e.angle) &&
             !INTRO_ANGLES.has(e.angle) &&
             !isWovenTwinAngle(e.angle) &&
             !isShortCutAngle(e.angle) &&
@@ -2358,7 +2369,7 @@ export class Tour {
       // cuts both ways; fully-heard below still excludes kid
       // angles from its count.
       const entries = this.libraryIndex.filter(
-        e => e.place_key === placeKey && e.angle !== 'filler' && !isWovenTwinAngle(e.angle),
+        e => e.place_key === placeKey && e.angle !== 'filler' && !isSituatingAngle(e.angle) && !isWovenTwinAngle(e.angle),
       );
       const matched = new Set<string>();
       for (const entry of entries) {
@@ -2452,7 +2463,7 @@ export class Tour {
     const seatable = this.libraryIndex.filter(
       e =>
         e.place_key === subject &&
-        e.angle !== 'filler' &&
+        e.angle !== 'filler' && !isSituatingAngle(e.angle) &&
         !INTRO_ANGLES.has(e.angle) &&
         !isWovenTwinAngle(e.angle) &&
         !isShortCutAngle(e.angle) &&
@@ -5323,7 +5334,7 @@ export class Tour {
       .filter(
         e =>
           e.place_key === backend.placeKeyOf(segment.displayName) &&
-          e.angle !== 'filler' &&
+          e.angle !== 'filler' && !isSituatingAngle(e.angle) &&
           !INTRO_ANGLES.has(e.angle) &&
           !isKidAngle(e.angle) &&
           !this.entryGeoFenced(e) && // geo-fence (Dec 2, 2026)
@@ -5861,7 +5872,7 @@ export class Tour {
     const pos = this.position;
     const keys = new Set<string>();
     for (const e of this.libraryIndex) {
-      if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle) || isKidAngle(e.angle)) continue;
+      if (e.angle === 'filler' || isSituatingAngle(e.angle) || INTRO_ANGLES.has(e.angle) || isKidAngle(e.angle)) continue;
       if (e.angle.includes('corridor')) continue; // corridor lane owns highway segments
       if (calculateDistance(pos.lat, pos.lng, e.lat, e.lng) <= radiusM) keys.add(e.place_key);
     }
@@ -6385,7 +6396,7 @@ export class Tour {
     const radius = this.modeName() === 'walking' ? 700 : 1600;
     const seen = new Set<string>();
     for (const e of this.libraryIndex) {
-      if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle) || isWovenTwinAngle(e.angle)) continue;
+      if (e.angle === 'filler' || isSituatingAngle(e.angle) || INTRO_ANGLES.has(e.angle) || isWovenTwinAngle(e.angle)) continue;
       if (isKidAngle(e.angle)) continue; // kid rows are not freeform supply
       if (this.entryGeoFenced(e)) continue; // fenced rows are not servable supply (Dec 2, 2026)
       if (this.entryHeardCrossDay(e)) continue; // angle level (Dec 7, 2026): unheard angles of heard places still supply
@@ -6890,6 +6901,7 @@ export class Tour {
     for (const e of this.libraryIndex) {
       if (
         e.angle === 'filler' ||
+        isSituatingAngle(e.angle) ||
         INTRO_ANGLES.has(e.angle) ||
         isWovenTwinAngle(e.angle) ||
         isShortCutAngle(e.angle) ||
@@ -7013,7 +7025,7 @@ export class Tour {
   ): { entry: backend.LibraryIndexEntry; isDated: boolean } | null {
     const eligibleEntry = (e: backend.LibraryIndexEntry): boolean =>
       e.place_key === key &&
-      e.angle !== 'filler' &&
+      e.angle !== 'filler' && !isSituatingAngle(e.angle) &&
       !INTRO_ANGLES.has(e.angle) &&
       // Kid tranche (Dec 14, 2026): freeform excludes kid
       // rows entirely until rider W3 wires a preset surface
@@ -9673,6 +9685,105 @@ export class Tour {
     }).catch(() => undefined);
   }
 
+
+  /**
+   * Situating opener splice (Jan 1, 2027 pilot): when a library
+   * story takes the waiting slot and the listener is unoriented
+   * (place unheard cross-day AND neighborhood not yet oriented
+   * this tour), enqueue the place's pre-rendered neutral opener
+   * on the promised FIFO — it sounds after the current item,
+   * before the waiting story. Neutral relation only, no
+   * direction claim. Telemetry: situating_opener.
+   */
+  private async maybeSituatingOpener(item: AudibleItem): Promise<void> {
+    try {
+      if (item.kind !== 'story' || item.storySource !== 'library' || !item.subject) return;
+      if (this.openerQueuedFor.has(item.id)) return;
+      if (INTRO_ANGLES.has(item.angleOf ?? '')) return;
+      const wantAngle = isKidAngle(item.angleOf ?? '') ? 'situating_opener_kids' : 'situating_opener';
+      const entry = this.libraryIndex.find(
+        e => e.place_key === item.subject && e.angle === wantAngle,
+      );
+      if (!entry) return;
+      const hood = (entry.tags ?? []).find(t => t.startsWith('neighborhood:'))?.slice(13) ?? '';
+      const unoriented = !this.heardTopics.has(item.subject) && !this.orientedNeighborhoods.has(hood);
+      if (!unoriented) return;
+      this.openerQueuedFor.add(item.id);
+      const row = await this.seams.fetchLibraryRow(entry.place_key, entry.angle);
+      if (!row?.audio_path) return;
+      // Story must still be waiting (not displaced/dropped/sounding).
+      if (this.player.waitingStory !== item) return;
+      if (hood) this.orientedNeighborhoods.add(hood);
+      const opener = this.makeItem({
+        kind: 'bridge',
+        label: `Bearings — ${row.place_name}`,
+        source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path) },
+        durationSec: estimateSpeechDurationS(row.story_text),
+        onSettle: rec => {
+          if (rec.sounded) {
+            this.emit('situating_opener', {
+              subject: entry.place_key, neighborhood: hood, angle: entry.angle,
+              story_angle: item.angleOf ?? null,
+            });
+          }
+        },
+      });
+      this.player.enqueuePromised(opener);
+    } catch { /* tissue never breaks the tour */ }
+  }
+
+  /**
+   * Neighborhood bridge seat (Jan 1, 2027 pilot): in the filler
+   * lane, before generic region fillers, a bridge keyed to the
+   * listener's neighborhood (nearest bridge anchor within
+   * 2.5 km) may sound — max 1 per neighborhood per tour, never
+   * displacing a candidate (filler lane only fires in true
+   * silence). Telemetry: neighborhood_bridge. Returns true if
+   * a bridge was enqueued.
+   */
+  private async maybeNeighborhoodBridge(): Promise<boolean> {
+    try {
+      if (!this.position) return false;
+      const pos = this.position;
+      let best: backend.LibraryIndexEntry | null = null;
+      let bestD = 2500;
+      for (const e of this.libraryIndex) {
+        if (!e.angle.startsWith('neighborhood_bridge')) continue;
+        if (this.bridgeSpentNeighborhoods.has(e.place_key)) continue;
+        const d = calculateDistance(pos.lat, pos.lng, e.lat, e.lng);
+        if (d < bestD) { bestD = d; best = e; }
+      }
+      if (!best) return false;
+      const entry = best;
+      const row = await this.seams.fetchLibraryRow(entry.place_key, entry.angle);
+      if (!row?.audio_path) return false;
+      if (!this.trueSilence()) return false;
+      this.bridgeSpentNeighborhoods.add(entry.place_key);
+      const bridgeItem = this.makeItem({
+        kind: 'filler',
+        label: `${row.place_name} — bridge`,
+        source: { kind: 'url', url: this.seams.bucketUrl(row.audio_path) },
+        durationSec: estimateSpeechDurationS(row.story_text),
+        onSettle: rec => {
+          this.counts.fillersPlayed += rec.sounded ? 1 : 0;
+          if (rec.sounded) this.fillersSinceStory += 1;
+          if (rec.sounded) {
+            this.emit('neighborhood_bridge', {
+              neighborhood: entry.place_key, angle: entry.angle, distance_m: Math.round(bestD),
+            });
+            this.emit('filler_played', { title: row.place_name, region: null, matched: 'neighborhood-bridge' });
+          }
+          this.pairOutstanding = false;
+          this.silenceMs = 0;
+          this.notify();
+        },
+      });
+      this.player.enqueuePromised(bridgeItem);
+      this.chainCount += 1;
+      return true;
+    } catch { return false; }
+  }
+
   private presynthWaiting(waiting: AudibleItem): void {
     if (waiting.source.kind !== 'synth') return;
     if (this.seams.ttsQuotaTripped()) return;
@@ -10111,7 +10222,7 @@ export class Tour {
       for (const e of this.libraryIndex) {
         const d = calculateDistance(pos.lat, pos.lng, e.lat, e.lng);
         if (d > radiusM) continue;
-        if (e.angle === 'filler' || INTRO_ANGLES.has(e.angle)) { bump('angle'); continue; }
+        if (e.angle === 'filler' || isSituatingAngle(e.angle) || INTRO_ANGLES.has(e.angle)) { bump('angle'); continue; }
         if (isKidAngle(e.angle)) { bump('kid'); continue; }
         if (isWovenTwinAngle(e.angle)) { bump('twin'); continue; }
         if (this.entryGeoFenced(e)) { bump('geofence'); continue; }
@@ -10497,6 +10608,13 @@ export class Tour {
           return;
         }
         this.maybeTopUpHosted();
+      }
+
+      // Neighborhood bridge seat (Jan 1, 2027 pilot): local
+      // context beats generic region filler in a true gap.
+      if (!proofPath && (await this.maybeNeighborhoodBridge())) {
+        enqueued = true;
+        return;
       }
 
       if (servableUnspent.length === 0) {
