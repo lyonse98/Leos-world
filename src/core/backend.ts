@@ -12,6 +12,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { LEO_MODEL_ID, LEO_PERSONA_VERSION } from '../services/leoPersona';
 import { TTS_VOICE } from './gemini';
 import type { LookupQaLogRow } from './lookupQaLog';
+import { storyMetadataFor } from './storyMetadata';
 
 declare const __BUILD_ID__: string;
 
@@ -148,6 +149,9 @@ export interface LibraryRow {
   model: string;
   voice: string;
   created_at: string;
+  tags?: string[];
+  compelling_score?: number | null;
+  compelling_score_version?: string | null;
 }
 
 export interface LibraryIndexEntry {
@@ -156,6 +160,9 @@ export interface LibraryIndexEntry {
   angle: string;
   lat: number;
   lng: number;
+  tags?: string[];
+  compelling_score?: number | null;
+  compelling_score_version?: string | null;
   /**
    * Corpus state (§13 Step Zero, Dec 5, 2026): true when the
    * row positively carries playable audio. The tour index
@@ -274,7 +281,7 @@ export async function fetchLibraryIndex(): Promise<LibraryIndexEntry[]> {
   const rows = await collectLibraryIndexPages(async (from, to) => {
     const { data, error } = await db
       .from('story_library')
-      .select('place_key, place_name, angle, lat, lng')
+      .select('place_key, place_name, angle, lat, lng, tags, compelling_score, compelling_score_version')
       .not('audio_path', 'is', null)
       .neq('audio_path', '')
       .range(from, to);
@@ -564,6 +571,56 @@ export async function putCachedStory(
 }
 
 /**
+ * Async generated-story write-back (Erik, Dec 31, 2026): every
+ * generated text lands fire-and-forget at bank time — text,
+ * coordinates, tags, intrinsic compellingness score — as a
+ * text-only row (audio_path = ''). Audio attaches on synth via
+ * ingestRouteGapStory. Ignore-duplicates on (place_key, angle);
+ * callers hash-angle generated tellings so distinct texts are
+ * distinct rows. Best-effort: never affects the tour.
+ */
+export async function writeGeneratedStoryText(args: {
+  placeKey: string;
+  placeName: string;
+  angle: string;
+  lat: number;
+  lng: number;
+  storyText: string;
+  source: string;
+  tags?: string[];
+  compellingScore?: number;
+}): Promise<void> {
+  if (!BACKEND_CONFIGURED) return;
+  const metadata = storyMetadataFor({
+    placeKey: args.placeKey,
+    placeName: args.placeName,
+    angle: args.angle,
+    storyText: args.storyText,
+    source: args.source,
+    tags: args.tags,
+    compellingScore: args.compellingScore,
+  });
+  await db.from('story_library').upsert(
+    {
+      place_key: args.placeKey,
+      place_name: args.placeName,
+      angle: args.angle,
+      lat: args.lat,
+      lng: args.lng,
+      story_text: args.storyText,
+      audio_path: '',
+      persona_version: LEO_PERSONA_VERSION,
+      model: LEO_MODEL_ID,
+      voice: TTS_VOICE,
+      tags: metadata.tags,
+      compelling_score: metadata.compellingScore,
+      compelling_score_version: metadata.compellingScoreVersion,
+    },
+    { onConflict: 'place_key,angle', ignoreDuplicates: true },
+  );
+}
+
+/**
  * Shelf promotion for a route-mode gap story (Coverage Guarantee,
  * Nov 3, 2026): a story generated at plan time for a bare stretch
  * — already style-gated by the caller — is written into
@@ -604,7 +661,9 @@ export async function ingestRouteGapStory(args: {
   audio: Blob;
   /** The rating the story was generated under (audience coloring); absent = 'standard'. */
   rating?: 'standard' | 'family' | 'kid';
-  source?: 'route-gap' | 'live';
+  source?: string;
+  tags?: string[];
+  compellingScore?: number;
 }): Promise<string | null> {
   if (!BACKEND_CONFIGURED) return null;
   const discriminator = Math.random().toString(36).slice(2, 8);
@@ -612,10 +671,45 @@ export async function ingestRouteGapStory(args: {
   const marker = args.rating === 'kid' ? `-${base}-kid-v1` : args.rating === 'family' ? `-${base}-fam-v1` : `-${base}-v1`;
   const audioPath = `library/${args.placeKey}/${args.angle}-${discriminator}${marker}.wav`;
   try {
+    // Audio attach (Dec 31): if the bank-time text row stands
+    // text-only, upload then update its attach columns; if a
+    // row already carries audio, keep it (no orphan upload).
+    const { data: existing } = await db
+      .from('story_library')
+      .select('audio_path')
+      .eq('place_key', args.placeKey)
+      .eq('angle', args.angle)
+      .maybeSingle();
+    if (existing && isAudioPath((existing as { audio_path?: string }).audio_path)) {
+      return (existing as { audio_path: string }).audio_path;
+    }
     const { error: uploadError } = await db.storage
       .from(BUCKET)
       .upload(audioPath, args.audio, { contentType: 'audio/wav', upsert: false });
     if (uploadError) return null;
+    const metadata = storyMetadataFor({
+      placeKey: args.placeKey,
+      placeName: args.placeName,
+      angle: args.angle,
+      storyText: args.storyText,
+      source: args.source ?? 'route-gap',
+      tags: args.tags,
+      compellingScore: args.compellingScore,
+    });
+    if (existing) {
+      await db
+        .from('story_library')
+        .update({
+          audio_path: audioPath,
+          tags: metadata.tags,
+          compelling_score: metadata.compellingScore,
+          compelling_score_version: metadata.compellingScoreVersion,
+        })
+        .eq('place_key', args.placeKey)
+        .eq('angle', args.angle)
+        .eq('audio_path', '');
+      return audioPath;
+    }
     await db.from('story_library').upsert(
       {
         place_key: args.placeKey,
@@ -628,6 +722,9 @@ export async function ingestRouteGapStory(args: {
         persona_version: LEO_PERSONA_VERSION,
         model: LEO_MODEL_ID,
         voice: TTS_VOICE,
+        tags: metadata.tags,
+        compelling_score: metadata.compellingScore,
+        compelling_score_version: metadata.compellingScoreVersion,
       },
       { onConflict: 'place_key,angle', ignoreDuplicates: true },
     );

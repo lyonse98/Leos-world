@@ -140,6 +140,7 @@ import {
 } from '../data/fillerRegions';
 import { shortCutDurationSecFor, shortCutTwinIdFor } from '../data/shortCuts';
 import { storyShapeFor } from '../data/storyShape';
+import { intrinsicCompellingScore } from './storyMetadata';
 import {
   baseAngleOf,
   lengthClassOfSec,
@@ -974,6 +975,8 @@ const WALKING_RINGS_EMPTY_FRESH_MS = 60_000;
 interface BufferedText {
   subject: string;
   text: string;
+  /** Hash angle of the bank-time write-back row. */
+  angle?: string;
   generatedAt: number;
   candidate: facts.Candidate;
   /** Text-generation duration at prefetch time (P1: story_timing). */
@@ -1702,6 +1705,7 @@ export class Tour {
   private stallSessionUsed = new Set<string>();
   private warming = new Set<string>();
   private liveWriteBackDone = new Set<string>();
+  private generatedTextWriteBackDone = new Set<string>();
   /** In-flight synth resolutions by cache key (presynth/drive dedupe). */
   private resolving = new Map<string, Promise<string>>();
 
@@ -3521,6 +3525,11 @@ export class Tour {
       // one told nothing). A salvage naming THIS area is moot
       // the moment the area earns its own welcome.
       if (salvage) this.passbySalvage = null;
+      const welcomeAngle = this.generatedAngle('neighborhood_intro_live', text);
+      this.writeBackGeneratedText({
+        placeName: name, angle: welcomeAngle,
+        lat: at.lat, lng: at.lng, text, source: 'welcome',
+      });
       const subject = `welcome:${name.toLowerCase()}`;
       const item = this.makeItem({
         kind: 'story',
@@ -3530,6 +3539,7 @@ export class Tour {
         onSettle: rec => this.onStorySettle(item, rec),
         story: {
           subject,
+          writebackAngle: welcomeAngle,
           storySource: 'live',
           anchor: { lat: at.lat, lng: at.lng },
           // The entry fix rides the item (Nov 7): sampled where
@@ -5833,14 +5843,11 @@ export class Tour {
   // only when its estimate beats the library offer and service
   // (quota/stand-down) allows; library is the fallback; filler last.
   private compellingScoreForEntry(entry: backend.LibraryIndexEntry, distM: number): number {
-    const shape = storyShapeFor(entry.place_key, entry.angle);
-    let score = 30;
-    score += { scene: 8, 'question-led': 7, 'then-now': 5, chronicle: 2, plaque: -4 }[shape.shapeClass];
-    score += { present: 4, thin: 1, zero: -2 }[shape.presenceBand];
-    score += shape.lengthClass === 'mid' ? 2 : shape.lengthClass === 'long' ? 1 : 0;
-    if (/event|people|cultural|legends|archival|ambient|recent/.test(entry.angle)) score += 4;
-    if (/origin/.test(entry.angle)) score -= 2;
-    if (isTier1HouseException(entry.place_name)) score += 6;
+    let score = typeof entry.compelling_score === 'number'
+      ? entry.compelling_score
+      : intrinsicCompellingScore({
+          placeKey: entry.place_key, placeName: entry.place_name, angle: entry.angle,
+        });
     if (this.heardTopics.has(entry.place_key)) score -= 6; // other angles heard: familiarity tax
     if (this.position?.headingDeg !== null && this.position?.headingDeg !== undefined) {
       const delta = Math.abs(headingDelta(this.position.headingDeg, bearingDegrees(this.position, entry)));
@@ -7191,6 +7198,7 @@ export class Tour {
         onSettle: rec => this.onStorySettle(item, rec),
         story: {
           subject: backend.placeKeyOf(cached.topic),
+          writebackAngle: this.generatedAngle('landmark_live', cached.story_text),
           storySource: 'cache',
           anchor: { lat: candidate.lat, lng: candidate.lng },
           // Q9: a cache serve carries the row's real generation
@@ -7218,6 +7226,7 @@ export class Tour {
           buffered.generatedAt,
           buffered.fetchMs ?? null,
           buffered.signatureFact ?? null,
+          buffered.angle,
         );
       }
     }
@@ -7259,7 +7268,7 @@ export class Tour {
       const banked = this.buffer.get(key);
       if (banked && !this.liveTextLockedTale(banked.text)) {
         this.buffer.delete(key);
-        return this.liveStoryItem(candidate, banked.text, banked.generatedAt, banked.fetchMs ?? null, banked.signatureFact ?? null);
+        return this.liveStoryItem(candidate, banked.text, banked.generatedAt, banked.fetchMs ?? null, banked.signatureFact ?? null, banked.angle);
       }
       return null;
     }
@@ -7297,12 +7306,17 @@ export class Tour {
           // (not blocked, geometry still lands, tale unlocked).
           this.emit('live_deadline_missed', { subject: key, deadline_ms: LIVE_QUEUE_HEAD_DEADLINE_MS });
           const bank = generation.then(({ text, fetchMs }) => {
+            if (this.liveTextLockedTale(text)) return;
+            const angle = this.generatedAngle('landmark_live', text);
+            this.writeBackGeneratedText({
+              placeName: candidate.name, angle,
+              lat: candidate.lat, lng: candidate.lng, text, source: 'late',
+            });
             if (this.phase !== 'active') return;
             if (this.subjectBlocked(key, candidate)) return;
             if (!this.generationWouldLand(candidate)) return;
-            if (this.liveTextLockedTale(text)) return;
             this.buffer.set(key, {
-              subject: key, text, generatedAt: this.clock.now(), candidate,
+              subject: key, text, angle, generatedAt: this.clock.now(), candidate,
               fetchMs, signatureFact: leadFactFromText(text),
             });
             this.emit('live_deadline_banked', { subject: key, fetch_ms: fetchMs });
@@ -7331,7 +7345,12 @@ export class Tour {
         candidate.lng,
         LEO_PERSONA_VERSION,
       );
-      return this.liveStoryItem(candidate, text, this.clock.now(), fetchMs, leadFactFromText(text));
+      const angle = this.generatedAngle('landmark_live', text);
+      this.writeBackGeneratedText({
+        placeName: candidate.name, angle,
+        lat: candidate.lat, lng: candidate.lng, text, source: 'live',
+      });
+      return this.liveStoryItem(candidate, text, this.clock.now(), fetchMs, leadFactFromText(text), angle);
     } catch (err) {
       this.diag('text', 'generation-failed', err);
       // Q14: a retell generation that cannot produce a complete,
@@ -7354,6 +7373,7 @@ export class Tour {
     generatedAt: number,
     fetchMs: number | null = null,
     signatureFact: string | null = null,
+    angle: string = this.generatedAngle('landmark_live', text),
   ): AudibleItem {
     const item = this.makeItem({
       kind: 'story',
@@ -7363,6 +7383,7 @@ export class Tour {
       onSettle: rec => this.onStorySettle(item, rec),
       story: {
         subject: backend.placeKeyOf(candidate.name),
+        writebackAngle: angle,
         storySource: 'live',
         anchor: { lat: candidate.lat, lng: candidate.lng },
         generatedAt,
@@ -7521,6 +7542,13 @@ export class Tour {
         this.emit('story_tale_rejected', { subject, tale_id: lockedTale });
         return;
       }
+      const areaAngle = this.generatedAngle('landmark_live', text);
+      if (name) {
+        this.writeBackGeneratedText({
+          placeName: name, angle: areaAngle,
+          lat: this.position.lat, lng: this.position.lng, text, source: 'area',
+        });
+      }
       const item = this.makeItem({
         kind: 'story',
         label: name ? `The story of ${name}` : 'The road from here',
@@ -7529,8 +7557,9 @@ export class Tour {
         onSettle: rec => this.onStorySettle(item, rec),
         story: {
           subject,
+          writebackAngle: areaAngle,
           storySource: 'live',
-          anchor: null,
+          anchor: { lat: this.position.lat, lng: this.position.lng },
           regionAnchored: true,
           generatedAt: this.clock.now(),
           text,
@@ -9583,19 +9612,62 @@ export class Tour {
    * happen; waiting until the current story commits is too late,
    * because the slot is usually empty at that instant.
    */
+  /** Hash angle preserving every generated telling as its own row. */
+  private generatedAngle(base: string, text: string): string {
+    return `${base}-${hashString(text).slice(0, 8)}`;
+  }
+
+  /**
+   * Async write-back of every generated text (Erik, Dec 31):
+   * fire-and-forget at bank time — text + coords + tags + score
+   * land in Supabase immediately; audio attaches on synth
+   * (writeBackLiveStory). Never blocks or fails the tour.
+   */
+  private writeBackGeneratedText(args: {
+    placeName: string;
+    angle: string;
+    lat: number;
+    lng: number;
+    text: string;
+    source: string;
+  }): void {
+    const placeKey = backend.normalizePlaceKey(args.placeName);
+    const key = `${placeKey}|${args.angle}`;
+    if (this.generatedTextWriteBackDone.has(key)) return;
+    this.generatedTextWriteBackDone.add(key);
+    void backend.writeGeneratedStoryText({
+      placeKey,
+      placeName: args.placeName,
+      angle: args.angle,
+      lat: args.lat,
+      lng: args.lng,
+      storyText: args.text,
+      source: args.source,
+    }).catch(() => undefined);
+    this.emit('generated_text_writeback', { subject: placeKey, angle: args.angle, source: args.source });
+  }
+
   private writeBackLiveStory(item: AudibleItem, text: string, blob: Blob): void {
     // Live-story Supabase write-back (Erik Dec 31): text+speech+coords
     // entered once speech exists; ignore-duplicates on (place,angle).
-    // Tags/score have no story_library columns (audit gap, reported).
+    // Tags + intrinsic compellingness score persist on the row
+    // (storyMetadata, Dec 31 schema) for future users/areas.
     if (item.kind !== 'story' || !item.subject || !item.anchor) return;
     if (!['live','buffered','cache'].includes(item.storySource ?? '')) return;
-    const key = `${item.subject}|${text.slice(0,80)}`;
+    if (item.microHello) return;
+    const placeName = item.subject.startsWith('welcome:')
+      ? item.subject.slice('welcome:'.length)
+      : item.subject.startsWith('area:')
+        ? item.subject.slice('area:'.length)
+        : item.subject;
+    const angle = item.writebackAngle ?? this.generatedAngle('landmark_live', text);
+    const key = `${placeName}|${angle}`;
     if (this.liveWriteBackDone.has(key)) return;
     this.liveWriteBackDone.add(key);
     void backend.ingestRouteGapStory({
-      placeKey: backend.normalizePlaceKey(item.subject),
-      placeName: item.subject,
-      angle: item.angleOf && item.angleOf.startsWith('landmark') ? item.angleOf : 'landmark_live',
+      placeKey: backend.normalizePlaceKey(placeName),
+      placeName,
+      angle,
       lat: item.anchor.lat, lng: item.anchor.lng,
       storyText: text, audio: blob, source: 'live',
     }).catch(() => undefined);
@@ -9696,9 +9768,15 @@ export class Tour {
             );
             const fetchStart = this.clock.now();
             const text = await this.seams.generatePrefetch(this.storyPrompt(candidate, pack));
+            const angle = this.generatedAngle('landmark_live', text);
+            this.writeBackGeneratedText({
+              placeName: candidate.name, angle,
+              lat: candidate.lat, lng: candidate.lng, text, source: 'prefetch',
+            });
             this.buffer.set(key, {
               subject: key,
               text,
+              angle,
               generatedAt: this.clock.now(),
               candidate,
               fetchMs: this.clock.now() - fetchStart,

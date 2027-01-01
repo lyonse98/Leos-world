@@ -528,6 +528,8 @@ export interface GapFillDeps {
    * from its text through the runner's synth fallback).
    */
   ingest?: (args: { unit: LibraryUnit; text: string; audio: Blob }) => Promise<string | null>;
+  /** Bank-time text write-back (Dec 31): fire-and-forget text+coords+tags+score; audio attaches via ingest. */
+  writeText?: (args: { unit: LibraryUnit; text: string }) => void;
   /** Style gate (default gapStoryStyleGate). A failing text is discarded entirely. */
   styleGate?: (text: string, subjectName: string) => boolean;
   /** Telemetry: one route_gap_fill event per gap considered (App wires backend.emitEvent). */
@@ -1036,6 +1038,7 @@ export async function fillRouteGaps(
             generatedRating: ctx.input.audience === 'family' ? 'family' : 'standard',
             ...(ctx.kidsInCar ? { generatedKid: true } : {}),
           };
+          deps.writeText?.({ unit, text });
           // Shelf promotion: synthesize once for the bucket; the
           // unit then plays from its stored audio (stored first),
           // and the row joins the shelf for future builds. Any

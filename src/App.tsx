@@ -131,6 +131,7 @@ import {
   fetchLibraryIndex,
   fetchLibraryRow,
   ingestRouteGapStory,
+  writeGeneratedStoryText,
   lsGet,
   lsSet,
   recordHeard,
@@ -3241,6 +3242,17 @@ function MilesApp() {
         discoverSubjects: points => discoverGapSubjects(points, googleKeys),
         generateStory: prompt => narration.generateStory(prompt),
         synthesize: text => narration.synthesize(text),
+        writeText: ({ unit, text }) => {
+          void writeGeneratedStoryText({
+            placeKey: unit.placeKey,
+            placeName: unit.placeName,
+            angle: unit.angle,
+            lat: unit.lat,
+            lng: unit.lng,
+            storyText: text,
+            source: 'route-gap',
+          }).catch(() => undefined);
+        },
         ingest: ({ unit, audio }) =>
           ingestRouteGapStory({
             placeKey: unit.placeKey,

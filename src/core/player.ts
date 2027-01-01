@@ -136,6 +136,8 @@ export interface AudibleItem {
   // Story-carried fields (kind === 'story'); ignored otherwise.
   subject?: string;
   angleOf?: string;
+  /** Bank-time write-back row angle for generated tellings; not a shelf angle. */
+  writebackAngle?: string;
   /**
    * The FULL telling's duration when this item serves a short-cut
    * version of the same story (Dec 7, 2026): judgeStory's age bound
